@@ -18,6 +18,7 @@ const classes = require('../controllers/school/classes.controller');
 const members = require('../controllers/school/members.controller');
 const reports = require('../controllers/school/reports.controller');
 const teaching = require('../controllers/school/teaching.controller');
+const attendance = require('../controllers/school/attendance.controller');
 const learner = require('../controllers/school/learner.controller');
 const accessCodes = require('../controllers/school/access.controller');
 const groups = require('../controllers/school/groups.controller');
@@ -71,6 +72,11 @@ router.patch('/school/class-subjects/:id', ...managers, classes.updateSubject);
 router.delete('/school/class-subjects/:id', ...managers, classes.removeSubject);
 router.post('/school/classes/:classId/login-cards', ...staff, year.loginCards);
 router.get('/school/classes/:classId/report', ...staff, studentReports.classReport);
+router.get('/school/classes/:classId/attendance', ...staff, attendance.classAttendanceReport);
+
+// ── School-wide attendance report (school admin / super admin) ────────────
+router.get('/schools/:schoolId/attendance', ...managers, attendance.schoolAttendance);
+router.get('/schools/:schoolId/attendance/:id', ...managers, attendance.schoolAttendanceRecord);
 
 // Year-end promotion
 router.get('/schools/:schoolId/promotion/preview', ...managers, year.promotionPreview);
@@ -108,6 +114,11 @@ router.patch('/school/teaching/assessments/:id', ...staff, teaching.updateAssess
 router.delete('/school/teaching/assessments/:id', ...staff, teaching.deleteAssessment);
 router.post('/school/teaching/assessments/:id/submissions/:subId/grade', ...staff, teaching.gradeSubmission);
 
+// ── Teacher attendance ────────────────────────────────────────────────────
+router.get('/school/teaching/class-subjects/:id/attendance', ...staff, attendance.listAttendance);
+router.get('/school/teaching/class-subjects/:id/attendance/:date', ...staff, attendance.getAttendanceDay);
+router.post('/school/teaching/class-subjects/:id/attendance', ...staff, attendance.markAttendance);
+
 // ── Class groups (school community): teachers create, students discuss ──
 const groupMembers = [protect, authorize('admin', 'school_admin', 'instructor', 'student')];
 router.get('/school/groups', ...groupMembers, groups.myGroups);
@@ -132,5 +143,8 @@ router.get('/school/parent/children/:id', ...parents, learner.parentChild);
 router.get('/school/parent/children/:id/assessments/:aid', ...parents, learner.parentAssessment);
 router.post('/school/parent/children/:id/assessments/:aid/submit', ...parents, learner.parentSubmit);
 router.post('/school/parent/children/:id/assessments/:aid/eexams', ...parents, learner.parentOpenExam);
+
+// ── Parent attendance ─────────────────────────────────────────────────────
+router.get('/school/parent/children/:childId/attendance', ...parents, attendance.parentAttendance);
 
 module.exports = router;

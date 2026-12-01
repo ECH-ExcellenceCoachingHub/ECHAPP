@@ -1,6 +1,7 @@
 import 'dart:math' show pi, sin, cos, Random;
 import 'package:flutter/material.dart';
 import 'package:excellencecoachinghub/utils/responsive_utils.dart';
+import 'package:excellencecoachinghub/config/app_theme.dart';
 
 /// A shared background widget that can be used across splash, auth, and onboarding screens
 /// It displays the onboarding background image with optional overlay and animations
@@ -323,14 +324,14 @@ class AuthLogo extends StatelessWidget {
   }
 }
 
-/// Reusable animated logo widget shown on all loading screens (white background, rotating logo)
+/// Reusable animated logo widget shown on all loading screens (white background, soft green glow, gentle entrance)
 class AnimatedAppLogo extends StatefulWidget {
   final double size;
   final Color backgroundColor;
 
   const AnimatedAppLogo({
     super.key,
-    this.size = 56,
+    this.size = 62,
     this.backgroundColor = Colors.white,
   });
 
@@ -341,13 +342,92 @@ class AnimatedAppLogo extends StatefulWidget {
 class _AnimatedAppLogoState extends State<AnimatedAppLogo>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
+  late Animation<double> _scaleAnimation;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 2),
+      duration: const Duration(milliseconds: 800),
+    );
+    _scaleAnimation = Tween<double>(begin: 0.85, end: 1.0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
+    );
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: _scaleAnimation,
+      child: Container(
+        width: widget.size,
+        height: widget.size,
+        decoration: BoxDecoration(
+          color: widget.backgroundColor,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.06),
+              blurRadius: 8,
+              spreadRadius: 1,
+            ),
+            BoxShadow(
+              color: AppTheme.primaryGreen.withOpacity(0.12),
+              blurRadius: 10,
+              spreadRadius: 1,
+            ),
+          ],
+        ),
+        child: ClipOval(
+          child: Image.asset(
+            'assets/logo.png',
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => const Icon(
+              Icons.school,
+              color: Color(0xFF10B981),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Three small animated loading dots using ECH green and blue
+class LoadingDots extends StatefulWidget {
+  final double size;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  const LoadingDots({
+    super.key,
+    this.size = 7,
+    this.activeColor = AppTheme.primaryGreen,
+    this.inactiveColor = AppTheme.accent,
+  });
+
+  @override
+  State<LoadingDots> createState() => _LoadingDotsState();
+}
+
+class _LoadingDotsState extends State<LoadingDots>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
     )..repeat();
   }
 
@@ -359,33 +439,29 @@ class _AnimatedAppLogoState extends State<AnimatedAppLogo>
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: widget.size,
-      height: widget.size,
-      decoration: BoxDecoration(
-        color: widget.backgroundColor,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 12,
-            spreadRadius: 2,
-          ),
-        ],
-      ),
-      child: ClipOval(
-        child: RotationTransition(
-          turns: Tween<double>(begin: 0.0, end: 1.0).animate(_controller),
-          child: Image.asset(
-            'assets/logo.png',
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => const Icon(
-              Icons.school,
-              color: Color(0xFF10B981),
-            ),
-          ),
-        ),
-      ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(3, (i) {
+        return AnimatedBuilder(
+          animation: _controller,
+          builder: (_, __) {
+            final value = ((_controller.value + i * 0.33) % 1.0);
+            final opacity = 0.35 + 0.65 * value.clamp(0.0, 1.0);
+            return Container(
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: widget.size,
+              height: widget.size,
+              decoration: BoxDecoration(
+                color: (i % 2 == 0
+                        ? widget.activeColor
+                        : widget.inactiveColor)
+                    .withOpacity(opacity),
+                shape: BoxShape.circle,
+              ),
+            );
+          },
+        );
+      }),
     );
   }
 }

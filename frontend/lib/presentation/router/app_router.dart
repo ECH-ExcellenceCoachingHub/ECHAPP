@@ -29,6 +29,7 @@ import 'package:excellencecoachinghub/presentation/screens/courses/courses_scree
 import 'package:excellencecoachinghub/presentation/screens/courses/course_detail_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/profile/profile_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/school_admin/school_admin_profile_screen.dart';
+import 'package:excellencecoachinghub/presentation/screens/school_admin/attendance_detail_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/settings/settings_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/certificates/certificates_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/certificates/certificate_verification_screen.dart';
@@ -72,10 +73,12 @@ import 'package:excellencecoachinghub/presentation/screens/school/class_code_scr
 import 'package:excellencecoachinghub/presentation/screens/school/class_detail_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/school/group_screens.dart';
 import 'package:excellencecoachinghub/presentation/screens/school/parent_screens.dart';
+import 'package:excellencecoachinghub/presentation/screens/school/parent_attendance_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/school/student_school_screens.dart';
 import 'package:excellencecoachinghub/presentation/screens/school_admin/promotion_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/school_admin/teacher_activity_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/teacher/school/class_subject_screen.dart';
+import 'package:excellencecoachinghub/presentation/screens/teacher/school/teacher_attendance_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/teacher/school/teacher_classes_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/teacher/teacher_dashboard_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/teacher/teacher_student_detail_screen.dart';
@@ -649,6 +652,16 @@ class AppRouter {
             ),
           ),
           GoRoute(
+            path: '/school-admin/attendance/:id',
+            builder: (context, state) => SchoolAdminLayoutWrapper(
+              screenName: 'Attendance detail',
+              child: SchoolAdminAttendanceDetailScreen(
+                schoolId: state.uri.queryParameters['school'] ?? 'me',
+                attendanceId: state.pathParameters['id'] ?? '',
+              ),
+            ),
+          ),
+          GoRoute(
             path: '/school-admin/promotion',
             builder: (context, state) => SchoolAdminLayoutWrapper(
               screenName: 'Year-end promotion',
@@ -703,6 +716,10 @@ class AppRouter {
             path: '/parent/child/:id/homework/:aid',
             builder: (context, state) => StudentHomeworkScreen(assessmentId: state.pathParameters['aid'] ?? '', childId: state.pathParameters['id']),
           ),
+          GoRoute(
+            path: '/parent/child/:childId/attendance',
+            builder: (context, state) => ParentAttendanceScreen(childId: state.pathParameters['childId'] ?? ''),
+          ),
 
           // Teacher Routes - Outside MainLayout for full-screen experience
           // Every teacher screen is behind the access gate: a self-registered
@@ -730,6 +747,10 @@ class AppRouter {
           GoRoute(
             path: '/teacher/class-subject/:id',
             builder: (context, state) => ClassSubjectScreen(classSubjectId: state.pathParameters['id'] ?? ''),
+          ),
+          GoRoute(
+            path: '/teacher/class-subject/:id/attendance',
+            builder: (context, state) => TeacherAttendanceScreen(classSubjectId: state.pathParameters['id'] ?? ''),
           ),
           // Teaching tools (engine on eexams.net) + exam creation (saved on eexams)
           GoRoute(

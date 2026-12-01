@@ -250,6 +250,35 @@ class SchoolService {
   Future<Map<String, dynamic>> grade(String assessmentId, String submissionId, num score, {String? feedback}) =>
       _send('POST', '/school/teaching/assessments/$assessmentId/submissions/$submissionId/grade', {'score': score, 'feedback': feedback});
 
+  // ── Teacher attendance ───────────────────────────────────────────────
+
+  /// Attendance days already taken for one class subject (newest first).
+  Future<Map<String, dynamic>> attendanceList(String classSubjectId, {String? from, String? to, int page = 1}) =>
+      _get('/school/teaching/class-subjects/$classSubjectId/attendance', {'from': from, 'to': to, 'page': page});
+
+  /// One day's attendance with every student's status (teacher view).
+  Future<Map<String, dynamic>> attendanceDay(String classSubjectId, String date) =>
+      _get('/school/teaching/class-subjects/$classSubjectId/attendance/${Uri.encodeComponent(date)}');
+
+  /// Tick students and submit attendance for one day.
+  /// [students] = [{ studentId, status: 'present'|'absent'|'late', note? }].
+  Future<Map<String, dynamic>> markAttendance(String classSubjectId, {required String date, required List<Map<String, dynamic>> students}) =>
+      _send('POST', '/school/teaching/class-subjects/$classSubjectId/attendance', {'date': date, 'students': students});
+
+  // ── School admin attendance reports ────────────────────────────────────
+
+  /// All attendance across the school (school admin / super admin).
+  Future<Map<String, dynamic>> schoolAttendance({String schoolId = 'me', String? classId, String? classSubjectId, String? teacherId, String? date, String? from, String? to, String? status, int page = 1}) =>
+      _get('/schools/$schoolId/attendance', {'classId': classId, 'classSubjectId': classSubjectId, 'teacherId': teacherId, 'date': date, 'from': from, 'to': to, 'status': status, 'page': page});
+
+  /// Per-student attendance for one class (admin or class teacher).
+  Future<Map<String, dynamic>> classAttendance(String classId, {String? from, String? to}) =>
+      _get('/school/classes/$classId/attendance', {'from': from, 'to': to});
+
+  /// One attendance record with every student's status (school admin detail view).
+  Future<Map<String, dynamic>> attendanceRecord(String schoolId, String id) => _get('/schools/$schoolId/attendance/$id');
+
+
   // ── Courses offered to schools (super admin) ─────────────────────────
 
   Future<List<Map<String, dynamic>>> schoolCourses({String search = '', bool onlyMarked = false}) async =>
@@ -279,6 +308,10 @@ class SchoolService {
   /// One-time eexams sign-in link that opens the class exam as the child.
   Future<String> childExamLink(String childId, String id) async =>
       '${(await _send('POST', '/school/parent/children/$childId/assessments/$id/eexams', {}))['url']}';
+
+  /// Parent: attendance records for one child (dates + own status per day).
+  Future<Map<String, dynamic>> childAttendance(String childId, {String? from, String? to, int page = 1}) =>
+      _get('/school/parent/children/$childId/attendance', {'from': from, 'to': to, 'page': page});
 
   // ── Photos (homework, lesson evidence) ───────────────────────────────
 

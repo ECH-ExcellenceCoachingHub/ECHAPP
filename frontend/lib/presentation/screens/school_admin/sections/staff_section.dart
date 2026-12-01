@@ -20,6 +20,14 @@ class StaffSection extends StatefulWidget {
 class _StaffSectionState extends State<StaffSection> {
   final _key = GlobalKey<AsyncBodyState<Map<String, dynamic>>>();
   bool _showInactive = false;
+  final _search = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   Future<void> _add(String role) async {
     final r = await Navigator.of(context).push<Map<String, dynamic>>(MaterialPageRoute(builder: (_) => StaffFormScreen(c: widget.c, role: role)));
@@ -39,7 +47,7 @@ class _StaffSectionState extends State<StaffSection> {
   Widget build(BuildContext context) {
     return AsyncBody<Map<String, dynamic>>(
       key: _key,
-      load: () => widget.c.svc.staff(widget.c.schoolId, active: _showInactive ? 'all' : 'true'),
+      load: () => widget.c.svc.staff(widget.c.schoolId, active: _showInactive ? 'all' : 'true', search: _searchQuery),
       builder: (context, d, reload) {
         final staff = SchoolService.list(d['staff']);
         final admins = staff.where((s) => s['role'] == 'school_admin').toList();
@@ -48,8 +56,21 @@ class _StaffSectionState extends State<StaffSection> {
           Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             FilledButton.icon(onPressed: () => _add('instructor'), icon: const Icon(Icons.person_add_alt_1_outlined), label: const T('Add teacher')),
             OutlinedButton.icon(onPressed: () => _add('school_admin'), icon: const Icon(Icons.admin_panel_settings_outlined), label: const T('Add school admin')),
-            FilterChip(label: const T('Show removed'), selected: _showInactive, onSelected: (v) { setState(() => _showInactive = v); _key.currentState?.reload(); }),
+            FilterChip(label: const T('Show removed'), selected: _showInactive, onSelected: (v) { setState(() { _showInactive = v; _searchQuery = ''; _search.clear(); }); _key.currentState?.reload(); }),
           ]),
+          TextField(
+            controller: _search,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: 'Search teachers and admins...',
+              isDense: true,
+              suffixIcon: _searchQuery.isNotEmpty
+                  ? IconButton(icon: const Icon(Icons.clear), onPressed: () { _search.clear(); _searchQuery = ''; _key.currentState?.reload(); })
+                  : null,
+            ),
+            textInputAction: TextInputAction.search,
+            onSubmitted: (v) { _searchQuery = v.trim(); _key.currentState?.reload(); },
+          ),
           SectionCard(
             title: 'Teachers (${teachers.length})',
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),

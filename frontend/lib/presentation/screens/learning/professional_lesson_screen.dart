@@ -177,9 +177,10 @@ class _ProfessionalLessonScreenState
   final GlobalKey<StudentGuideWidgetState> _guideKey = GlobalKey<StudentGuideWidgetState>();
   final GlobalKey<StudentGuideWidgetState> _aiTabGuideKey = GlobalKey<StudentGuideWidgetState>();
   final RealAIChatService _aiChatService = RealAIChatService();
-  final String _conversationId =
-      'conversation_${DateTime.now().millisecondsSinceEpoch}';
-
+  // Conversation ID derived from current lesson so switching lessons
+  // starts a fresh AI conversation with fresh context.
+  String get _conversationId =>
+      _lesson != null ? 'rw_${_lesson!.id}' : 'rw_${DateTime.now().millisecondsSinceEpoch}';
   // ── Checklist ─────────────────────────────────────────────────────────────
   final Map<String, bool> _checklist = {
     'video': false,
@@ -524,7 +525,13 @@ class _ProfessionalLessonScreenState
 
   Future<void> _loadRealWorldContext() async {
     if (_lesson == null || _lesson!.courseId.isEmpty) return;
-    setState(() => _isLoadingRealWorldContext = true);
+    // Clear stale context from previous lesson
+    setState(() {
+      _isLoadingRealWorldContext = true;
+      _realWorldCourseTitle = null;
+      _realWorldChapterName = null;
+      _realWorldLearningObjectives = null;
+    });
     try {
       // Load course for title, level and learning objectives
       final course = await ref.read(courseProvider(_lesson!.courseId).future);
@@ -1428,17 +1435,10 @@ class _ProfessionalLessonScreenState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-                AnimatedAppLogo(size: 56),
-              const SizedBox(height: 20),
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  color: _T.green,
-                  strokeWidth: 2.5,
-                ),
-              ),
+                AnimatedAppLogo(size: 62),
               const SizedBox(height: 12),
+              const LoadingDots(size: 7),
+              const SizedBox(height: 10),
               Text('Loading lesson…',
                   style: TextStyle(color: _T.muted, fontSize: 14)),
             ],
@@ -1851,19 +1851,26 @@ class _ProfessionalLessonScreenState
 
   Widget _buildTabBar() {
     final tabs = <(_Tab tab, IconData icon, String label)>[
-      if (!_videoInNotes)
-        (_Tab.video, Icons.play_circle_outline, 'Video'),
-      if (_lesson?.hasQuiz == true)
-        (_Tab.quiz, Icons.quiz_outlined, 'Quiz'),
-      (_Tab.realWorld, Icons.rocket_launch_outlined, 'Apply'),
+      // Learn first (Notes tab — labeled "Learn" when video is embedded)
       if (_lesson?.hasNotes == true)
         _videoInNotes
-            ? (_Tab.notes, Icons.auto_stories_outlined, 'Learn')
-            : (_Tab.notes, Icons.description_outlined, 'Notes'),
+          ? (_Tab.notes, Icons.auto_stories_outlined, 'Learn')
+          : (_Tab.notes, Icons.description_outlined, 'Notes'),
+      // Video when separate from notes
+      if (!_videoInNotes)
+        (_Tab.video, Icons.play_circle_outline, 'Video'),
+      // AI Help
+      (_Tab.ai, Icons.psychology_outlined, 'AI Help'),
+      // Quiz
+      if (_lesson?.hasQuiz == true)
+        (_Tab.quiz, Icons.quiz_outlined, 'Quiz'),
+      // Lab
       if (_lesson?.hasLab == true)
         (_Tab.lab, Icons.science_outlined, 'Lab'),
+      // Apply
+      (_Tab.realWorld, Icons.rocket_launch_outlined, 'Apply'),
+      // Feedback last
       (_Tab.feedback, Icons.rate_review_outlined, 'Feedback'),
-      (_Tab.ai, Icons.psychology_outlined, 'AI Help'),
     ];
 
     void onTap(_Tab tab) {

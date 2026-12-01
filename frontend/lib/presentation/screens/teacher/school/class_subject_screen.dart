@@ -89,6 +89,7 @@ class _ClassSubjectScreenState extends State<ClassSubjectScreen> {
           actions: [
             IconButton(tooltip: 'Class code (sign-in)', icon: const Icon(Icons.pin_outlined), onPressed: () => context.push('/school/code?classId=${cs['classroomId']}')),
             IconButton(tooltip: 'Class list', icon: const Icon(Icons.groups_outlined), onPressed: () => context.push('/school/class/${cs['classroomId']}')),
+            IconButton(tooltip: 'Take attendance', icon: const Icon(Icons.check_circle_outline), onPressed: () => context.push('/teacher/class-subject/${widget.classSubjectId}/attendance')),
           ],
           bottom: const TabBar(tabs: [Tab(text: 'Lessons taught'), Tab(text: 'Homework')]),
         ),

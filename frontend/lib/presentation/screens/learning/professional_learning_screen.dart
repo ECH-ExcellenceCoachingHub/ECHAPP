@@ -708,26 +708,10 @@ class _ProfessionalLearningScreenState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: _DT.heroGrad),
-                borderRadius: _DT.r20,
-              ),
-              child: const Icon(Icons.school_rounded,
-                  color: Colors.white, size: 36),
-            ),
-            const SizedBox(height: 24),
-            const SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(
-                color: _DT.primary,
-                strokeWidth: 2.5,
-              ),
-            ),
+            AnimatedAppLogo(size: 80),
             const SizedBox(height: 16),
+            const LoadingDots(size: 7),
+            const SizedBox(height: 12),
             Text('Loading your course...',
                 style: TextStyle(
                   color: _DT.textSecondary,
@@ -5940,10 +5924,10 @@ class _ChapterDetailsSheet extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    AnimatedAppLogo(size: 56),
-                    const SizedBox(height: 20),
-                    CircularProgressIndicator(color: _DT.primary),
-                    SizedBox(height: 16),
+                    AnimatedAppLogo(size: 62),
+                    const SizedBox(height: 12),
+                    const LoadingDots(size: 7),
+                    const SizedBox(height: 10),
                     Text('Loading lessons...',
                         style: TextStyle(color: _DT.textSecondary, fontSize: 14)),
                   ],

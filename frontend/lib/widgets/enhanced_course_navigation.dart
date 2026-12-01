@@ -210,7 +210,7 @@ class _EnhancedCourseNavigationState extends ConsumerState<EnhancedCourseNavigat
                       color: Colors.white,
                       shape: BoxShape.circle,
                     ),
-                    child: AnimatedAppLogo(size: 28),
+                    child: AnimatedAppLogo(size: 31),
                   ),
                 ),
               ),

@@ -7,6 +7,7 @@ import '../../../services/api/school_service.dart';
 import '../../../widgets/school/school_ui.dart';
 import '../../providers/auth_provider.dart';
 import 'sections/access_section.dart';
+import 'sections/attendance_section.dart';
 import 'sections/billing_section.dart';
 import 'sections/classes_section.dart';
 import 'sections/parents_section.dart';
@@ -36,7 +37,7 @@ class _Section {
   final IconData icon;
 }
 
-const _sections = [
+  const _sections = [
   _Section('overview', 'Overview', Icons.space_dashboard_outlined),
   _Section('classes', 'Classes', Icons.meeting_room_outlined),
   _Section('staff', 'Teachers & staff', Icons.co_present_outlined),
@@ -44,6 +45,7 @@ const _sections = [
   _Section('parents', 'Parents', Icons.family_restroom_outlined),
   _Section('progress', 'Lesson progress', Icons.fact_check_outlined),
   _Section('results', 'Results', Icons.insights_outlined),
+  _Section('attendance', 'Attendance', Icons.check_circle_outline),
   _Section('access', 'Student sign-in', Icons.lock_clock_outlined),
   _Section('signins', 'Sign-in activity', Icons.shield_outlined),
   _Section('billing', 'Terms & billing', Icons.receipt_long_outlined),
@@ -147,6 +149,8 @@ class _SchoolAdminDashboardScreenState extends ConsumerState<SchoolAdminDashboar
         return ProgressSection(c: c);
       case 'results':
         return ResultsSection(c: c);
+      case 'attendance':
+        return AttendanceSection(c: c);
       case 'access':
         return AccessSection(c: c);
       case 'signins':

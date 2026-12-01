@@ -540,8 +540,10 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> with WidgetsBinding
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                AnimatedAppLogo(size: 80),
-                const SizedBox(height: 24),
+                AnimatedAppLogo(size: 90),
+                const SizedBox(height: 16),
+                const LoadingDots(size: 7),
+                const SizedBox(height: 12),
                 Text(
                   'Preparing Your Exam',
                   style: TextStyle(
@@ -559,11 +561,8 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> with WidgetsBinding
                     color: AppTheme.getTextColor(context).withOpacity(0.7),
                   ),
                 ),
-                const SizedBox(height: 32),
-                const CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primary),
-                  strokeWidth: 4,
-                ),
+                const SizedBox(height: 24),
+                const LoadingDots(size: 7),
               ],
             ),
           ),
