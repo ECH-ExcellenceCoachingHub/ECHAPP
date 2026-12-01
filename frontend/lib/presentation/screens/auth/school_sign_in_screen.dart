@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../widgets/forms/password_field.dart';
+import '../../../widgets/shared_background.dart';
 import '../../providers/auth_provider.dart';
 import '../../router/post_auth_navigation.dart';
 
@@ -202,12 +203,12 @@ class _SchoolSignInScreenState extends ConsumerState<SchoolSignInScreen> {
                   onPressed: () => context.canPop() ? context.pop() : context.go(signedOutStartRoute()),
                 ),
               ),
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(20)),
-                child: const Icon(Icons.school_rounded, size: 36, color: Colors.white),
-              ),
+            Container(
+              width: 68,
+              height: 68,
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(22)),
+              child: AnimatedAppLogo(size: 40),
+            ),
               const SizedBox(height: 12),
               T('Sign in with your school', textAlign: TextAlign.center, style: TextStyle(fontSize: narrow ? 21 : 24, fontWeight: FontWeight.w700, color: Colors.white)),
               const SizedBox(height: 6),

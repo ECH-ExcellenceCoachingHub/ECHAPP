@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../config/app_theme.dart';
 import '../../../services/api/school_service.dart';
 import '../../../widgets/school/school_ui.dart';
+import '../../../widgets/shared_background.dart';
 
 /// Big sign-in code for the board/projector. A class code (classId) works only
 /// for that class; without classId it is the school-wide code for the lab.
@@ -67,7 +68,18 @@ class _ClassCodeScreenState extends State<ClassCodeScreen> {
       backgroundColor: AppTheme.getBackgroundColor(context),
       appBar: AppBar(title: Text(title)),
       body: d == null
-          ? (_error == null ? const Center(child: CircularProgressIndicator()) : ErrorRetry(message: _error!, onRetry: _load))
+          ? (_error == null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedAppLogo(size: 62),
+                      const SizedBox(height: 12),
+                      const LoadingDots(size: 7),
+                    ],
+                  ),
+                )
+              : ErrorRetry(message: _error!, onRetry: _load))
           : LayoutBuilder(builder: (context, box) {
               final big = box.maxWidth > 700;
               final code = '${d['code']}';
