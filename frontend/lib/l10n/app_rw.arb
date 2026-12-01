@@ -1096,5 +1096,7 @@
   "drawerYourResults": "Amanota yawe",
   "drawerOfflineLearning": "Iga nta murandasi",
   "drawerBillingHistory": "Amateka y'ubwishyu",
-  "drawerAdministrator": "Umuyobozi"
+  "drawerAdministrator": "Umuyobozi",
+  "realWorldButtonTitle": "Hangana Ibicurangwa by'A.I mu Isoko",
+  "realWorldButtonSubtitle": "Ubuziranenge kubona utego ufite ku byo uvuzeye kubwira imari, kugira umucuruzi, kuva omwanda, gutanga iburenganzira kimwe n'uburyo bwanite ku bimeza ryawe."
 }

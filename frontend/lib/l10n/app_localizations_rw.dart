@@ -1987,6 +1987,13 @@ class AppLocalizationsRw extends AppLocalizations {
   String get openAIChat => 'Open AI chat';
 
   @override
+  String get realWorldButtonTitle => 'Hangana Ibicurangwa by\'A.I mu Isoko';
+
+  @override
+  String get realWorldButtonSubtitle =>
+      'Ubuziranenge kubona utego ufite ku byo uvuzeye kubwira imari, kugira umucuruzi, kuva omwanda, gutanga iburenganzira kimwe n\'uburyo bwanite ku bimeza ryawe.';
+
+  @override
   String get certificateProcessing => 'Certificate Processing';
 
   @override

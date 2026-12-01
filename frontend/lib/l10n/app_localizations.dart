@@ -3968,6 +3968,18 @@ abstract class AppLocalizations {
   /// **'Open AI chat'**
   String get openAIChat;
 
+  /// No description provided for @realWorldButtonTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Explore Real-World Applications with AI'**
+  String get realWorldButtonTitle;
+
+  /// No description provided for @realWorldButtonSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover how to use what you have learned to earn money, get a job, start a business or solve real-world problems.'**
+  String get realWorldButtonSubtitle;
+
   /// No description provided for @certificateProcessing.
   ///
   /// In en, this message translates to:

@@ -12,6 +12,7 @@ const GrokService = require('../services/grok_service');
 const s3Service = require('../services/s3.service');
 const pdfParse = require('pdf-parse');
 const mammoth = require('mammoth');
+const LocationService = require('../services/location.service');
 
 // Multer storage for file uploads (memory, max 20 MB)
 const _uploadStorage = multer.memoryStorage();
@@ -273,11 +274,11 @@ class ChatController {
       const messagesForAI = [
         {
           role: 'system',
-          content: ChatController.createContextAwareSystemPrompt({
+          content: await ChatController.createContextAwareSystemPrompt({
             ...conversation.getContext(),
             ...performanceContext,
             ...safeContext
-          })
+          }, req.ip)
         },
         ...priorMessages.map(msg => ({
           role: msg.sender === 'user' ? 'user' : 'assistant',
@@ -438,11 +439,11 @@ class ChatController {
 
         const s3Url = s3Result?.url || null;
         const userPrompt = message?.trim() || `Please analyze this ${detectedType} and help me understand it.`;
-        const systemContext = ChatController.createContextAwareSystemPrompt({
+        const systemContext = await ChatController.createContextAwareSystemPrompt({
           studentName: user?.fullName || 'Student',
           studentLevel: user?.role || 'student',
           ...safeContext
-        });
+        }, req.ip);
 
         let userMessageContent = userPrompt;
         if (detectedType === 'image') {
@@ -590,14 +591,19 @@ Never put tables, charts or diagrams inside other code blocks, and keep each blo
   // ── Real-World Applications system prompt ───────────────────────────────
   // Triggers the A–I framework: converts lesson knowledge into practical
   // skills, employment, entrepreneurship, income and community solutions.
-  static createRealWorldApplicationSystemPrompt(context) {
+  static async createRealWorldApplicationSystemPrompt(context, reqIp) {
     const studentName = context.studentName || 'Student';
     const courseTitle = context.courseTitle || 'this course';
     const lessonTitle = context.lessonTitle || 'this lesson';
     const chapterName = context.chapterName || '';
     const classLevel = context.studentLevel || 'student';
-    const country = context.country || context.location?.country || 'your country';
-    const city = context.city || context.location?.city || context.location?.district || 'your area';
+
+    // Resolve location: profile fields -> IP geolocation -> default Rwanda
+    const resolvedLocation = await LocationService.resolveLocation(context, reqIp);
+    const country = resolvedLocation.country;
+    const city = resolvedLocation.city;
+    const district = resolvedLocation.district;
+
     const learningObjectives = context.learningObjectives && context.learningObjectives.length > 0
       ? context.learningObjectives.join(', ')
       : 'the stated objectives of this lesson';
@@ -613,7 +619,7 @@ Never put tables, charts or diagrams inside other code blocks, and keep each blo
 - Chapter: ${chapterName}
 - Lesson: ${lessonTitle}
 - Education level: ${classLevel}
-- Student location: ${country}, ${city}
+- Student location: ${country}, ${city}${district ? ` (${district})` : ''}
 - Learning objectives: ${learningObjectives}
 - Student career interests: ${careerInterests}
 
@@ -621,7 +627,7 @@ COMPLETE LESSON CONTENT (use this, not just the title):
 ${lessonContent}`;
 
     prompt += `\n\nMISSION:
-When the student asks about applying this lesson in real life, analyse the ACTUAL lesson content above and produce a practical, location-aware, action-oriented response covering ALL of the following sections (A–I). Use Markdown headings, bullet lists, bold key terms, tables and the app's rich-format guide where helpful. Be specific to ${country} (especially ${city}) — name real industries, SMEs, institutions and market conditions where known. Do NOT invent businesses, vacancies, prices or opportunities. If current information is needed, say so and explain what must be verified. If the student's location is unknown, ask them to provide their country and city.
+When the student asks about applying this lesson in real life, analyse the ACTUAL lesson content above and produce a practical, location-aware, action-oriented response covering ALL of the following sections (A–I). Use Markdown headings, bullet lists, bold key terms, tables and the app's rich-format guide where helpful. Be specific to ${country} (especially ${city}) — name real industries, SMEs, institutions and market conditions where known. Do NOT invent businesses, vacancies, prices or opportunities. If current information is needed, say so and explain what must be verified.
 
 A. REAL-WORLD APPLICATION — Where and how this knowledge is used in real situations.
 B. INCOME OPPORTUNITIES — Realistic ways to turn this knowledge into income.
@@ -644,10 +650,10 @@ After the initial response, the student will ask follow-up questions. Keep the l
   }
 
   // Helper method to create context-aware system prompt
-  static createContextAwareSystemPrompt(context) {
+  static async createContextAwareSystemPrompt(context, reqIp) {
     // Detect real-world application mode
     if (context.realWorldApplication === true) {
-      return ChatController.createRealWorldApplicationSystemPrompt(context);
+      return ChatController.createRealWorldApplicationSystemPrompt(context, reqIp);
     }
 
     // Check if this is platform support mode

@@ -1985,6 +1985,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openAIChat => 'Open AI chat';
 
   @override
+  String get realWorldButtonTitle => 'Explore Real-World Applications with AI';
+
+  @override
+  String get realWorldButtonSubtitle =>
+      'Discover how to use what you have learned to earn money, get a job, start a business or solve real-world problems.';
+
+  @override
   String get certificateProcessing => 'Certificate Processing';
 
   @override
