@@ -323,6 +323,73 @@ class AuthLogo extends StatelessWidget {
   }
 }
 
+/// Reusable animated logo widget shown on all loading screens (white background, rotating logo)
+class AnimatedAppLogo extends StatefulWidget {
+  final double size;
+  final Color backgroundColor;
+
+  const AnimatedAppLogo({
+    super.key,
+    this.size = 56,
+    this.backgroundColor = Colors.white,
+  });
+
+  @override
+  State<AnimatedAppLogo> createState() => _AnimatedAppLogoState();
+}
+
+class _AnimatedAppLogoState extends State<AnimatedAppLogo>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: widget.size,
+      height: widget.size,
+      decoration: BoxDecoration(
+        color: widget.backgroundColor,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.08),
+            blurRadius: 12,
+            spreadRadius: 2,
+          ),
+        ],
+      ),
+      child: ClipOval(
+        child: RotationTransition(
+          turns: Tween<double>(begin: 0.0, end: 1.0).animate(_controller),
+          child: Image.asset(
+            'assets/logo.png',
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => const Icon(
+              Icons.school,
+              color: Color(0xFF10B981),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Reusable brand text widget
 class BrandText extends StatelessWidget {
   final double titleSize;

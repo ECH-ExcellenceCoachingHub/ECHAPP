@@ -11,6 +11,8 @@ import 'package:excellencecoachinghub/models/question.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'exam_question_details_screen.dart';
 import 'package:excellencecoachinghub/widgets/quiz/drag_drop_question_widget.dart';
+import 'package:excellencecoachinghub/widgets/shared_background.dart';
+import 'package:excellencecoachinghub/widgets/rich_message_content.dart';
 
 class ExamTakingScreen extends StatefulWidget {
   final Map<String, dynamic> exam;
@@ -538,19 +540,7 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> with WidgetsBinding
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primary,
-                    borderRadius: BorderRadius.circular(40),
-                  ),
-                  child: const Icon(
-                    Icons.quiz,
-                    size: 40,
-                    color: Colors.white,
-                  ),
-                ),
+                AnimatedAppLogo(size: 80),
                 const SizedBox(height: 24),
                 Text(
                   'Preparing Your Exam',
@@ -1066,14 +1056,11 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> with WidgetsBinding
                     if (question['type'] == 'fill_blank')
                       _buildFillBlankQuestion(question['text'] ?? '', selectedAnswer)
                     else
-                      Text(
-                        question['text'] ?? '',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          height: 1.3,
-                          color: AppTheme.getTextColor(context)
-                        ),
+                      RichMessageContent(
+                        data: question['text'] ?? '',
+                        textColor: AppTheme.getTextColor(context),
+                        isDark: _isDark,
+                        fontSize: 18,
                       ),
                   ],
                 ),

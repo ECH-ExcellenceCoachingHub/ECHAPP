@@ -27,6 +27,12 @@ class User {
   final String? classroomId;
   /// Sign-in code of a school student (used with a PIN).
   final String? studentCode;
+  /// Student's country (e.g. Rwanda) for location-aware AI recommendations.
+  final String? country;
+  /// Student's city or district for location-aware AI recommendations.
+  final String? city;
+  /// Student's district/sector for finer location targeting.
+  final String? district;
 
   User({
     required this.id,
@@ -50,6 +56,9 @@ class User {
     this.isPrivateStudent = false,
     this.classroomId,
     this.studentCode,
+    this.country,
+    this.city,
+    this.district,
   });
 
   /// A student registered by a school (has a class, signs in with code + PIN).
@@ -97,6 +106,9 @@ class User {
       isPrivateStudent: json['isPrivateStudent'] == true,
       classroomId: _getStringValue(json['classroomId']),
       studentCode: _getStringValue(json['studentCode']),
+      country: _getStringValue(json['country']),
+      city: _getStringValue(json['city']),
+      district: _getStringValue(json['district']),
     );
   }
 
@@ -124,6 +136,9 @@ class User {
       'isPrivateStudent': isPrivateStudent,
       'classroomId': classroomId,
       'studentCode': studentCode,
+      'country': country,
+      'city': city,
+      'district': district,
     };
   }
 

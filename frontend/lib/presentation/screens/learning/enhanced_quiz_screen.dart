@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:excellencecoachinghub/config/app_theme.dart';
 import 'package:excellencecoachinghub/services/api/quiz_service.dart';
+import 'package:excellencecoachinghub/widgets/rich_message_content.dart';
 
 /// Enhanced quiz taking screen supporting all interactive question types
 class EnhancedQuizScreen extends ConsumerStatefulWidget {
@@ -580,9 +581,11 @@ class _EnhancedQuizScreenState extends ConsumerState<EnhancedQuizScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          question['question'] ?? 'No question text',
-          style: const TextStyle(fontSize: 16),
+        RichMessageContent(
+          data: question['question'] ?? 'No question text',
+          textColor: AppTheme.getTextColor(context),
+          isDark: Theme.of(context).brightness == Brightness.dark,
+          fontSize: 16,
         ),
         const SizedBox(height: 16),
         ...List.generate((question['options'] as List).length, (index) {
@@ -657,9 +660,11 @@ class _EnhancedQuizScreenState extends ConsumerState<EnhancedQuizScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          question['question'] ?? 'No question text',
-          style: const TextStyle(fontSize: 16),
+        RichMessageContent(
+          data: question['question'] ?? 'No question text',
+          textColor: AppTheme.getTextColor(context),
+          isDark: Theme.of(context).brightness == Brightness.dark,
+          fontSize: 16,
         ),
         const SizedBox(height: 24),
         Row(
@@ -769,9 +774,11 @@ class _EnhancedQuizScreenState extends ConsumerState<EnhancedQuizScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          question['question'] ?? 'No question text',
-          style: const TextStyle(fontSize: 16),
+        RichMessageContent(
+          data: question['question'] ?? 'No question text',
+          textColor: AppTheme.getTextColor(context),
+          isDark: Theme.of(context).brightness == Brightness.dark,
+          fontSize: 16,
         ),
         const SizedBox(height: 16),
         TextField(
@@ -805,9 +812,11 @@ class _EnhancedQuizScreenState extends ConsumerState<EnhancedQuizScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          question['question'] ?? 'No question text',
-          style: const TextStyle(fontSize: 16),
+        RichMessageContent(
+          data: question['question'] ?? 'No question text',
+          textColor: AppTheme.getTextColor(context),
+          isDark: Theme.of(context).brightness == Brightness.dark,
+          fontSize: 16,
         ),
         const SizedBox(height: 16),
         TextField(
@@ -846,9 +855,11 @@ class _EnhancedQuizScreenState extends ConsumerState<EnhancedQuizScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          question['question'] ?? 'No question text',
-          style: const TextStyle(fontSize: 16),
+        RichMessageContent(
+          data: question['question'] ?? 'No question text',
+          textColor: AppTheme.getTextColor(context),
+          isDark: Theme.of(context).brightness == Brightness.dark,
+          fontSize: 16,
         ),
         const SizedBox(height: 16),
         Text(
@@ -912,9 +923,11 @@ class _EnhancedQuizScreenState extends ConsumerState<EnhancedQuizScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          question['question'] ?? 'No question text',
-          style: const TextStyle(fontSize: 16),
+        RichMessageContent(
+          data: question['question'] ?? 'No question text',
+          textColor: AppTheme.getTextColor(context),
+          isDark: Theme.of(context).brightness == Brightness.dark,
+          fontSize: 16,
         ),
         const SizedBox(height: 16),
         Text(
@@ -997,9 +1010,11 @@ class _EnhancedQuizScreenState extends ConsumerState<EnhancedQuizScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          question['question'] ?? 'No question text',
-          style: const TextStyle(fontSize: 16),
+        RichMessageContent(
+          data: question['question'] ?? 'No question text',
+          textColor: AppTheme.getTextColor(context),
+          isDark: Theme.of(context).brightness == Brightness.dark,
+          fontSize: 16,
         ),
         const SizedBox(height: 16),
         Text(
@@ -1069,9 +1084,11 @@ class _EnhancedQuizScreenState extends ConsumerState<EnhancedQuizScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          question['question'] ?? 'No question text',
-          style: const TextStyle(fontSize: 16),
+        RichMessageContent(
+          data: question['question'] ?? 'No question text',
+          textColor: AppTheme.getTextColor(context),
+          isDark: Theme.of(context).brightness == Brightness.dark,
+          fontSize: 16,
         ),
         const SizedBox(height: 16),
         Text(
@@ -1193,13 +1210,11 @@ class _EnhancedQuizScreenState extends ConsumerState<EnhancedQuizScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      question['question'] ?? 'No question text',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.primaryGreen,
-                      ),
+                    RichMessageContent(
+                      data: question['question'] ?? 'No question text',
+                      textColor: AppTheme.primaryGreen,
+                      isDark: Theme.of(context).brightness == Brightness.dark,
+                      fontSize: 16,
                     ),
                     const SizedBox(height: 8),
                     Text(

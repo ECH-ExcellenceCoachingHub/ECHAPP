@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:excellencecoachinghub/widgets/rich_message_content.dart';
 import 'ai_activities.dart';
 
 /// Colours used by the study guide so it fits the host screen (light/dark).
@@ -384,7 +384,12 @@ class _SummaryHero extends StatelessWidget {
           ),
           if (summary.isNotEmpty) ...[
             const SizedBox(height: 14),
-            Text(summary, style: TextStyle(fontSize: 15.5, height: 1.6, color: palette.text, fontWeight: FontWeight.w500)),
+            RichMessageContent(
+              data: summary,
+              textColor: palette.text,
+              isDark: palette.isDark,
+              fontSize: 15.5,
+            ),
           ],
         ],
       ),
@@ -593,30 +598,11 @@ class AiMarkdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MarkdownBody(
+    return RichMessageContent(
       data: data,
-      selectable: true,
-      styleSheet: MarkdownStyleSheet(
-        h1: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: palette.text, height: 1.35),
-        h2: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: palette.text, height: 1.4),
-        h3: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: palette.accent, height: 1.4),
-        p: TextStyle(fontSize: 14.5, color: palette.text, height: 1.75),
-        listBullet: TextStyle(fontSize: 14.5, color: palette.accent, fontWeight: FontWeight.w700),
-        strong: TextStyle(fontWeight: FontWeight.w700, color: palette.text),
-        code: TextStyle(fontSize: 13, fontFamily: 'monospace', color: const Color(0xFFEA580C), backgroundColor: palette.bg),
-        codeblockDecoration: BoxDecoration(color: palette.bg, borderRadius: BorderRadius.circular(10), border: Border.all(color: palette.border)),
-        blockquoteDecoration: BoxDecoration(
-          color: palette.accentSoft.withValues(alpha: palette.isDark ? 0.4 : 1),
-          border: Border(left: BorderSide(color: palette.accent, width: 4)),
-          borderRadius: const BorderRadius.only(topRight: Radius.circular(8), bottomRight: Radius.circular(8)),
-        ),
-        tableHead: TextStyle(fontWeight: FontWeight.w700, color: palette.text, fontSize: 13.5),
-        tableBody: TextStyle(color: palette.text, fontSize: 13.5),
-        tableBorder: TableBorder.all(color: palette.border),
-        tableCellsPadding: const EdgeInsets.all(8),
-        h2Padding: const EdgeInsets.only(top: 12),
-        h3Padding: const EdgeInsets.only(top: 8),
-      ),
+      textColor: palette.text,
+      isDark: palette.isDark,
+      fontSize: 14.5,
     );
   }
 }
@@ -717,12 +703,11 @@ class _FormulaCard extends StatelessWidget {
               color: purple.withValues(alpha: palette.isDark ? 0.18 : 0.07),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SelectableText(
-                _s(formula['expression']),
-                style: TextStyle(fontFamily: 'monospace', fontSize: 18, fontWeight: FontWeight.w600, color: palette.isDark ? const Color(0xFFC4B5FD) : purple),
-              ),
+            child: RichMessageContent(
+              data: '\\(${_s(formula['expression'])}\\)',
+              textColor: palette.isDark ? const Color(0xFFC4B5FD) : purple,
+              isDark: palette.isDark,
+              fontSize: 18,
             ),
           ),
           if (vars.isNotEmpty) ...[
@@ -743,7 +728,12 @@ class _FormulaCard extends StatelessWidget {
           ],
           if (_s(formula['explanation']).isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(_s(formula['explanation']), style: TextStyle(fontSize: 13.5, height: 1.55, color: palette.text)),
+            RichMessageContent(
+              data: _s(formula['explanation']),
+              textColor: palette.text,
+              isDark: palette.isDark,
+              fontSize: 13.5,
+            ),
           ],
         ],
       ),

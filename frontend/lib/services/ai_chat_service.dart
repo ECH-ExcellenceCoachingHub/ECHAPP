@@ -68,6 +68,17 @@ class AIChatContext {
   final Map<String, List<Lesson>>? sectionLessons;
   final bool isPlatformSupport; // Indicates this is for general platform help, not lesson-specific
 
+  // Real-world application context
+  final String? chapterName;
+  final String? classLevel;
+  final List<String>? learningObjectives;
+  final String? lessonContent;
+  final String? country;
+  final String? city;
+  final String? district;
+  final List<String>? careerInterests;
+  final bool realWorldApplication;
+
   AIChatContext({
     this.currentCourse,
     this.currentLesson,
@@ -76,6 +87,15 @@ class AIChatContext {
     this.allSections,
     this.sectionLessons,
     this.isPlatformSupport = false,
+    this.chapterName,
+    this.classLevel,
+    this.learningObjectives,
+    this.lessonContent,
+    this.country,
+    this.city,
+    this.district,
+    this.careerInterests,
+    this.realWorldApplication = false,
   });
 
   AIChatContext copyWith({
@@ -86,6 +106,15 @@ class AIChatContext {
     List<Section>? allSections,
     Map<String, List<Lesson>>? sectionLessons,
     bool? isPlatformSupport,
+    String? chapterName,
+    String? classLevel,
+    List<String>? learningObjectives,
+    String? lessonContent,
+    String? country,
+    String? city,
+    String? district,
+    List<String>? careerInterests,
+    bool? realWorldApplication,
   }) {
     return AIChatContext(
       currentCourse: currentCourse ?? this.currentCourse,
@@ -95,8 +124,57 @@ class AIChatContext {
       allSections: allSections ?? this.allSections,
       sectionLessons: sectionLessons ?? this.sectionLessons,
       isPlatformSupport: isPlatformSupport ?? this.isPlatformSupport,
+      chapterName: chapterName ?? this.chapterName,
+      classLevel: classLevel ?? this.classLevel,
+      learningObjectives: learningObjectives ?? this.learningObjectives,
+      lessonContent: lessonContent ?? this.lessonContent,
+      country: country ?? this.country,
+      city: city ?? this.city,
+      district: district ?? this.district,
+      careerInterests: careerInterests ?? this.careerInterests,
+      realWorldApplication: realWorldApplication ?? this.realWorldApplication,
     );
   }
+}
+
+/// Builds a real-world application AI chat context from lesson, course and user data.
+AIChatContext buildRealWorldApplicationContext({
+  required Course? course,
+  required Lesson? lesson,
+  required String? studentName,
+  required String? studentLevel,
+  List<Section>? allSections,
+  Map<String, List<Lesson>>? sectionLessons,
+  required String? country,
+  required String? city,
+  required String? district,
+  required List<String>? careerInterests,
+}) {
+  final lessonContent = lesson?.notes ??
+      (lesson?.aiContent != null ? lesson!.aiContent.toString() : null) ??
+      lesson?.description;
+
+  final lessonDesc = lesson?.description;
+  final learningObjectives = course?.learningObjectives ??
+      (lessonDesc != null ? [lessonDesc] : null);
+
+  return AIChatContext(
+    currentCourse: course,
+    currentLesson: lesson,
+    studentName: studentName,
+    studentLevel: studentLevel,
+    allSections: allSections,
+    sectionLessons: sectionLessons,
+    chapterName: lesson?.sectionId != null ? null : null, // resolved by caller if section loaded
+    classLevel: course?.level ?? studentLevel,
+    learningObjectives: learningObjectives,
+    lessonContent: lessonContent,
+    country: country,
+    city: city,
+    district: district,
+    careerInterests: careerInterests,
+    realWorldApplication: true,
+  );
 }
 
 /// AI Chat Service Interface for backend integration
@@ -167,9 +245,18 @@ class RealAIChatService implements AIChatService {
         'context': {
           'courseTitle': context.currentCourse?.title ?? '',
           'lessonTitle': context.currentLesson?.title ?? '',
+          'chapterName': context.chapterName ?? '',
           'studentName': context.studentName ?? '',
           'studentLevel': context.studentLevel ?? '',
+          'classLevel': context.classLevel ?? '',
+          'learningObjectives': context.learningObjectives ?? [],
+          'lessonContent': context.lessonContent ?? '',
           'currentLessonNotes': context.currentLesson?.notes ?? '',
+          'country': context.country ?? '',
+          'city': context.city ?? '',
+          'district': context.district ?? '',
+          'careerInterests': context.careerInterests ?? [],
+          'realWorldApplication': context.realWorldApplication,
           'courseStructure': context.allSections?.map((section) {
             final lessons = context.sectionLessons?[section.id] ?? [];
             return {
@@ -250,9 +337,18 @@ class RealAIChatService implements AIChatService {
       request.fields['context'] = jsonEncode({
         'courseTitle': context.currentCourse?.title ?? '',
         'lessonTitle': context.currentLesson?.title ?? '',
+        'chapterName': context.chapterName ?? '',
         'studentName': context.studentName ?? '',
         'studentLevel': context.studentLevel ?? '',
+        'classLevel': context.classLevel ?? '',
+        'learningObjectives': context.learningObjectives ?? [],
+        'lessonContent': context.lessonContent ?? '',
         'currentLessonNotes': context.currentLesson?.notes ?? '',
+        'country': context.country ?? '',
+        'city': context.city ?? '',
+        'district': context.district ?? '',
+        'careerInterests': context.careerInterests ?? [],
+        'realWorldApplication': context.realWorldApplication,
       });
 
       // Resolve MIME type from actual file extension for accurate Content-Type
@@ -321,9 +417,18 @@ class RealAIChatService implements AIChatService {
       request.fields['context'] = jsonEncode({
         'courseTitle': context.currentCourse?.title ?? '',
         'lessonTitle': context.currentLesson?.title ?? '',
+        'chapterName': context.chapterName ?? '',
         'studentName': context.studentName ?? '',
         'studentLevel': context.studentLevel ?? '',
+        'classLevel': context.classLevel ?? '',
+        'learningObjectives': context.learningObjectives ?? [],
+        'lessonContent': context.lessonContent ?? '',
         'currentLessonNotes': context.currentLesson?.notes ?? '',
+        'country': context.country ?? '',
+        'city': context.city ?? '',
+        'district': context.district ?? '',
+        'careerInterests': context.careerInterests ?? [],
+        'realWorldApplication': context.realWorldApplication,
         'courseStructure': context.allSections?.map((section) {
           final lessons = context.sectionLessons?[section.id] ?? [];
           return {
@@ -381,9 +486,18 @@ class RealAIChatService implements AIChatService {
         'context': {
           'courseTitle': context.currentCourse?.title ?? '',
           'lessonTitle': context.currentLesson?.title ?? '',
+          'chapterName': context.chapterName ?? '',
           'studentName': context.studentName ?? '',
           'studentLevel': context.studentLevel ?? '',
+          'classLevel': context.classLevel ?? '',
+          'learningObjectives': context.learningObjectives ?? [],
+          'lessonContent': context.lessonContent ?? '',
           'currentLessonNotes': context.currentLesson?.notes ?? '',
+          'country': context.country ?? '',
+          'city': context.city ?? '',
+          'district': context.district ?? '',
+          'careerInterests': context.careerInterests ?? [],
+          'realWorldApplication': context.realWorldApplication,
           'courseStructure': context.allSections?.map((section) {
             final lessons = context.sectionLessons?[section.id] ?? [];
             return {
@@ -434,9 +548,18 @@ class RealAIChatService implements AIChatService {
         'context': {
           'courseTitle': context.currentCourse?.title ?? '',
           'lessonTitle': context.currentLesson?.title ?? '',
+          'chapterName': context.chapterName ?? '',
           'studentName': context.studentName ?? '',
           'studentLevel': context.studentLevel ?? '',
+          'classLevel': context.classLevel ?? '',
+          'learningObjectives': context.learningObjectives ?? [],
+          'lessonContent': context.lessonContent ?? '',
           'currentLessonNotes': context.currentLesson?.notes ?? '',
+          'country': context.country ?? '',
+          'city': context.city ?? '',
+          'district': context.district ?? '',
+          'careerInterests': context.careerInterests ?? [],
+          'realWorldApplication': context.realWorldApplication,
           'courseStructure': context.allSections?.map((section) {
             final lessons = context.sectionLessons?[section.id] ?? [];
             return {

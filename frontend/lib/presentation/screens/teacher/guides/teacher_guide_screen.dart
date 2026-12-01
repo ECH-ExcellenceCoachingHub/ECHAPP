@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:excellencecoachinghub/widgets/rich_message_content.dart';
 
 import '../../../../config/app_theme.dart';
 import '../../../../services/api/teacher_access_service.dart';
@@ -216,7 +216,12 @@ class _TeacherGuideLessonScreenState extends ConsumerState<TeacherGuideLessonScr
                 ],
               ]),
               _Page(children: [
-                MarkdownBody(data: (l.content['notes'] ?? '').toString(), selectable: true),
+                RichMessageContent(
+                  data: (l.content['notes'] ?? '').toString(),
+                  textColor: Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black,
+                  isDark: Theme.of(context).brightness == Brightness.dark,
+                  fontSize: 14.5,
+                ),
                 if ((g['teacherBackground'] ?? '').toString().isNotEmpty) ...[
                   _Heading('Background for the teacher'),
                   _Para(g['teacherBackground'].toString()),

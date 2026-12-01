@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:excellencecoachinghub/models/course.dart';
 import 'package:excellencecoachinghub/utils/course_navigation_utils.dart';
 import 'package:excellencecoachinghub/utils/navigation_performance_monitor.dart';
+import 'package:excellencecoachinghub/widgets/shared_background.dart';
 import 'package:excellencecoachinghub/config/app_theme.dart';
 
 /// Enhanced course navigation widget with immediate feedback and loading indicators
@@ -206,17 +207,10 @@ class _EnhancedCourseNavigationState extends ConsumerState<EnhancedCourseNavigat
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: AppTheme.primaryGreen,
+                      color: Colors.white,
                       shape: BoxShape.circle,
                     ),
-                    child: const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
-                    ),
+                    child: AnimatedAppLogo(size: 28),
                   ),
                 ),
               ),

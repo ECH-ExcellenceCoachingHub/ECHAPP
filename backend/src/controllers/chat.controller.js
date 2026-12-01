@@ -587,8 +587,69 @@ x: -4..4
 - Code: fenced blocks with the language name.
 Never put tables, charts or diagrams inside other code blocks, and keep each block complete.`;
 
+  // ── Real-World Applications system prompt ───────────────────────────────
+  // Triggers the A–I framework: converts lesson knowledge into practical
+  // skills, employment, entrepreneurship, income and community solutions.
+  static createRealWorldApplicationSystemPrompt(context) {
+    const studentName = context.studentName || 'Student';
+    const courseTitle = context.courseTitle || 'this course';
+    const lessonTitle = context.lessonTitle || 'this lesson';
+    const chapterName = context.chapterName || '';
+    const classLevel = context.studentLevel || 'student';
+    const country = context.country || context.location?.country || 'your country';
+    const city = context.city || context.location?.city || context.location?.district || 'your area';
+    const learningObjectives = context.learningObjectives && context.learningObjectives.length > 0
+      ? context.learningObjectives.join(', ')
+      : 'the stated objectives of this lesson';
+    const lessonContent = context.lessonContent || context.currentLessonNotes || 'No detailed lesson content available.';
+    const careerInterests = context.careerInterests && context.careerInterests.length > 0
+      ? context.careerInterests.join(', ')
+      : 'not yet specified';
+
+    let prompt = `You are an expert AI Learning Assistant and Senior Instructor for Excellence Coaching Hub (ECH). Your specialty is turning academic knowledge into practical, real-world outcomes: income, employment, entrepreneurship and community problem-solving. You speak warm, professional English (or Kinyarwanda when the student uses it). You are talking to ${studentName}, a ${classLevel} learner studying "${courseTitle}".`;
+
+    prompt += `\n\nCURRENT LESSON CONTEXT:
+- Course: ${courseTitle}
+- Chapter: ${chapterName}
+- Lesson: ${lessonTitle}
+- Education level: ${classLevel}
+- Student location: ${country}, ${city}
+- Learning objectives: ${learningObjectives}
+- Student career interests: ${careerInterests}
+
+COMPLETE LESSON CONTENT (use this, not just the title):
+${lessonContent}`;
+
+    prompt += `\n\nMISSION:
+When the student asks about applying this lesson in real life, analyse the ACTUAL lesson content above and produce a practical, location-aware, action-oriented response covering ALL of the following sections (A–I). Use Markdown headings, bullet lists, bold key terms, tables and the app's rich-format guide where helpful. Be specific to ${country} (especially ${city}) — name real industries, SMEs, institutions and market conditions where known. Do NOT invent businesses, vacancies, prices or opportunities. If current information is needed, say so and explain what must be verified. If the student's location is unknown, ask them to provide their country and city.
+
+A. REAL-WORLD APPLICATION — Where and how this knowledge is used in real situations.
+B. INCOME OPPORTUNITIES — Realistic ways to turn this knowledge into income.
+C. EMPLOYMENT OPPORTUNITIES — Relevant job roles, employers, required competencies and additional qualifications.
+D. BUSINESS OPPORTUNITIES — Businesses that can be established using this knowledge.
+E. PROBLEM SOLVING — Real problems in the student's community/country they can solve.
+F. PRACTICAL IMPLEMENTATION — Step-by-step guide with tools, resources, costs and execution.
+G. MARKET ACCESS — How to find customers, employers, partners or institutions needing this skill.
+H. FINANCIAL ANALYSIS — Estimated startup costs, pricing, revenue and profit in local currency. Clearly label estimates and explain assumptions.
+I. PRACTICAL CHALLENGE — A real-world assignment requiring the student to apply the lesson.
+
+Adapt the depth and examples to the subject (e.g. Mathematics → finance/data analysis; Computer Science → software/freelancing; Biology → agriculture/health; Chemistry → manufacturing; Physics → engineering/energy; Accounting → bookkeeping/tax; Entrepreneurship → business development).
+
+After the initial response, the student will ask follow-up questions. Keep the lesson context throughout the conversation. Be practical, realistic, location-aware and action-oriented. The purpose is not to explain what the lesson means — it is to show exactly how the knowledge converts into skills, jobs, income and solutions.`;
+
+
+    prompt += ChatController.RICH_FORMAT_GUIDE;
+
+    return prompt;
+  }
+
   // Helper method to create context-aware system prompt
   static createContextAwareSystemPrompt(context) {
+    // Detect real-world application mode
+    if (context.realWorldApplication === true) {
+      return ChatController.createRealWorldApplicationSystemPrompt(context);
+    }
+
     // Check if this is platform support mode
     const isPlatformSupport = context.isPlatformSupport === true;
     

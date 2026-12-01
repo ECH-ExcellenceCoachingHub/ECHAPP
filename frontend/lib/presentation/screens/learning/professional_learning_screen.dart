@@ -8,6 +8,7 @@ import 'package:excellencecoachinghub/models/section.dart';
 import 'package:excellencecoachinghub/models/lesson.dart';
 import 'package:excellencecoachinghub/models/enrollment.dart';
 import 'package:excellencecoachinghub/widgets/ai_chat_dialog.dart';
+import 'package:excellencecoachinghub/widgets/shared_background.dart';
 import 'package:excellencecoachinghub/widgets/unenroll_dialog.dart';
 import 'package:excellencecoachinghub/services/ai_chat_service.dart';
 import 'package:excellencecoachinghub/presentation/providers/enrollment_provider.dart';
@@ -5934,11 +5935,13 @@ class _ChapterDetailsSheet extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           if (isLoading)
-            const Expanded(
+            Expanded(
               child: Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    AnimatedAppLogo(size: 56),
+                    const SizedBox(height: 20),
                     CircularProgressIndicator(color: _DT.primary),
                     SizedBox(height: 16),
                     Text('Loading lessons...',

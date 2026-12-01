@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -11,14 +12,21 @@ import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:excellencecoachinghub/models/lesson.dart';
 import 'package:excellencecoachinghub/models/lesson_video.dart';
 import 'package:excellencecoachinghub/models/video.dart';
+import 'package:excellencecoachinghub/models/course.dart';
+import 'package:excellencecoachinghub/models/user.dart';
 import 'package:excellencecoachinghub/data/repositories/lesson_repository.dart';
 import 'package:excellencecoachinghub/data/repositories/video_repository.dart';
 import 'package:excellencecoachinghub/widgets/ai_chat_dialog.dart';
+import 'package:excellencecoachinghub/widgets/shared_background.dart';
 import 'package:excellencecoachinghub/services/ai_chat_service.dart';
 import 'package:excellencecoachinghub/presentation/screens/exams/exam_taking_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/certificates/certificates_screen.dart';
 import 'package:excellencecoachinghub/presentation/providers/enrollment_provider.dart';
 import 'package:excellencecoachinghub/presentation/providers/download_provider.dart';
+import 'package:excellencecoachinghub/presentation/providers/course_provider.dart';
+import 'package:excellencecoachinghub/presentation/providers/auth_provider.dart';
+import 'package:excellencecoachinghub/data/repositories/section_repository.dart' as section_repo;
+import 'package:excellencecoachinghub/utils/real_world_analytics.dart';
 import 'package:excellencecoachinghub/utils/responsive_utils.dart';
 import 'package:excellencecoachinghub/utils/media_proxy.dart';
 import 'package:excellencecoachinghub/widgets/student_guide_widget.dart';
@@ -145,6 +153,13 @@ class _ProfessionalLessonScreenState
   bool _sidebarCollapsed = false;
   double _downloadProgress = 0.0;
 
+  // ── Real-world applications AI state ────────────────────────────────────
+  bool _isRealWorldDialogOpen = false;
+  bool _isLoadingRealWorldContext = false;
+  String? _realWorldCourseTitle;
+  String? _realWorldChapterName;
+  List<String>? _realWorldLearningObjectives;
+
   AppLocalizations? get l10n => AppLocalizations.of(context);
   bool _isDownloading = false;
   bool _isBookmarked = false;
@@ -178,12 +193,17 @@ class _ProfessionalLessonScreenState
   // time without a tap, and the video player keeps its own handle on top
   final ScreenWakelock _wakelock = ScreenWakelock();
 
+  // ── Text-to-speech for notes ──────────────────────────────────────────────
+  final FlutterTts _tts = FlutterTts();
+  bool _isSpeaking = false;
+
   // ─────────────────────────────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
     _wakelock.acquire();
     _loadLessonData();
+    _configureTts();
     // Listen to download service changes
     final downloadService = ref.read(downloadServiceProvider);
     downloadService.addListener(_onDownloadsChanged);
@@ -197,7 +217,47 @@ class _ProfessionalLessonScreenState
     _feedbackController.dispose();
     _notesScroll.dispose();
     _videoRequests.dispose();
+    _tts.stop();
     super.dispose();
+  }
+
+  Future<void> _configureTts() async {
+    await _tts.setLanguage('en-US');
+    await _tts.setSpeechRate(0.5);
+    await _tts.setVolume(1.0);
+    await _tts.setPitch(1.0);
+    _tts.setStartHandler(() {
+      if (mounted) setState(() => _isSpeaking = true);
+    });
+    _tts.setCompletionHandler(() {
+      if (mounted) setState(() => _isSpeaking = false);
+    });
+    _tts.setCancelHandler(() {
+      if (mounted) setState(() => _isSpeaking = false);
+    });
+    _tts.setErrorHandler((_) {
+      if (mounted) setState(() => _isSpeaking = false);
+    });
+  }
+
+  Future<void> _speakNotes() async {
+    if (_isSpeaking) {
+      await _tts.stop();
+      return;
+    }
+    String text;
+    if (_notesTab == _NotesView.text && _lesson!.notes?.isNotEmpty == true) {
+      text = _lesson!.notes!;
+    } else if (_lesson!.hasAiGuide && _lesson!.aiContent != null) {
+      text = speakableText(_lesson!.aiContent.toString());
+    } else if (_lesson!.notes?.isNotEmpty == true) {
+      text = _lesson!.notes!;
+    } else {
+      return;
+    }
+    text = speakableText(text);
+    if (text.trim().isEmpty) return;
+    await _tts.speak(text);
   }
 
   void _onDownloadsChanged() {
@@ -455,6 +515,277 @@ class _ProfessionalLessonScreenState
         setState(() => _isLoadingCertificates = false);
       }
     }
+  }
+
+  // ── Real-world applications AI context ──────────────────────────────────
+
+  Future<void> _loadRealWorldContext() async {
+    if (_lesson == null || _lesson!.courseId.isEmpty) return;
+    setState(() => _isLoadingRealWorldContext = true);
+    try {
+      // Load course for title, level and learning objectives
+      final course = await ref.read(courseProvider(_lesson!.courseId).future);
+
+      // Load section/chapter name
+      String? chapterName;
+      try {
+        final sectionRepo = section_repo.SectionRepository();
+        final section = await sectionRepo.getSectionById(_lesson!.sectionId);
+        chapterName = section?.title;
+      } catch (e) {
+        print('Could not load section name: $e');
+      }
+
+      setState(() {
+        _realWorldCourseTitle = course.title;
+        _realWorldChapterName = chapterName;
+        _realWorldLearningObjectives = course.learningObjectives;
+      });
+    } catch (e) {
+      print('Error loading real-world context: $e');
+    } finally {
+      if (mounted) setState(() => _isLoadingRealWorldContext = false);
+    }
+  }
+
+  Future<void> _openRealWorldAI() async {
+    if (_lesson == null) return;
+
+    // Load context data (course, chapter, objectives)
+    await _loadRealWorldContext();
+
+    final user = ref.read(authProvider).user;
+    final country = user?.country;
+    final city = user?.city;
+    final district = user?.district;
+    final careerInterests = user?.interests;
+
+    // If location is missing, we still proceed; the AI will ask for it.
+    final context = buildRealWorldApplicationContext(
+      course: _realWorldCourseTitle != null
+          ? Course(
+              id: _lesson!.courseId,
+              title: _realWorldCourseTitle!,
+              description: '',
+              duration: 0,
+              durationUnit: 'hours',
+              level: _lesson!.duration > 0 ? 'intermediate' : 'beginner',
+              isPublished: true,
+              createdBy: User.empty(),
+              createdAt: DateTime.now(),
+              learningObjectives: _realWorldLearningObjectives,
+            )
+          : null,
+      lesson: _lesson,
+      studentName: user?.fullName,
+      studentLevel: user?.role,
+      country: country,
+      city: city,
+      district: district,
+      careerInterests: careerInterests,
+    );
+
+    if (!mounted) return;
+    await RealWorldAnalytics.instance.trackDialogOpen(
+      lessonId: _lesson?.id,
+      courseId: _lesson?.courseId,
+    );
+    setState(() {
+      _isRealWorldDialogOpen = true;
+      _isChatOpen = false;
+    });
+  }
+
+  Widget _buildRealWorldDialog() {
+    return Positioned.fill(
+      child: GestureDetector(
+        onTap: () => setState(() => _isRealWorldDialogOpen = false),
+        child: Container(
+          color: Colors.black.withOpacity(0.5),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+            child: Center(
+              child: GestureDetector(
+                onTap: () {},
+                child: Container(
+                  margin: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.25),
+                        blurRadius: 32,
+                        offset: const Offset(0, 16),
+                      ),
+                    ],
+                  ),
+                  child: ModernAIChatDialog(
+                    currentCourse: _realWorldCourseTitle != null
+                        ? Course(
+                            id: _lesson!.courseId,
+                            title: _realWorldCourseTitle!,
+                            description: '',
+                            duration: 0,
+                            durationUnit: 'hours',
+                            level: _lesson!.duration > 0
+                                ? 'intermediate'
+                                : 'beginner',
+                            isPublished: true,
+                            createdBy: User.empty(),
+                            createdAt: DateTime.now(),
+                            learningObjectives: _realWorldLearningObjectives,
+                          )
+                        : null,
+                    currentLesson: _lesson,
+                    allSections: null,
+                    sectionLessons: null,
+                    chatService: _aiChatService,
+                    conversationId: _conversationId,
+                    guideKey: _guideKey,
+                    context: AIChatContext(
+                      currentCourse: _realWorldCourseTitle != null
+                          ? Course(
+                              id: _lesson!.courseId,
+                              title: _realWorldCourseTitle!,
+                              description: '',
+                              duration: 0,
+                              durationUnit: 'hours',
+                              level: _lesson!.duration > 0
+                                  ? 'intermediate'
+                                  : 'beginner',
+                              isPublished: true,
+                              createdBy: User.empty(),
+                              createdAt: DateTime.now(),
+                              learningObjectives: _realWorldLearningObjectives,
+                            )
+                          : null,
+                      currentLesson: _lesson,
+                      studentName: ref.read(authProvider).user?.fullName,
+                      studentLevel: ref.read(authProvider).user?.role,
+                      chapterName: _realWorldChapterName,
+                      classLevel:
+                          ref.read(authProvider).user?.role ??
+                          (_lesson!.duration > 0 ? 'intermediate' : 'beginner'),
+                      learningObjectives: _realWorldLearningObjectives,
+                      lessonContent: _lesson!.notes ??
+                          (_lesson!.aiContent != null
+                              ? _lesson!.aiContent.toString()
+                              : null) ??
+                          _lesson!.description,
+                      country: ref.read(authProvider).user?.country,
+                      city: ref.read(authProvider).user?.city,
+                      district: ref.read(authProvider).user?.district,
+                      careerInterests: ref.read(authProvider).user?.interests,
+                      realWorldApplication: true,
+                    ),
+                    initialPrompt:
+                        'Apply this lesson in real life. Based on the lesson content, explain the real-world applications, income opportunities, employment opportunities, business opportunities, problem-solving ideas, practical implementation steps, market access, financial analysis, and a practical challenge for my location.',
+                    onClose: () async {
+                      await RealWorldAnalytics.instance.trackDialogClose(
+                        lessonId: _lesson?.id,
+                        courseId: _lesson?.courseId,
+                      );
+                      if (mounted) setState(() => _isRealWorldDialogOpen = false);
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRealWorldApplicationsButton() {
+    final l10n = AppLocalizations.of(context);
+    final isDesktop = ResponsiveBreakpoints.isDesktop(context);
+    final isLoading = _isLoadingRealWorldContext;
+
+    return Container(
+      width: double.infinity,
+      margin: EdgeInsets.symmetric(
+        horizontal: isDesktop ? 24 : 16,
+        vertical: isDesktop ? 10 : 16,
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        height: isDesktop ? 56 : 60,
+        child: ElevatedButton.icon(
+          onPressed: isLoading ? null : () async {
+            await RealWorldAnalytics.instance.trackButtonClick(
+              lessonId: _lesson?.id,
+              courseId: _lesson?.courseId,
+            );
+            await _openRealWorldAI();
+          },
+          icon: const Icon(
+            Icons.rocket_launch_outlined,
+            size: 20,
+            color: Colors.white,
+          ),
+          label: isLoading
+              ? SizedBox(
+                  height: 20,
+                  width: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                  ),
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.rocket_launch_outlined,
+                      size: 20,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n?.realWorldButtonTitle ??
+                                'Explore Real-World Applications with AI',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            l10n?.realWorldButtonSubtitle ??
+                                'Discover how to use what you have learned to earn money, get a job, start a business or solve real-world problems.',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.white70,
+                              height: 1.2,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _T.green,
+            foregroundColor: Colors.white,
+            elevation: 8,
+            shadowColor: _T.green.withOpacity(0.4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildCertificateStatus() {
@@ -1140,15 +1471,7 @@ class _ProfessionalLessonScreenState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: _T.green,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(Icons.school, color: Colors.white, size: 28),
-              ),
+                AnimatedAppLogo(size: 56),
               const SizedBox(height: 20),
               const SizedBox(
                 width: 24,
@@ -1210,6 +1533,7 @@ class _ProfessionalLessonScreenState
               _buildDesktopTopbar(),
               _buildTabBar(),
               Expanded(child: _buildTabContent()),
+              if (!_isRealWorldDialogOpen) _buildRealWorldApplicationsButton(),
               _buildDesktopFooter(),
             ],
           ),
@@ -1777,12 +2101,15 @@ class _ProfessionalLessonScreenState
               _buildMobileProgress(),
               _buildTabBar(),
               Expanded(child: _buildTabContent()),
+              if (!_isRealWorldDialogOpen) _buildRealWorldApplicationsButton(),
             ],
           ),
           // AI chat overlay
           if (_isChatOpen) _buildChatOverlay(),
+          // Real-world applications AI overlay
+          if (_isRealWorldDialogOpen) _buildRealWorldDialog(),
           // Floating AI button (only on non-AI tabs)
-          if (_activeTab != _Tab.ai && !_isChatOpen)
+          if (_activeTab != _Tab.ai && !_isChatOpen && !_isRealWorldDialogOpen)
             Positioned(
               bottom: 90,
               right: 20,
@@ -2357,11 +2684,11 @@ class _ProfessionalLessonScreenState
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: _borderColor),
             ),
-            child: Text(
-              _lesson!.description ??
-                  'No description available for this lesson.',
-              style: TextStyle(
-                  fontSize: 13, color: _textColor, height: 1.65),
+            child: RichMessageContent(
+              data: _lesson!.description ?? 'No description available for this lesson.',
+              textColor: _textColor,
+              isDark: _isDark,
+              fontSize: 14,
             ),
           ),
           const SizedBox(height: 12),
@@ -3025,6 +3352,18 @@ class _ProfessionalLessonScreenState
                     _navigateToDownloads,
                   ),
                 ],
+                if (hasText || hasGuide) ...[
+                  const SizedBox(width: 8),
+                  _OutlineBtn(
+                    _isSpeaking ? Icons.stop : Icons.play_circle_outline,
+                    _isSpeaking ? 'Stop reading' : 'Read aloud',
+                    _bgColor,
+                    _borderColor,
+                    _mutedColor,
+                    _textColor,
+                    _speakNotes,
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 16),
@@ -3584,6 +3923,8 @@ class _ProfessionalLessonScreenState
           const SizedBox(height: 16),
           Text(
             quizTitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
@@ -5144,11 +5485,15 @@ class _LessonCard extends StatelessWidget {
             children: [
               Icon(icon, size: 16, color: iconColor),
               const SizedBox(width: 8),
-              Text(title,
-                  style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: textColor)),
+              Expanded(
+                child: Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: textColor)),
+              ),
             ],
           ),
           const SizedBox(height: 14),

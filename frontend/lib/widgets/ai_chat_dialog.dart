@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'dart:ui';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:excellencecoachinghub/config/app_theme.dart';
 import 'package:excellencecoachinghub/models/lesson.dart';
@@ -354,13 +353,12 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
     
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
-    final isDesktop = screenWidth > 1024;
-    
+
     return ScaleTransition(
       scale: _scaleAnimation,
       child: Container(
-        width: isDesktop ? 650 : screenWidth * 0.85,
-        height: isDesktop ? math.min(800.0, screenHeight * 0.75) : screenHeight * 0.75,
+        width: screenWidth,
+        height: screenHeight,
         margin: EdgeInsets.zero,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(32),

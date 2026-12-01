@@ -57,6 +57,25 @@ class SectionService {
     }
   }
 
+  /// Get a single section by ID
+  Future<Section?> getSectionById(String sectionId) async {
+    try {
+      final response = await _apiClient.get('${ApiConfig.sections}/$sectionId');
+      response.validateStatus();
+
+      final apiResponse = response.toApiResponse((json) => Section.fromJson(json));
+      
+      if (apiResponse.success && apiResponse.data != null) {
+        return apiResponse.data!;
+      } else {
+        return null;
+      }
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      return null;
+    }
+  }
+
   /// Update section
   Future<Section> updateSection({
     required String sectionId,

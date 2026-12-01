@@ -12,6 +12,10 @@ class SectionRepository {
     return await _sectionService.getSectionsByCourse(courseId);
   }
 
+  Future<Section?> getSectionById(String sectionId) async {
+    return await _sectionService.getSectionById(sectionId);
+  }
+
   Future<Section> createSection({
     required String courseId,
     required String title,
