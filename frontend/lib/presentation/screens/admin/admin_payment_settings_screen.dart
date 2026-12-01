@@ -261,14 +261,14 @@ class _AdminPaymentSettingsScreenState extends ConsumerState<AdminPaymentSetting
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Payment Settings',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppTheme.blackColor),
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppTheme.getTextColor(context)),
         ),
         const SizedBox(height: 8),
         Text(
           subtitle,
-          style: const TextStyle(fontSize: 16, color: AppTheme.greyColor),
+          style: TextStyle(fontSize: 16, color: AppTheme.getSecondaryTextColor(context)),
         ),
       ],
     );
@@ -284,11 +284,11 @@ class _AdminPaymentSettingsScreenState extends ConsumerState<AdminPaymentSetting
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.grey.withOpacity(0.2)),
+        border: Border.all(color: AppTheme.getBorderColor(context).withOpacity(0.4)),
         boxShadow: [
-          BoxShadow(color: Colors.grey.withOpacity(0.1), spreadRadius: 1, blurRadius: 5, offset: const Offset(0, 2)),
+          BoxShadow(color: AppTheme.getBorderColor(context).withOpacity(0.2), spreadRadius: 1, blurRadius: 5, offset: const Offset(0, 2)),
         ],
       ),
       child: Column(
@@ -301,7 +301,7 @@ class _AdminPaymentSettingsScreenState extends ConsumerState<AdminPaymentSetting
                 children: [
                   Icon(icon, color: AppTheme.primaryGreen),
                   const SizedBox(width: 10),
-                  Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.getTextColor(context))),
                 ],
               ),
               Switch(
@@ -328,11 +328,11 @@ class _AdminPaymentSettingsScreenState extends ConsumerState<AdminPaymentSetting
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.grey.withOpacity(0.2)),
+        border: Border.all(color: AppTheme.getBorderColor(context).withOpacity(0.4)),
         boxShadow: [
-          BoxShadow(color: Colors.grey.withOpacity(0.1), spreadRadius: 1, blurRadius: 5, offset: const Offset(0, 2)),
+          BoxShadow(color: AppTheme.getBorderColor(context).withOpacity(0.2), spreadRadius: 1, blurRadius: 5, offset: const Offset(0, 2)),
         ],
       ),
       child: Column(
@@ -342,7 +342,7 @@ class _AdminPaymentSettingsScreenState extends ConsumerState<AdminPaymentSetting
             children: [
               Icon(icon, color: AppTheme.primaryGreen),
               const SizedBox(width: 10),
-              Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.getTextColor(context))),
             ],
           ),
           const Divider(height: 30),

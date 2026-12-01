@@ -233,7 +233,7 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
           style: TextStyle(
             fontSize: isSmallScreen ? 20 : 24,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 8),
@@ -241,7 +241,7 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
           'Upload notes, documents, and study resources. Supported formats: PDF, DOC, DOCX, PPT, PPTX, TXT. Maximum file size: 100MB.',
           style: TextStyle(
             fontSize: isSmallScreen ? 14 : 16,
-            color: AppTheme.greyColor,
+            color: AppTheme.getSecondaryTextColor(context),
           ),
         ),
       ],
@@ -277,12 +277,12 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Ready to upload?',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.blackColor,
+                        color: AppTheme.getTextColor(context),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -290,7 +290,7 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
                       'Select documents and files to share with students',
                       style: TextStyle(
                         fontSize: 14,
-                        color: AppTheme.greyColor,
+                        color: AppTheme.getSecondaryTextColor(context),
                       ),
                     ),
                   ],
@@ -354,22 +354,22 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.red[50],
+        color: AppTheme.getErrorColor(context).withOpacity(0.1),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.red[200]!),
+        border: Border.all(color: AppTheme.getErrorColor(context).withOpacity(0.3)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.error, color: Colors.red),
+          Icon(Icons.error, color: AppTheme.getErrorColor(context)),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               _errorMessage!,
-              style: const TextStyle(color: Colors.red),
+              style: TextStyle(color: AppTheme.getErrorColor(context)),
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.close, color: Colors.red),
+            icon: Icon(Icons.close, color: AppTheme.getErrorColor(context)),
             onPressed: () => setState(() => _errorMessage = null),
           ),
         ],
@@ -400,7 +400,7 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
             style: TextStyle(
               fontSize: isSmallScreen ? 18 : 20,
               fontWeight: FontWeight.bold,
-              color: AppTheme.blackColor,
+              color: AppTheme.getTextColor(context),
             ),
           ),
           const SizedBox(height: 10),
@@ -409,7 +409,7 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: isSmallScreen ? 14 : 16,
-              color: AppTheme.greyColor,
+              color: AppTheme.getSecondaryTextColor(context),
             ),
           ),
         ],
@@ -465,6 +465,7 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: isSmallScreen ? 16 : 18,
+                      color: AppTheme.getTextColor(context),
                     ),
                   ),
                   const SizedBox(height: 8),

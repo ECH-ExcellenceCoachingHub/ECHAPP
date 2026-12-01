@@ -137,7 +137,7 @@ class _AdminCourseContentScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[50],
+      backgroundColor: AppTheme.getBackgroundColor(context),
       appBar: AppBar(
         title: Text(
           widget.courseTitle,
@@ -219,7 +219,7 @@ class _AdminCourseContentScreenState
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.folder_open_outlined, size: 96, color: Colors.grey[400]),
+          Icon(Icons.folder_open_outlined, size: 96, color: AppTheme.getSecondaryTextColor(context)),
           const SizedBox(height: 20),
           Text(
             'No content yet',
@@ -232,7 +232,7 @@ class _AdminCourseContentScreenState
           const SizedBox(height: 8),
           Text(
             'Create a section to get started',
-            style: TextStyle(fontSize: 15, color: Colors.grey[500]),
+            style: TextStyle(fontSize: 15, color: AppTheme.getSecondaryTextColor(context)),
           ),
           const SizedBox(height: 24),
           ElevatedButton.icon(
@@ -325,7 +325,7 @@ class _AdminCourseContentScreenState
                 if (section.description != null && section.description!.isNotEmpty) ...[
                   Text(
                     section.description!,
-                    style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                    style: TextStyle(fontSize: 13, color: AppTheme.getSecondaryTextColor(context)),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -372,16 +372,16 @@ class _AdminCourseContentScreenState
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.grey[100],
+        color: AppTheme.getSurfaceColor(context),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         children: [
-          Icon(Icons.book_outlined, color: Colors.grey[400], size: 20),
+          Icon(Icons.book_outlined, color: AppTheme.getSecondaryTextColor(context), size: 20),
           const SizedBox(width: 10),
           Text(
             'No lessons in this section yet',
-            style: TextStyle(color: Colors.grey[600], fontSize: 13),
+            style: TextStyle(color: AppTheme.getSecondaryTextColor(context), fontSize: 13),
           ),
         ],
       ),
@@ -406,7 +406,7 @@ class _AdminCourseContentScreenState
               lesson.description!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              style: TextStyle(fontSize: 12, color: AppTheme.getSecondaryTextColor(context)),
             )
           : null,
       trailing: PopupMenuButton<String>(
@@ -464,19 +464,19 @@ class _AdminCourseContentScreenState
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(vertical: 32),
                 decoration: BoxDecoration(
-                  color: Colors.grey[100],
+                  color: AppTheme.getSurfaceColor(context),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Column(
                   children: [
                     Icon(Icons.quiz_outlined,
-                        size: 48, color: Colors.grey[400]),
+                        size: 48, color: AppTheme.getSecondaryTextColor(context)),
                     const SizedBox(height: 10),
                     Text(
                       'No quizzes created yet',
                       style: TextStyle(
                         fontSize: 15,
-                        color: Colors.grey[600],
+                        color: AppTheme.getSecondaryTextColor(context),
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -484,7 +484,7 @@ class _AdminCourseContentScreenState
                     Text(
                       'Create a quiz to test student knowledge',
                       style:
-                          TextStyle(fontSize: 13, color: Colors.grey[500]),
+                          TextStyle(fontSize: 13, color: AppTheme.getSecondaryTextColor(context)),
                     ),
                   ],
                 ),
@@ -505,7 +505,7 @@ class _AdminCourseContentScreenState
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       elevation: 0,
-      color: Colors.grey[50],
+      color: AppTheme.getCardColor(context),
       shape:
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
@@ -522,7 +522,7 @@ class _AdminCourseContentScreenState
             '$questionCount question${questionCount == 1 ? '' : 's'}',
             if (timeLimit != null) '$timeLimit min',
           ].join(' · '),
-          style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+          style: TextStyle(fontSize: 12, color: AppTheme.getSecondaryTextColor(context)),
         ),
         trailing: PopupMenuButton<String>(
           onSelected: (action) => _handleQuizAction(action, quiz),
@@ -658,7 +658,7 @@ class _AdminCourseContentScreenState
                   const SizedBox(height: 10),
                   Text(
                     status,
-                    style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                    style: TextStyle(fontSize: 13, color: AppTheme.getSecondaryTextColor(context)),
                   ),
                 ],
               ),
@@ -987,19 +987,19 @@ class _AdminCourseContentScreenState
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.help_outline, size: 64, color: Colors.grey[400]),
+          Icon(Icons.help_outline, size: 64, color: AppTheme.getSecondaryTextColor(context)),
           const SizedBox(height: 16),
           Text(
             'No questions yet',
             style: TextStyle(
                 fontSize: 17,
-                color: Colors.grey[600],
+                color: AppTheme.getSecondaryTextColor(context),
                 fontWeight: FontWeight.w500),
           ),
           const SizedBox(height: 6),
           Text(
             'Tap "Add Question" to get started',
-            style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+            style: TextStyle(fontSize: 13, color: AppTheme.getSecondaryTextColor(context)),
           ),
         ],
       ),
@@ -1029,9 +1029,9 @@ class _AdminCourseContentScreenState
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: AppTheme.getBorderColor(context)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1039,7 +1039,7 @@ class _AdminCourseContentScreenState
           Text(
             '${index + 1}.',
             style: TextStyle(
-                fontWeight: FontWeight.bold, color: Colors.grey[600]),
+                fontWeight: FontWeight.bold, color: AppTheme.getSecondaryTextColor(context)),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1074,7 +1074,7 @@ class _AdminCourseContentScreenState
                             size: 14,
                             color: isCorrect
                                 ? Colors.green
-                                : Colors.grey[400],
+                                : AppTheme.getSecondaryTextColor(context),
                           ),
                           const SizedBox(width: 6),
                           Expanded(

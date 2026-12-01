@@ -35,6 +35,11 @@ const categorySchema = new mongoose.Schema({
     enum: [1, 2, 3, 4, 5], // 1 = All levels, 2 = Fluency, 3 = In-demand, 4 = Career-ready, 5 = Growth
     default: 1
   },
+  group: {
+    type: String,
+    enum: ['career', 'education', 'personal', 'other'],
+    default: 'other'
+  },
   courses: [{
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Course'

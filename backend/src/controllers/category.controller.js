@@ -5,7 +5,7 @@ const { sendSuccess, sendError } = require('../utils/response.utils');
 exports.getAllCategories = async (req, res) => {
   try {
     const categories = await Category.find()
-      .select('name description icon subcategories isPopular isFeatured level')
+      .select('name description icon subcategories isPopular isFeatured level group')
       .lean()
       .sort({ level: 1, name: 1 });
     return sendSuccess(res, categories, 'Categories retrieved successfully');
@@ -59,7 +59,7 @@ exports.getCategoryById = async (req, res) => {
   try {
     const { id } = req.params;
     const category = await Category.findById(id)
-      .select('name description icon subcategories isPopular isFeatured level courses')
+      .select('name description icon subcategories isPopular isFeatured level group courses')
       .populate('courses', 'title thumbnail price duration level');
     
     if (!category) {
@@ -75,7 +75,7 @@ exports.getCategoryById = async (req, res) => {
 // Create new category
 exports.createCategory = async (req, res) => {
   try {
-    const { name, description, icon, subcategories, isPopular, isFeatured, level } = req.body;
+    const { name, description, icon, subcategories, isPopular, isFeatured, level, group } = req.body;
     
     // Check if category already exists
     const existingCategory = await Category.findOne({ name });
@@ -90,7 +90,8 @@ exports.createCategory = async (req, res) => {
       subcategories,
       isPopular: isPopular || false,
       isFeatured: isFeatured || false,
-      level: level || 1
+      level: level || 1,
+      group: group || 'other'
     });
     
     await category.save();

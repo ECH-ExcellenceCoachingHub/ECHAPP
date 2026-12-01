@@ -39,6 +39,7 @@ class CategoryRepository {
     bool? isPopular,
     bool? isFeatured,
     int? level,
+    String? group,
   }) async {
     return await _categoryService.createCategory(
       name: name,
@@ -48,6 +49,7 @@ class CategoryRepository {
       isPopular: isPopular,
       isFeatured: isFeatured,
       level: level,
+      group: group,
     );
   }
 
@@ -60,6 +62,7 @@ class CategoryRepository {
     bool? isPopular,
     bool? isFeatured,
     int? level,
+    String? group,
   }) async {
     return await _categoryService.updateCategory(
       id: id,
@@ -70,6 +73,7 @@ class CategoryRepository {
       isPopular: isPopular,
       isFeatured: isFeatured,
       level: level,
+      group: group,
     );
   }
 

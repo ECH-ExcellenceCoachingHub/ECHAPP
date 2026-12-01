@@ -56,20 +56,20 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Platform Configuration',
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
-                    color: AppTheme.blackColor,
+                    color: AppTheme.getTextColor(context),
                   ),
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'Manage your admin panel preferences and platform settings',
                   style: TextStyle(
                     fontSize: 16,
-                    color: AppTheme.greyColor,
+                    color: AppTheme.getSecondaryTextColor(context),
                   ),
                 ),
                 const SizedBox(height: 30),
@@ -188,8 +188,8 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
             _buildSection(
               title: 'Danger Zone',
               icon: Icons.warning_amber,
-              backgroundColor: Colors.red[50],
-              borderColor: Colors.red[200],
+              backgroundColor: AppTheme.getErrorColor(context).withOpacity(0.1),
+              borderColor: AppTheme.getErrorColor(context).withOpacity(0.3),
               children: [
                 _buildDangerTile(
                   title: 'Reset All Data',
@@ -249,15 +249,15 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: backgroundColor ?? Colors.white,
+        color: backgroundColor ?? AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: borderColor ?? Colors.grey.withOpacity(0.2),
+          color: borderColor ?? AppTheme.getBorderColor(context),
           width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.grey.withOpacity(0.1),
+            color: AppTheme.getBorderColor(context).withOpacity(0.2),
             spreadRadius: 1,
             blurRadius: 5,
             offset: const Offset(0, 2),
@@ -284,10 +284,10 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
               const SizedBox(width: 15),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.blackColor,
+                  color: AppTheme.getTextColor(context),
                 ),
               ),
             ],
@@ -314,18 +314,18 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.blackColor,
+                  color: AppTheme.getTextColor(context),
                 ),
               ),
               const SizedBox(height: 5),
               Text(
                 subtitle,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
-                  color: AppTheme.greyColor,
+                  color: AppTheme.getSecondaryTextColor(context),
                 ),
               ),
             ],
@@ -352,27 +352,27 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 5),
         Text(
           subtitle,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
-            color: AppTheme.greyColor,
+            color: AppTheme.getSecondaryTextColor(context),
           ),
         ),
         const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 15),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.getCardColor(context),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.grey.withOpacity(0.3)),
+            border: Border.all(color: AppTheme.getBorderColor(context)),
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
@@ -407,18 +407,18 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 5),
         Text(
           subtitle,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
-            color: AppTheme.greyColor,
+            color: AppTheme.getSecondaryTextColor(context),
           ),
         ),
         const SizedBox(height: 15),
@@ -431,7 +431,7 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                 max: max,
                 divisions: divisions,
                 activeColor: AppTheme.primaryGreen,
-                inactiveColor: Colors.grey.withOpacity(0.3),
+                inactiveColor: AppTheme.getBorderColor(context),
                 onChanged: onChanged,
               ),
             ),
@@ -467,9 +467,9 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
       child: Container(
         padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
-          color: Colors.grey[50],
+          color: AppTheme.getSurfaceColor(context),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey.withOpacity(0.2)),
+          border: Border.all(color: AppTheme.getBorderColor(context)),
         ),
         child: Row(
           children: [
@@ -490,29 +490,29 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.blackColor,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: AppTheme.greyColor,
-                    ),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: AppTheme.getTextColor(context),
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          subtitle,
+          style: TextStyle(
+            fontSize: 14,
+            color: AppTheme.getSecondaryTextColor(context),
+          ),
                   ),
                 ],
               ),
             ),
-            const Icon(
+            Icon(
               Icons.arrow_forward_ios,
               size: 16,
-              color: AppTheme.greyColor,
+              color: AppTheme.getSecondaryTextColor(context),
             ),
           ],
         ),
@@ -531,9 +531,9 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
       child: Container(
         padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
-          color: Colors.red[50],
+          color: AppTheme.getErrorColor(context).withOpacity(0.1),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.red.withOpacity(0.3)),
+          border: Border.all(color: AppTheme.getErrorColor(context).withOpacity(0.3)),
         ),
         child: Row(
           children: [
@@ -545,7 +545,7 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
               ),
               child: Icon(
                 icon,
-                color: Colors.red,
+                color: AppTheme.getErrorColor(context),
                 size: 24,
               ),
             ),
@@ -556,28 +556,28 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: Colors.red,
+                      color: AppTheme.getErrorColor(context),
                     ),
                   ),
                   const SizedBox(height: 5),
                   Text(
                     subtitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
-                      color: Colors.red,
+                      color: AppTheme.getErrorColor(context),
                     ),
                   ),
                 ],
               ),
             ),
-            const Icon(
-              Icons.arrow_forward_ios,
-              size: 16,
-              color: Colors.red,
-            ),
+              Icon(
+                Icons.arrow_forward_ios,
+                size: 16,
+                color: AppTheme.getErrorColor(context),
+              ),
           ],
         ),
       ),

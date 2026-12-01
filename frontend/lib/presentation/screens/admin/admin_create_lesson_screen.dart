@@ -1387,7 +1387,7 @@ class _AdminCreateLessonScreenState extends ConsumerState<AdminCreateLessonScree
           style: TextStyle(
             fontSize: isSmallScreen ? 20 : 24,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 8),
@@ -1395,7 +1395,7 @@ class _AdminCreateLessonScreenState extends ConsumerState<AdminCreateLessonScree
           'Add a new lesson to this section. You can attach a video and add notes.',
           style: TextStyle(
             fontSize: isSmallScreen ? 14 : 16,
-            color: AppTheme.greyColor,
+            color: AppTheme.getSecondaryTextColor(context),
           ),
         ),
       ],
@@ -1490,12 +1490,12 @@ class _AdminCreateLessonScreenState extends ConsumerState<AdminCreateLessonScree
                 ),
               ),
               const SizedBox(width: 10),
-              const Text(
+              Text(
                 'Attach Video',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.blackColor,
+                  color: AppTheme.getTextColor(context),
                 ),
               ),
             ],
@@ -1641,23 +1641,23 @@ class _AdminCreateLessonScreenState extends ConsumerState<AdminCreateLessonScree
                 ),
               ),
               const SizedBox(width: 10),
-              const Text(
+              Text(
                 'Lesson Notes',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.blackColor,
+                  color: AppTheme.getTextColor(context),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 15),
-          const Text(
-            'Add notes to your lesson. You can upload a document to be processed by AI into organized notes, and/or upload a PDF for direct viewing.',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppTheme.greyColor,
-            ),
+            Text(
+              'Add notes to your lesson. You can upload a document to be processed by AI into organized notes, and/or upload a PDF for direct viewing.',
+              style: TextStyle(
+                fontSize: 14,
+                color: AppTheme.getSecondaryTextColor(context),
+              ),
           ),
           const SizedBox(height: 20),
           
@@ -1831,12 +1831,12 @@ class _AdminCreateLessonScreenState extends ConsumerState<AdminCreateLessonScree
                 ),
               ),
               const SizedBox(width: 10),
-              const Text(
+              Text(
                 'Lesson Quiz',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.blackColor,
+                  color: AppTheme.getTextColor(context),
                 ),
               ),
             ],
@@ -2147,9 +2147,9 @@ class _AdminCreateLessonScreenState extends ConsumerState<AdminCreateLessonScree
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.borderGrey),
+        border: Border.all(color: AppTheme.getBorderColor(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2218,9 +2218,10 @@ class _AdminCreateLessonScreenState extends ConsumerState<AdminCreateLessonScree
                     const SizedBox(height: 4),
                     Text(
                       question['question'] ?? 'No question text',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
+                        color: AppTheme.getTextColor(context),
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -2970,7 +2971,7 @@ class _AdminCreateLessonScreenState extends ConsumerState<AdminCreateLessonScree
                   hintText: 'Provide starter code to help students begin...',
                   border: const OutlineInputBorder(),
                   filled: true,
-                  fillColor: Colors.grey[50],
+                  fillColor: AppTheme.getSurfaceColor(context),
                 ),
                 style: const TextStyle(
                   fontFamily: 'monospace',
@@ -3233,13 +3234,13 @@ class _AdminCreateLessonScreenState extends ConsumerState<AdminCreateLessonScree
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.red[50],
+        color: AppTheme.getErrorColor(context).withOpacity(0.1),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.red[200]!),
+        border: Border.all(color: AppTheme.getErrorColor(context).withOpacity(0.3)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.error, color: Colors.red),
+          Icon(Icons.error, color: AppTheme.getErrorColor(context)),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

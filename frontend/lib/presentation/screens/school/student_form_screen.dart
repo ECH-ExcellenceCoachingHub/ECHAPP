@@ -78,7 +78,7 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
         'fullName': _name.text.trim(),
         'gender': _gender,
         'dateOfBirth': _dob?.toIso8601String().substring(0, 10),
-        if (!_editing) 'classroomId': _classId,
+        if (_classId != null) 'classroomId': _classId,
         'address': _address,
         'guardians': [
           for (final g in _guardians)
@@ -265,11 +265,11 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
                   decoration: const InputDecoration(labelText: 'Class', prefixIcon: Icon(Icons.meeting_room_outlined)),
                   child: T('${widget.fixedClass!['name']}'),
                 )
-              else if (!_editing)
+              else
                 DropdownButtonFormField<String>(
                   initialValue: _classId,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Class *', prefixIcon: Icon(Icons.meeting_room_outlined)),
+                  decoration: const InputDecoration(labelText: 'Class', prefixIcon: Icon(Icons.meeting_room_outlined)),
                   items: [for (final c in classes) DropdownMenuItem(value: '${c['id']}', child: T('${c['name']}  (${c['studentCount'] ?? 0} students)'))],
                   onChanged: (v) => setState(() => _classId = v),
                   validator: (v) => v == null ? 'Choose the class' : null,

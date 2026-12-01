@@ -28,6 +28,7 @@ import 'package:excellencecoachinghub/presentation/widgets/video_player/optimize
 import 'package:excellencecoachinghub/presentation/widgets/video_player/video_playback_requests.dart';
 import 'package:excellencecoachinghub/services/video_progress_service.dart';
 import 'package:excellencecoachinghub/presentation/widgets/document_viewer/paged_pdf_viewer.dart';
+import 'package:excellencecoachinghub/widgets/rich_message_content.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:excellencecoachinghub/models/download.dart';
 import 'package:excellencecoachinghub/services/api/video_api_service.dart';
@@ -3145,54 +3146,11 @@ class _ProfessionalLessonScreenState
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: _borderColor),
       ),
-      child: MarkdownBody(
+      child: RichMessageContent(
         data: _lesson!.notes!,
-        styleSheet: MarkdownStyleSheet(
-          h1: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              color: _textColor,
-              height: 1.3),
-          h2: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: _textColor,
-              height: 1.4),
-          h3: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: _T.green,
-              height: 1.4),
-          p: TextStyle(
-              fontSize: 14,
-              color: _textColor,
-              height: 1.75),
-          listBullet: const TextStyle(
-              fontSize: 14, color: _T.green, fontWeight: FontWeight.w600),
-          code: TextStyle(
-              fontSize: 13,
-              backgroundColor: _bgColor,
-              fontFamily: 'monospace',
-              color: _T.orange),
-          codeblockDecoration: BoxDecoration(
-            color: _bgColor,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: _borderColor),
-          ),
-          blockquoteDecoration: BoxDecoration(
-            color: _greenSoftColor,
-            border: const Border(
-                left: BorderSide(color: _T.green, width: 4)),
-            borderRadius: const BorderRadius.only(
-              topRight: Radius.circular(8),
-              bottomRight: Radius.circular(8),
-            ),
-          ),
-          a: const TextStyle(
-              color: _T.green,
-              decoration: TextDecoration.underline,
-              fontWeight: FontWeight.w600),
-        ),
+        textColor: _textColor,
+        isDark: _isDark,
+        fontSize: 15,
       ),
     );
   }

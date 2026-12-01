@@ -544,17 +544,22 @@ class _InterestSelectionScreenState extends ConsumerState<InterestSelectionScree
   }
 
   // ─── Interest grouping ───────────────────────────────────────────────────────
-  // Categories come from the backend, so they are grouped by keywords in their
-  // names. Anything unmatched falls into a trailing "other" group.
+  // Uses the backend-assigned `group` field when present, falling back to
+  // keyword matching on the category name. Anything unmatched falls into
+  // a trailing "other" group.
   static const _groupOrder = ['career', 'education', 'personal', 'other'];
 
-  String _groupFor(String name) {
-    final n = name.toLowerCase();
+  String _groupFor(models.Category c) {
+    // Admin-configured group takes precedence.
+    if (c.group.isNotEmpty && c.group != 'other') {
+      return c.group;
+    }
+    final n = c.name.toLowerCase();
     bool has(List<String> keys) => keys.any(n.contains);
     if (has(['mental', 'parent', 'leader', 'manage', 'personal', 'wellbeing', 'health'])) {
       return 'personal';
     }
-    if (has(['primary', 'school', 'academic', 'language', 'laguange', 'exam', 'student', 'university'])) {
+    if (has(['primary', 'secondary', 'school', 'academic', 'language', 'laguange', 'exam', 'student', 'university'])) {
       return 'education';
     }
     if (has(['digital', 'tech', 'business', 'entrepreneur', 'job', 'career', 'account', 'finance', 'professional'])) {
@@ -622,7 +627,7 @@ class _InterestSelectionScreenState extends ConsumerState<InterestSelectionScree
         // Order categories by group, then collapse to the first few unless the
         // user asked to see everything. Selected interests always stay visible.
         final ordered = [
-          for (final g in _groupOrder) ...categories.where((c) => _groupFor(c.name) == g),
+          for (final g in _groupOrder) ...categories.where((c) => _groupFor(c) == g),
         ];
         final canCollapse = ordered.length > _kCollapsedCount;
         final visible = (!canCollapse || _showAllInterests)
@@ -635,7 +640,7 @@ class _InterestSelectionScreenState extends ConsumerState<InterestSelectionScree
         final compact = !isDesktop && !isTablet;
         final sections = <Widget>[];
         for (final g in _groupOrder) {
-          final items = visible.where((c) => _groupFor(c.name) == g).toList();
+          final items = visible.where((c) => _groupFor(c) == g).toList();
           if (items.isEmpty) continue;
           if (sections.isNotEmpty) sections.add(SizedBox(height: compact ? 14 : 18));
           sections.add(Padding(

@@ -245,7 +245,7 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
         gradient: LinearGradient(
           colors: [
             AppTheme.primaryGreen.withOpacity(0.05),
-            Colors.white,
+            AppTheme.getSurfaceColor(context),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -277,7 +277,7 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
                   style: TextStyle(
                     fontSize: isSmallScreen ? 20 : 28,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.blackColor,
+                    color: AppTheme.getTextColor(context),
                     letterSpacing: -0.5,
                   ),
                 ),
@@ -286,7 +286,7 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
                   'Detailed performance tracking for this course',
                   style: TextStyle(
                     fontSize: isSmallScreen ? 13 : 15,
-                    color: AppTheme.greyColor.withOpacity(0.8),
+                    color: AppTheme.getSecondaryTextColor(context).withOpacity(0.8),
                   ),
                 ),
               ],
@@ -307,7 +307,7 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
           style: TextStyle(
             fontSize: isSmallScreen ? 18 : 22,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 16),
@@ -368,7 +368,7 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
@@ -396,7 +396,7 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
             style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.w800,
-              color: AppTheme.blackColor,
+              color: AppTheme.getTextColor(context),
               letterSpacing: -1,
             ),
           ),
@@ -406,7 +406,7 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w500,
-              color: AppTheme.greyColor.withOpacity(0.7),
+              color: AppTheme.getSecondaryTextColor(context).withOpacity(0.7),
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -432,14 +432,14 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
           style: TextStyle(
             fontSize: isSmallScreen ? 18 : 22,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 16),
         Container(
           height: 350,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.getCardColor(context),
             borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
@@ -448,7 +448,7 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
                 offset: const Offset(0, 10),
               ),
             ],
-            border: Border.all(color: AppTheme.greyColor.withOpacity(0.05)),
+            border: Border.all(color: AppTheme.getBorderColor(context).withOpacity(0.05)),
           ),
           child: PieChartWidget(
             data: statusData,
@@ -472,14 +472,14 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
           style: TextStyle(
             fontSize: isSmallScreen ? 18 : 22,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 16),
         Container(
           height: 300,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.getCardColor(context),
             borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
@@ -488,7 +488,7 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
                 offset: const Offset(0, 10),
               ),
             ],
-            border: Border.all(color: AppTheme.greyColor.withOpacity(0.05)),
+            border: Border.all(color: AppTheme.getBorderColor(context).withOpacity(0.05)),
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(24),
@@ -533,12 +533,12 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppTheme.greyColor.withOpacity(0.03),
+                  color: AppTheme.getSurfaceColor(context),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           review.feedback!,
-                          style: TextStyle(fontSize: 14, color: AppTheme.blackColor.withOpacity(0.8), height: 1.4),
+                          style: TextStyle(fontSize: 14, color: AppTheme.getTextColor(context).withOpacity(0.8), height: 1.4),
                         ),
                       ),
                     ],
@@ -564,7 +564,7 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
               style: TextStyle(
                 fontSize: isSmallScreen ? 18 : 22,
                 fontWeight: FontWeight.bold,
-                color: AppTheme.blackColor,
+                color: AppTheme.getTextColor(context),
               ),
             ),
             Text(
@@ -579,7 +579,7 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
         const SizedBox(height: 16),
         Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.getCardColor(context),
             borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
@@ -588,7 +588,7 @@ class _CourseAnalyticsScreenState extends ConsumerState<CourseAnalyticsScreen> {
                 offset: const Offset(0, 10),
               ),
             ],
-            border: Border.all(color: AppTheme.greyColor.withOpacity(0.05)),
+            border: Border.all(color: AppTheme.getBorderColor(context).withOpacity(0.05)),
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(24),

@@ -43,15 +43,15 @@ class _AdminUserManagementSettingsScreenState extends ConsumerState<AdminUserMan
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'User Access & Roles',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppTheme.blackColor),
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Configure how users interact with the platform and their default permissions.',
-                  style: TextStyle(fontSize: 16, color: AppTheme.greyColor),
-                ),
+        Text(
+          'User Access & Roles',
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppTheme.getTextColor(context)),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Configure how users interact with the platform and their default permissions.',
+          style: TextStyle(fontSize: 16, color: AppTheme.getSecondaryTextColor(context)),
+        ),
                 const SizedBox(height: 30),
                 
                 _buildSection(
@@ -136,11 +136,11 @@ class _AdminUserManagementSettingsScreenState extends ConsumerState<AdminUserMan
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.grey.withOpacity(0.2)),
+        border: Border.all(color: AppTheme.getBorderColor(context).withOpacity(0.4)),
         boxShadow: [
-          BoxShadow(color: Colors.grey.withOpacity(0.1), spreadRadius: 1, blurRadius: 5, offset: const Offset(0, 2)),
+          BoxShadow(color: AppTheme.getBorderColor(context).withOpacity(0.2), spreadRadius: 1, blurRadius: 5, offset: const Offset(0, 2)),
         ],
       ),
       child: Column(
@@ -150,7 +150,7 @@ class _AdminUserManagementSettingsScreenState extends ConsumerState<AdminUserMan
             children: [
               Icon(icon, color: AppTheme.primaryGreen),
               const SizedBox(width: 10),
-              Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.getTextColor(context))),
             ],
           ),
           const Divider(height: 30),
@@ -167,7 +167,7 @@ class _AdminUserManagementSettingsScreenState extends ConsumerState<AdminUserMan
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text(subtitle, style: const TextStyle(color: AppTheme.greyColor, fontSize: 12)),
+            Text(subtitle, style: TextStyle(color: AppTheme.getSecondaryTextColor(context), fontSize: 12)),
           ]),
         ),
         Switch(value: value, onChanged: onChanged, activeThumbColor: AppTheme.primaryGreen),

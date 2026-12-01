@@ -135,7 +135,7 @@ class _AdminVideosScreenState extends State<AdminVideosScreen> {
           style: TextStyle(
             fontSize: isSmallScreen ? 20 : 24,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 8),
@@ -143,7 +143,7 @@ class _AdminVideosScreenState extends State<AdminVideosScreen> {
           'Manage all course videos from this central location. Upload, organize, and track your educational content.',
           style: TextStyle(
             fontSize: isSmallScreen ? 14 : 16,
-            color: AppTheme.greyColor,
+            color: AppTheme.getSecondaryTextColor(context),
           ),
         ),
       ],
@@ -193,9 +193,9 @@ class _AdminVideosScreenState extends State<AdminVideosScreen> {
             const SizedBox(height: 4),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: AppTheme.greyColor,
+                color: AppTheme.getSecondaryTextColor(context),
               ),
               textAlign: TextAlign.center,
             ),
@@ -209,9 +209,9 @@ class _AdminVideosScreenState extends State<AdminVideosScreen> {
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.withOpacity(0.2)),
+        border: Border.all(color: AppTheme.getBorderColor(context).withOpacity(0.4)),
       ),
       child: Row(
         children: [
@@ -247,22 +247,22 @@ class _AdminVideosScreenState extends State<AdminVideosScreen> {
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.red[50],
+        color: AppTheme.getErrorColor(context).withOpacity(0.1),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.red[200]!),
+        border: Border.all(color: AppTheme.getErrorColor(context).withOpacity(0.3)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.error, color: Colors.red),
+          Icon(Icons.error, color: AppTheme.getErrorColor(context)),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               _errorMessage!,
-              style: const TextStyle(color: Colors.red),
+              style: TextStyle(color: AppTheme.getErrorColor(context)),
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.close, color: Colors.red),
+            icon: Icon(Icons.close, color: AppTheme.getErrorColor(context)),
             onPressed: () => setState(() => _errorMessage = null),
           ),
         ],
@@ -288,25 +288,25 @@ class _AdminVideosScreenState extends State<AdminVideosScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          Text(
-            _filterStatus == 'All' 
-              ? 'No videos found' 
-              : 'No ${_filterStatus.toLowerCase()} videos',
-            style: TextStyle(
-              fontSize: isSmallScreen ? 18 : 20,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.blackColor,
+            Text(
+              _filterStatus == 'All' 
+                ? 'No videos found' 
+                : 'No ${_filterStatus.toLowerCase()} videos',
+              style: TextStyle(
+                fontSize: isSmallScreen ? 18 : 20,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.getTextColor(context),
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'Upload your first video to get started',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: isSmallScreen ? 14 : 16,
-              color: AppTheme.greyColor,
+            const SizedBox(height: 10),
+            Text(
+              'Upload your first video to get started',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: isSmallScreen ? 14 : 16,
+                color: AppTheme.getSecondaryTextColor(context),
+              ),
             ),
-          ),
           const SizedBox(height: 20),
           ElevatedButton.icon(
             onPressed: _uploadVideo,
@@ -375,7 +375,7 @@ class _AdminVideosScreenState extends State<AdminVideosScreen> {
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: isSmallScreen ? 16 : 18,
-                            color: AppTheme.blackColor,
+                            color: AppTheme.getTextColor(context),
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -383,7 +383,7 @@ class _AdminVideosScreenState extends State<AdminVideosScreen> {
                           video.courseTitle ?? 'Unknown Course',
                           style: TextStyle(
                             fontSize: isSmallScreen ? 14 : 16,
-                            color: AppTheme.greyColor,
+                            color: AppTheme.getSecondaryTextColor(context),
                           ),
                         ),
                       ],

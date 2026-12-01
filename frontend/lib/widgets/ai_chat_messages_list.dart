@@ -8,11 +8,15 @@ class AIChatMessagesList extends StatefulWidget {
   final String currentUserId;
   final Function(bool showScrollToBottom)? onScrollPositionChanged;
 
+  /// Optional external controller so a parent "scroll to bottom" button works.
+  final ScrollController? controller;
+
   const AIChatMessagesList({
     super.key,
     required this.messages,
     required this.currentUserId,
     this.onScrollPositionChanged,
+    this.controller,
   });
 
   @override
@@ -20,7 +24,7 @@ class AIChatMessagesList extends StatefulWidget {
 }
 
 class _AIChatMessagesListState extends State<AIChatMessagesList> {
-  final ScrollController _scrollController = ScrollController();
+  late final ScrollController _scrollController = widget.controller ?? ScrollController();
   int _previousMessageCount = 0;
   bool _showScrollToBottom = false;
 
@@ -48,7 +52,7 @@ class _AIChatMessagesListState extends State<AIChatMessagesList> {
   @override
   void dispose() {
     _scrollController.removeListener(_onScroll);
-    _scrollController.dispose();
+    if (widget.controller == null) _scrollController.dispose();
     super.dispose();
   }
 

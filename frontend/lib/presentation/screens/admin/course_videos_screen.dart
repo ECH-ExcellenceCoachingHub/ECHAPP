@@ -112,13 +112,13 @@ class _CourseVideosScreenState extends State<CourseVideosScreen> {
                     },
                   ),
                   const SizedBox(height: 16),
-                  Text(
-                    'File: ${videoFile.name}',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.grey[600],
+                    Text(
+                      'File: ${videoFile.name}',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: AppTheme.getSecondaryTextColor(context),
+                      ),
                     ),
-                  ),
                 ],
               );
             },
@@ -361,7 +361,7 @@ class _CourseVideosScreenState extends State<CourseVideosScreen> {
           style: TextStyle(
             fontSize: isSmallScreen ? 20 : 24,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 8),
@@ -369,7 +369,7 @@ class _CourseVideosScreenState extends State<CourseVideosScreen> {
           'Upload and manage videos for this course. Supported formats: MP4, MOV, AVI. Maximum file size: 2GB.',
           style: TextStyle(
             fontSize: isSmallScreen ? 14 : 16,
-            color: AppTheme.greyColor,
+            color: AppTheme.getSecondaryTextColor(context),
           ),
         ),
       ],
@@ -405,12 +405,12 @@ class _CourseVideosScreenState extends State<CourseVideosScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Ready to upload?',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.blackColor,
+                        color: AppTheme.getTextColor(context),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -418,7 +418,7 @@ class _CourseVideosScreenState extends State<CourseVideosScreen> {
                       'Select a video file from your device to upload',
                       style: TextStyle(
                         fontSize: 14,
-                        color: AppTheme.greyColor,
+                        color: AppTheme.getSecondaryTextColor(context),
                       ),
                     ),
                   ],
@@ -482,22 +482,22 @@ class _CourseVideosScreenState extends State<CourseVideosScreen> {
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.red[50],
+        color: AppTheme.getErrorColor(context).withOpacity(0.1),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.red[200]!),
+        border: Border.all(color: AppTheme.getErrorColor(context).withOpacity(0.3)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.error, color: Colors.red),
+          Icon(Icons.error, color: AppTheme.getErrorColor(context)),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               _errorMessage!,
-              style: const TextStyle(color: Colors.red),
+              style: TextStyle(color: AppTheme.getErrorColor(context)),
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.close, color: Colors.red),
+            icon: Icon(Icons.close, color: AppTheme.getErrorColor(context)),
             onPressed: () => setState(() => _errorMessage = null),
           ),
         ],
@@ -773,15 +773,15 @@ class _CourseVideosScreenState extends State<CourseVideosScreen> {
                 children: [
                   TextSpan(
                     text: '$title: ',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.blackColor,
+                      color: AppTheme.getTextColor(context),
                     ),
                   ),
                   TextSpan(
                     text: description,
-                    style: const TextStyle(
-                      color: AppTheme.greyColor,
+                    style: TextStyle(
+                      color: AppTheme.getSecondaryTextColor(context),
                     ),
                   ),
                 ],
@@ -820,7 +820,7 @@ class _CourseVideosScreenState extends State<CourseVideosScreen> {
             style: TextStyle(
               fontSize: isSmallScreen ? 18 : 20,
               fontWeight: FontWeight.bold,
-              color: AppTheme.blackColor,
+              color: AppTheme.getTextColor(context),
             ),
           ),
           const SizedBox(height: 10),
@@ -829,7 +829,7 @@ class _CourseVideosScreenState extends State<CourseVideosScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: isSmallScreen ? 14 : 16,
-              color: AppTheme.greyColor,
+              color: AppTheme.getSecondaryTextColor(context),
             ),
           ),
         ],

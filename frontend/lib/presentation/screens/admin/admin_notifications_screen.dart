@@ -35,7 +35,7 @@ class _AdminNotificationsScreenState extends ConsumerState<AdminNotificationsScr
     final state = ref.watch(adminNotificationProvider);
 
     return Scaffold(
-      backgroundColor: Colors.grey[50],
+      backgroundColor: AppTheme.getBackgroundColor(context),
       appBar: AppBar(
         title: const Text('System Notifications'),
         backgroundColor: AppTheme.primaryGreen,
@@ -139,11 +139,11 @@ class _AdminNotificationsScreenState extends ConsumerState<AdminNotificationsScr
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.notifications_none_rounded, size: 80, color: AppTheme.greyColor.withOpacity(0.5)),
+            Icon(Icons.notifications_none_rounded, size: 80, color: AppTheme.getSecondaryTextColor(context).withOpacity(0.5)),
             const SizedBox(height: 16),
             Text(
               'No ${filter == 'all' ? '' : filter} notifications found',
-              style: TextStyle(fontSize: 18, color: AppTheme.greyColor),
+              style: TextStyle(fontSize: 18, color: AppTheme.getSecondaryTextColor(context)),
             ),
           ],
         ),
@@ -176,7 +176,7 @@ class _NotificationItem extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
@@ -224,7 +224,7 @@ class _NotificationItem extends StatelessWidget {
             Text(
               notification.message,
               style: TextStyle(
-                color: isDark ? Colors.white70 : Colors.black87,
+                color: AppTheme.getTextColor(context),
                 fontSize: 14,
               ),
             ),
@@ -234,7 +234,7 @@ class _NotificationItem extends StatelessWidget {
               children: [
                 Text(
                   _formatTimestamp(notification.timestamp),
-                  style: TextStyle(fontSize: 12, color: AppTheme.greyColor),
+                  style: TextStyle(fontSize: 12, color: AppTheme.getSecondaryTextColor(context)),
                 ),
                 if (!notification.isRead && !notification.isVirtual)
                   Text(

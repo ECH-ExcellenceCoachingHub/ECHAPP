@@ -226,7 +226,7 @@ class _AdminTeachersScreenState extends ConsumerState<AdminTeachersScreen> {
             const SizedBox(height: 8),
             Text(
               'This action cannot be undone. The teacher will be removed from the system permanently.',
-              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              style: TextStyle(fontSize: 12, color: AppTheme.getSecondaryTextColor(context)),
             ),
           ],
         ),
@@ -511,7 +511,7 @@ class _AdminTeachersScreenState extends ConsumerState<AdminTeachersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[50],
+      backgroundColor: AppTheme.getBackgroundColor(context),
       appBar: AppBar(
         title: const Text('Manage Teachers'),
         backgroundColor: AppTheme.primaryGreen,
@@ -551,7 +551,7 @@ class _AdminTeachersScreenState extends ConsumerState<AdminTeachersScreen> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: AppTheme.getSurfaceColor(context),
                     ),
                     onSubmitted: (_) => _handleSearch(),
                   ),
@@ -639,13 +639,13 @@ class _AdminTeachersScreenState extends ConsumerState<AdminTeachersScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.person_off, size: 64, color: Colors.grey),
+          const Icon(Icons.person_off, size: 64, color: AppTheme.greyColor),
           const SizedBox(height: 16),
           Text(
             _searchQuery != null
                 ? 'No teachers found for "$_searchQuery"'
                 : 'No teachers found',
-            style: const TextStyle(color: Colors.grey),
+            style: TextStyle(color: AppTheme.getSecondaryTextColor(context)),
           ),
         ],
       ),
@@ -716,14 +716,14 @@ class _AdminTeachersScreenState extends ConsumerState<AdminTeachersScreen> {
                 DataCell(
                   Chip(
                     label: Text('${teacher.assignedCourseCount}'),
-                    backgroundColor: Colors.blue[50],
+                    backgroundColor: AppTheme.getSurfaceColor(context),
                   ),
                 ),
                 DataCell(
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: teacher.isActive ? Colors.green[50] : Colors.red[50],
+                      color: teacher.isActive ? Colors.green.withOpacity(0.15) : Colors.red.withOpacity(0.15),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
@@ -1178,7 +1178,7 @@ TextField(
               '${_selectedCourseIds.length} selected • ${filteredCourses.length} of ${widget.courses.length} courses',
               style: TextStyle(
                 fontSize: 12,
-                color: Colors.grey[600],
+                color: AppTheme.getSecondaryTextColor(context),
               ),
             ),
             const SizedBox(height: 8),
@@ -1198,7 +1198,7 @@ TextField(
                                     ? 'No courses available\n(${widget.courses.length} total loaded)'
                                     : 'No courses found for "$_searchQuery"',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(color: Colors.grey[600]),
+                                style: TextStyle(color: AppTheme.getSecondaryTextColor(context)),
                               ),
                               if (_searchQuery.isEmpty && widget.onRefresh != null) ...[
                                 const SizedBox(height: 16),
@@ -1323,7 +1323,7 @@ class TeacherActivityDialog extends StatelessWidget {
                 Text(teacherName, style: const TextStyle(fontSize: 18)),
                 Text(
                   'Activity Tracking (Last 30 Days)',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              style: TextStyle(fontSize: 12, color: AppTheme.getSecondaryTextColor(context)),
                 ),
               ],
             ),
@@ -1440,10 +1440,10 @@ class TeacherActivityDialog extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                date.split('-').last,
-                style: TextStyle(fontSize: 10, color: Colors.grey[600]),
-              ),
+                Text(
+                  date.split('-').last,
+                  style: TextStyle(fontSize: 10, color: Colors.grey[600]),
+                ),
             ],
           );
         }).toList(),

@@ -202,7 +202,7 @@ class _AdminCoursesScreenState extends ConsumerState<AdminCoursesScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 15),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppTheme.getCardColor(context),
               borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
@@ -245,7 +245,7 @@ TextField(
         const SizedBox(width: 15),
         Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.getCardColor(context),
             borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
@@ -293,10 +293,10 @@ TextField(
           children: [
             Text(
               'All Courses (${courses.length})',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: AppTheme.blackColor,
+                color: AppTheme.getTextColor(context),
               ),
             ),
             if (courses.isNotEmpty)
@@ -316,18 +316,18 @@ TextField(
           Container(
             padding: const EdgeInsets.all(30),
             decoration: BoxDecoration(
-              color: Colors.grey[100],
+              color: AppTheme.getSurfaceColor(context),
               borderRadius: BorderRadius.circular(15),
             ),
-            child: const Column(
+            child: Column(
               children: [
-                Icon(Icons.school_outlined, size: 60, color: AppTheme.greyColor),
+                Icon(Icons.school_outlined, size: 60, color: AppTheme.getSecondaryTextColor(context)),
                 SizedBox(height: 15),
                 Text(
                   'No courses found',
                   style: TextStyle(
                     fontSize: 18,
-                    color: AppTheme.greyColor,
+                    color: AppTheme.getSecondaryTextColor(context),
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -336,7 +336,7 @@ TextField(
                   'Create your first course to get started',
                   style: TextStyle(
                     fontSize: 14,
-                    color: AppTheme.greyColor,
+                    color: AppTheme.getSecondaryTextColor(context),
                   ),
                 ),
               ],
@@ -360,7 +360,7 @@ TextField(
     return Container(
       margin: const EdgeInsets.only(bottom: 15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(15),
         boxShadow: [
           BoxShadow(
@@ -442,7 +442,7 @@ TextField(
                                   style: TextStyle(
                                     fontSize: isSmallScreen ? 16 : 18,
                                     fontWeight: FontWeight.bold,
-                                    color: AppTheme.blackColor,
+                                    color: AppTheme.getTextColor(context),
                                   ),
                                 ),
                               ),
@@ -473,8 +473,8 @@ TextField(
                           const SizedBox(height: 5),
                           Text(
                             course.description,
-                            style: const TextStyle(
-                              color: AppTheme.greyColor,
+                            style: TextStyle(
+                              color: AppTheme.getSecondaryTextColor(context),
                               fontSize: 14,
                             ),
                             maxLines: isSmallScreen ? 2 : 3,
@@ -827,7 +827,15 @@ class _CategoryManagementModalState extends ConsumerState<CategoryManagementModa
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
+  String _selectedGroup = 'other';
   bool _isSubmitting = false;
+
+  static const _groupOptions = {
+    'education': 'Education',
+    'career': 'Career & Professional',
+    'personal': 'Personal Development',
+    'other': 'More',
+  };
 
   Future<void> _createCategory() async {
     if (!_formKey.currentState!.validate()) return;
@@ -842,6 +850,7 @@ class _CategoryManagementModalState extends ConsumerState<CategoryManagementModa
         icon: 'school', // Default icon
         subcategories: [], // Empty subcategories array
         level: 1, // Default level
+        group: _selectedGroup,
       );
       
       if (mounted) {
@@ -909,8 +918,8 @@ class _CategoryManagementModalState extends ConsumerState<CategoryManagementModa
       minChildSize: 0.5,
       maxChildSize: 0.95,
       builder: (context, scrollController) => Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: AppTheme.getCardColor(context),
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
         padding: const EdgeInsets.all(20),
@@ -953,6 +962,21 @@ class _CategoryManagementModalState extends ConsumerState<CategoryManagementModa
                     ),
                   ),
                   const SizedBox(height: 15),
+                  DropdownButtonFormField<String>(
+                    value: _selectedGroup,
+                    decoration: const InputDecoration(
+                      labelText: 'Interest Group',
+                      hintText: 'Select where this category appears',
+                    ),
+                    items: _groupOptions.entries.map((entry) {
+                      return DropdownMenuItem<String>(
+                        value: entry.key,
+                        child: Text(entry.value),
+                      );
+                    }).toList(),
+                    onChanged: (value) => setState(() => _selectedGroup = value!),
+                  ),
+                  const SizedBox(height: 15),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
@@ -963,7 +987,7 @@ class _CategoryManagementModalState extends ConsumerState<CategoryManagementModa
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                       child: _isSubmitting 
-                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        ? SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: AppTheme.getCardColor(context), strokeWidth: 2))
                         : const Text('Add Category'),
                     ),
                   ),
@@ -989,7 +1013,9 @@ class _CategoryManagementModalState extends ConsumerState<CategoryManagementModa
                         final category = categories[index];
                         return ListTile(
                           title: Text(category.name),
-                          subtitle: Text(category.description ?? 'No description'),
+                          subtitle: Text(
+                            '${category.description ?? 'No description'} • Group: ${_groupOptions[category.group] ?? category.group}',
+                          ),
                           trailing: IconButton(
                             icon: const Icon(Icons.delete_outline, color: Colors.red),
                             onPressed: () => _deleteCategory(category.id),

@@ -43,14 +43,14 @@ class _AdminContentModerationSettingsScreenState extends ConsumerState<AdminCont
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Content Policies',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppTheme.blackColor),
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppTheme.getTextColor(context)),
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'Manage content quality and moderation across the platform.',
-                  style: TextStyle(fontSize: 16, color: AppTheme.greyColor),
+                  style: TextStyle(fontSize: 16, color: AppTheme.getSecondaryTextColor(context)),
                 ),
                 const SizedBox(height: 30),
                 
@@ -135,9 +135,9 @@ class _AdminContentModerationSettingsScreenState extends ConsumerState<AdminCont
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.grey.withOpacity(0.2)),
+        border: Border.all(color: AppTheme.getBorderColor(context).withOpacity(0.4)),
         boxShadow: [
           BoxShadow(color: Colors.grey.withOpacity(0.1), spreadRadius: 1, blurRadius: 5, offset: const Offset(0, 2)),
         ],
@@ -149,7 +149,7 @@ class _AdminContentModerationSettingsScreenState extends ConsumerState<AdminCont
             children: [
               Icon(icon, color: AppTheme.primaryGreen),
               const SizedBox(width: 10),
-              Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.getTextColor(context))),
             ],
           ),
           const Divider(height: 30),
@@ -166,7 +166,7 @@ class _AdminContentModerationSettingsScreenState extends ConsumerState<AdminCont
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text(subtitle, style: const TextStyle(color: AppTheme.greyColor, fontSize: 12)),
+            Text(subtitle, style: TextStyle(color: AppTheme.getSecondaryTextColor(context), fontSize: 12)),
           ]),
         ),
         Switch(value: value, onChanged: onChanged, activeThumbColor: AppTheme.primaryGreen),

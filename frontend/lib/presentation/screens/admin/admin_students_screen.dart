@@ -616,7 +616,7 @@ class _AdminStudentsScreenState extends ConsumerState<AdminStudentsScreen> {
         title: const Text('Delete Student'),
         content: RichText(
           text: TextSpan(
-            style: const TextStyle(color: Colors.black87, fontSize: 16),
+            style: TextStyle(color: AppTheme.getTextColor(context), fontSize: 16),
             children: [
               const TextSpan(text: 'Are you sure you want to permanently delete '),
               TextSpan(
@@ -761,20 +761,20 @@ class _AdminStudentsScreenState extends ConsumerState<AdminStudentsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Student Management',
               style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
-                color: AppTheme.blackColor,
+                color: AppTheme.getTextColor(context),
               ),
             ),
             const SizedBox(height: 10),
-            const Text(
+            Text(
               'Manage and monitor all students on the platform',
               style: TextStyle(
                 fontSize: 16,
-                color: AppTheme.greyColor,
+                color: AppTheme.getSecondaryTextColor(context),
               ),
             ),
             const SizedBox(height: 20),
@@ -814,18 +814,18 @@ class _AdminStudentsScreenState extends ConsumerState<AdminStudentsScreen> {
               Container(
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
-                  color: Colors.red[50],
+                  color: AppTheme.getErrorColor(context).withOpacity(0.1),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.red[200]!),
+                  border: Border.all(color: AppTheme.getErrorColor(context).withOpacity(0.3)),
                 ),
                 child: Row(
-                  children: [
-                    const Icon(Icons.error, color: Colors.red),
-                    const SizedBox(width: 10),
+                      children: [
+                        Icon(Icons.error, color: AppTheme.getErrorColor(context)),
+                        const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         _errorMessage!,
-                        style: const TextStyle(color: Colors.red),
+                        style: TextStyle(color: AppTheme.getErrorColor(context)),
                       ),
                     ),
                     IconButton(
@@ -874,22 +874,22 @@ class _AdminStudentsScreenState extends ConsumerState<AdminStudentsScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'No students found',
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
-              color: AppTheme.blackColor,
+              color: AppTheme.getTextColor(context),
             ),
           ),
           const SizedBox(height: 10),
-          Text(
-            _searchController.text.isEmpty 
-              ? 'No students have registered yet' 
-              : 'No students match your search criteria',
-            style: const TextStyle(
+            Text(
+              _searchController.text.isEmpty 
+                ? 'No students have registered yet' 
+                : 'No students match your search criteria',
+            style: TextStyle(
               fontSize: 16,
-              color: AppTheme.greyColor,
+              color: AppTheme.getSecondaryTextColor(context),
             ),
           ),
         ],
@@ -964,11 +964,10 @@ class _AdminStudentsScreenState extends ConsumerState<AdminStudentsScreen> {
                       Expanded(
                         child: Text(
                           student.phone!,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppTheme.primaryGreen,
-                            fontWeight: FontWeight.w500,
-                          ),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppTheme.getSecondaryTextColor(context),
+                                  ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -1019,15 +1018,15 @@ class _AdminStudentsScreenState extends ConsumerState<AdminStudentsScreen> {
                     Icon(
                       Icons.calendar_today,
                       size: 14,
-                      color: AppTheme.greyColor,
+                      color: AppTheme.getSecondaryTextColor(context),
                     ),
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
                         'Joined: ${_formatDate(student.createdAt)}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12, 
-                          color: AppTheme.greyColor,
+                          color: AppTheme.getSecondaryTextColor(context),
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -1222,7 +1221,7 @@ Widget _enrollmentLifecycleBadge(Enrollment enrollment, String Function(DateTime
       ),
       if (date != null) ...[
         const SizedBox(width: 6),
-        Text(formatDate(date), style: const TextStyle(fontSize: 11, color: AppTheme.greyColor)),
+        Text(formatDate(date), style: TextStyle(fontSize: 11, color: Colors.grey[600])),
       ],
     ],
   );
@@ -1466,9 +1465,9 @@ class _StudentEnrollmentsModalState extends State<StudentEnrollmentsModal> {
             ),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: AppTheme.greyColor,
+                color: AppTheme.getSecondaryTextColor(context),
               ),
               textAlign: TextAlign.center,
             ),
@@ -1482,12 +1481,12 @@ class _StudentEnrollmentsModalState extends State<StudentEnrollmentsModal> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Enrolled Courses',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 15),
@@ -1495,12 +1494,12 @@ class _StudentEnrollmentsModalState extends State<StudentEnrollmentsModal> {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: AppTheme.greyColor.withOpacity(0.1),
+              color: AppTheme.getSecondaryTextColor(context).withOpacity(0.1),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Text(
+            child: Text(
               'No course enrollments found',
-              style: TextStyle(color: AppTheme.greyColor),
+              style: TextStyle(color: AppTheme.getSecondaryTextColor(context)),
             ),
           )
         else
@@ -1513,7 +1512,7 @@ class _StudentEnrollmentsModalState extends State<StudentEnrollmentsModal> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.greyColor.withOpacity(0.2)),
+                border: Border.all(color: AppTheme.getSecondaryTextColor(context).withOpacity(0.2)),
               ),
               child: Row(
                 children: [
@@ -1566,18 +1565,18 @@ class _StudentEnrollmentsModalState extends State<StudentEnrollmentsModal> {
                             const SizedBox(width: 10),
                             Text(
                               'Progress: ${enrollment.progressDisplay}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: AppTheme.greyColor,
+                                color: AppTheme.getSecondaryTextColor(context),
                               ),
                             ),
                           ],
                         ),
                         Text(
                           'Enrolled: ${_formatDateSimple(enrollment.enrollmentDate)}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
-                            color: AppTheme.greyColor,
+                            color: AppTheme.getSecondaryTextColor(context),
                           ),
                         ),
                         if (!enrollment.isActiveEnrollment) ...[
@@ -1699,7 +1698,7 @@ class _StudentEnrollmentsModalState extends State<StudentEnrollmentsModal> {
         title: const Text('Unenroll Student'),
         content: RichText(
           text: TextSpan(
-            style: const TextStyle(color: Colors.black87, fontSize: 16),
+            style: TextStyle(color: AppTheme.getTextColor(context), fontSize: 16),
             children: [
               const TextSpan(text: 'Are you sure you want to unenroll '),
               TextSpan(
@@ -2073,12 +2072,12 @@ class StudentDetailModal extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Payment Management',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: AppTheme.blackColor,
+                color: AppTheme.getTextColor(context),
               ),
             ),
             const SizedBox(height: 15),
@@ -2110,11 +2109,11 @@ class StudentDetailModal extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  const Text(
+                  Text(
                     'Initiate a payment request on behalf of this student for any course. The student will be notified to complete the payment process.',
                     style: TextStyle(
                       fontSize: 14,
-                      color: AppTheme.greyColor,
+                      color: AppTheme.getSecondaryTextColor(context),
                     ),
                   ),
                   const SizedBox(height: 15),
@@ -2146,19 +2145,19 @@ class StudentDetailModal extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Device Information',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 15),
         Container(
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            color: AppTheme.greyColor.withOpacity(0.05),
+            color: AppTheme.getSecondaryTextColor(context).withOpacity(0.05),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
@@ -2284,9 +2283,9 @@ class StudentDetailModal extends StatelessWidget {
             ),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: AppTheme.greyColor,
+                color: AppTheme.getSecondaryTextColor(context),
               ),
               textAlign: TextAlign.center,
             ),
@@ -2300,12 +2299,12 @@ class StudentDetailModal extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Course Enrollments',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 15),
@@ -2313,12 +2312,12 @@ class StudentDetailModal extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: AppTheme.greyColor.withOpacity(0.1),
+              color: AppTheme.getSecondaryTextColor(context).withOpacity(0.1),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Text(
+            child: Text(
               'No course enrollments found',
-              style: TextStyle(color: AppTheme.greyColor),
+              style: TextStyle(color: AppTheme.getSecondaryTextColor(context)),
             ),
           )
         else
@@ -2331,7 +2330,7 @@ class StudentDetailModal extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.greyColor.withOpacity(0.2)),
+                border: Border.all(color: AppTheme.getSecondaryTextColor(context).withOpacity(0.2)),
               ),
               child: Row(
                 children: [
@@ -2384,18 +2383,18 @@ class StudentDetailModal extends StatelessWidget {
                             const SizedBox(width: 10),
                             Text(
                               'Progress: ${enrollment.progressDisplay}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: AppTheme.greyColor,
+                                color: AppTheme.getSecondaryTextColor(context),
                               ),
                             ),
                           ],
                         ),
                         Text(
                           'Enrolled: ${_formatDateSimple(enrollment.enrollmentDate)}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
-                            color: AppTheme.greyColor,
+                            color: AppTheme.getSecondaryTextColor(context),
                           ),
                         ),
                         if (!enrollment.isActiveEnrollment) ...[
@@ -2475,12 +2474,12 @@ class StudentDetailModal extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Recent Activity',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
-            color: AppTheme.blackColor,
+            color: AppTheme.getTextColor(context),
           ),
         ),
         const SizedBox(height: 15),
@@ -2488,12 +2487,12 @@ class StudentDetailModal extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(15),
             decoration: BoxDecoration(
-              color: AppTheme.greyColor.withOpacity(0.05),
+              color: AppTheme.getSecondaryTextColor(context).withOpacity(0.05),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Text(
-              'No recent activity recorded',
-              style: TextStyle(color: AppTheme.greyColor),
+            child: Text(
+              'No course enrollments found',
+              style: TextStyle(color: AppTheme.getSecondaryTextColor(context)),
             ),
           )
         else
@@ -2526,7 +2525,7 @@ class StudentDetailModal extends StatelessWidget {
                           Container(
                             width: 2,
                             height: 30,
-                            color: AppTheme.greyColor.withOpacity(0.2),
+                            color: AppTheme.getSecondaryTextColor(context).withOpacity(0.2),
                           ),
                       ],
                     ),
@@ -2547,20 +2546,20 @@ class StudentDetailModal extends StatelessWidget {
                               ),
                               Text(
                                 _formatDateSimple(activity['date'] as DateTime),
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AppTheme.greyColor,
-                                ),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppTheme.getSecondaryTextColor(context),
+                          ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 4),
                           Text(
                             activity['subtitle'] as String,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.greyColor,
-                            ),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.getSecondaryTextColor(context),
+                              ),
                           ),
                         ],
                       ),
@@ -2691,7 +2690,7 @@ class StudentDetailModal extends StatelessWidget {
                               'RWF ${course.price}',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Colors.grey[600],
+                                color: AppTheme.getSecondaryTextColor(context),
                               ),
                             ),
                           ],
@@ -2717,7 +2716,7 @@ class StudentDetailModal extends StatelessWidget {
                     ),
                     child: Text(
                       'Selected Course ID: $selectedCourseId',
-                      style: const TextStyle(fontSize: 12, color: Colors.black54),
+                      style: TextStyle(fontSize: 12, color: AppTheme.getSecondaryTextColor(context)),
                     ),
                   ),
                   const SizedBox(height: 8),

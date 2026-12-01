@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:excellencecoachinghub/config/api_config.dart';
+import 'package:excellencecoachinghub/widgets/rich_message_content.dart' show speakableText;
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
@@ -34,7 +35,9 @@ class AssistantVoice {
 
   bool get isSpeaking => _speaking;
 
-  Future<void> speak(String text) async {
+  Future<void> speak(String raw) async {
+    // Replies are Markdown + LaTeX; read the words, not the symbols.
+    final text = speakableText(raw);
     if (text.trim().isEmpty) return;
     await stop();
     final generation = _generation;

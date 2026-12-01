@@ -530,7 +530,7 @@ class _AdminCreateCourseScreenState extends ConsumerState<AdminCreateCourseScree
                 : 'Fill in the details to create a new course',
             style: TextStyle(
               fontSize: 16,
-              color: Colors.grey[600],
+              color: AppTheme.getSecondaryTextColor(context),
             ),
           ),
         ],

@@ -560,6 +560,33 @@ class ChatController {
     }
   }
 
+  // How replies must be formatted. The app renders each of these natively
+  // (frontend/lib/widgets/rich_message_content.dart), on every device.
+  static RICH_FORMAT_GUIDE = `
+
+RESPONSE FORMATTING (the app renders these; use them whenever they make the answer clearer, and keep normal answers as plain well-structured Markdown):
+- Structure: Markdown headings (##, ###), bullet/numbered lists, **bold** for key terms, > for tips.
+- Maths: inline \\( ... \\), display \\[ ... \\] on their own lines. Use LaTeX (\\frac, \\sqrt, ^, _, \\pm, \\times, \\mathbb{R}, matrices with \\begin{pmatrix}).
+- Chemistry: \\ce{...}, e.g. \\ce{2H2 + O2 -> 2H2O}, \\ce{SO4^2-}, \\ce{Fe^3+}, \\ce{N2 + 3H2 <=>[Fe] 2NH3}, \\ce{CaCO3 ->[heat] CaO + CO2 ^}. Units: \\pu{25 kJ/mol}.
+- Tables: always a Markdown pipe table with a header row and a |---| separator row. Never align columns with spaces, never use HTML.
+- Spreadsheets (calculations the student can edit, budgets, marks, data with totals): a fenced block with language "sheet" containing CSV; the first row is the header and is spreadsheet row 1, so data starts at row 2. Formulas start with = (SUM, AVERAGE, MIN, MAX, COUNT, ROUND, IF, SQRT, POWER), e.g.
+\`\`\`sheet
+Item,Qty,Price,Total
+Pens,3,200,=B2*C2
+Books,2,1500,=B3*C3
+Total,,,=SUM(D2:D3)
+\`\`\`
+- Charts (comparisons, trends, proportions): a fenced block with language "chart" containing valid JSON: {"type":"bar|line|area|pie|scatter","title":"...","xLabel":"...","yLabel":"...","labels":[...],"series":[{"name":"...","data":[numbers]}]}. Scatter data is [[x,y],...].
+- Graphs of functions: a fenced block with language "plot", one function per line plus an optional range, e.g.
+\`\`\`plot
+y = x^2 - 2
+y = 2x + 1
+x: -4..4
+\`\`\`
+- Diagrams (processes, cycles, decision steps, algorithms): a fenced block with language "mermaid" using flowchart syntax only (graph TD or graph LR; A[Box] --> B{Question?}; B -->|Yes| C(Rounded); D((Circle))). Keep labels short.
+- Code: fenced blocks with the language name.
+Never put tables, charts or diagrams inside other code blocks, and keep each block complete.`;
+
   // Helper method to create context-aware system prompt
   static createContextAwareSystemPrompt(context) {
     // Check if this is platform support mode
@@ -668,7 +695,9 @@ class ChatController {
     }
     
     prompt += "\nFeel free to discuss anything the user wants. You are their dedicated instructor, so provide value in every response, whether it's about their specific course, general knowledge, or personal growth.";
-    
+
+    prompt += ChatController.RICH_FORMAT_GUIDE;
+
     return prompt;
   }
 

@@ -1153,13 +1153,17 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
       return _buildSuspendedNotice(isDark);
     }
 
+    final user = ref.read(authProvider).user;
+    final isSchoolPaid = user?.isSchoolStudent == true;
+    final effectiveIsFree = isFree || isSchoolPaid;
+
     final canReenroll = statusInfo?.isUnenrolled == true &&
-        (isFree || statusInfo!.canReenrollWithoutPayment);
-    final isLoading = (isFree || canReenroll) ? _isEnrollmentLoading : _isPaymentLoading;
+        (effectiveIsFree || statusInfo!.canReenrollWithoutPayment);
+    final isLoading = (effectiveIsFree || canReenroll) ? _isEnrollmentLoading : _isPaymentLoading;
 
     final button = SizedBox(
       height: 56,
-      child: _buildPurchaseButton(course, isFree, isLoading, isDark, accentColor, l10n, reenroll: canReenroll),
+      child: _buildPurchaseButton(course, effectiveIsFree, isLoading, isDark, accentColor, l10n, reenroll: canReenroll),
     );
     if (!canReenroll) return button;
 

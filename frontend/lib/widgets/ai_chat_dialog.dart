@@ -606,6 +606,7 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
                           AIChatMessagesList(
                             messages: _messages,
                             currentUserId: 'user',
+                            controller: _chatScrollController,
                             onScrollPositionChanged: (show) {
                               setState(() {
                                 _showScrollToBottom = show;

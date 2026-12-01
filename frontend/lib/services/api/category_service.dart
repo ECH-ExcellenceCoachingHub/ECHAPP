@@ -135,6 +135,7 @@ class CategoryService {
     bool? isPopular,
     bool? isFeatured,
     int? level,
+    String? group,
   }) async {
     try {
       final requestBody = {
@@ -145,6 +146,7 @@ class CategoryService {
         if (isPopular != null) 'isPopular': isPopular,
         if (isFeatured != null) 'isFeatured': isFeatured,
         if (level != null) 'level': level,
+        if (group != null) 'group': group,
       };
 
       final response = await _apiClient.post(
@@ -176,6 +178,7 @@ class CategoryService {
     bool? isPopular,
     bool? isFeatured,
     int? level,
+    String? group,
   }) async {
     try {
       final requestBody = <String, dynamic>{
@@ -186,6 +189,7 @@ class CategoryService {
         if (isPopular != null) 'isPopular': isPopular,
         if (isFeatured != null) 'isFeatured': isFeatured,
         if (level != null) 'level': level,
+        if (group != null) 'group': group,
       };
 
       final response = await _apiClient.put(

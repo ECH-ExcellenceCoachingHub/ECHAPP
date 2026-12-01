@@ -343,7 +343,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       curve: Curves.easeInOut,
       width: isCollapsed ? 80 : 280,
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: AppTheme.getCardColor(context),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.03),
@@ -751,16 +751,16 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             'Logout',
             style: TextStyle(color: AppTheme.getTextColor(context)),
           ),
-          content: const Text(
+          content: Text(
             'Are you sure you want to logout?',
-            style: TextStyle(color: AppTheme.greyColor),
+            style: TextStyle(color: AppTheme.getSecondaryTextColor(context)),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text(
+              child: Text(
                 'Cancel',
-                style: TextStyle(color: AppTheme.greyColor),
+                style: TextStyle(color: AppTheme.getSecondaryTextColor(context)),
               ),
             ),
             TextButton(
@@ -1170,7 +1170,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                     'Manage your coaching platform efficiently',
                     style: TextStyle(
                       fontSize: isDesktop ? 16 : 14,
-                      color: AppTheme.greyColor.withOpacity(0.8),
+                      color: AppTheme.getSecondaryTextColor(context).withOpacity(0.8),
                     ),
                   ),
                 ],
@@ -1234,7 +1234,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
@@ -1244,7 +1244,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           ),
         ],
         border: Border.all(
-          color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05),
+          color: AppTheme.getBorderColor(context),
           width: 1,
         ),
       ),
@@ -1282,7 +1282,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                     ),
                     Icon(
                       Icons.more_horiz_rounded,
-                      color: AppTheme.greyColor.withOpacity(0.4),
+                      color: AppTheme.getSecondaryTextColor(context).withOpacity(0.4),
                       size: 20,
                     ),
                   ],
@@ -1305,7 +1305,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
-                        color: AppTheme.greyColor.withOpacity(0.8),
+                        color: AppTheme.getSecondaryTextColor(context).withOpacity(0.8),
                       ),
                     ),
                   ],
@@ -1347,7 +1347,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         Container(
           padding: EdgeInsets.all(isDesktop ? 24.0 : 20.0),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: AppTheme.getCardColor(context),
             borderRadius: BorderRadius.circular(20),
             boxShadow: [
               BoxShadow(
@@ -1357,7 +1357,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ),
             ],
             border: Border.all(
-              color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05),
+              color: AppTheme.getBorderColor(context),
               width: 1,
             ),
           ),
@@ -1369,11 +1369,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                     child: Center(
                       child: Column(
                         children: [
-                          Icon(Icons.history_rounded, size: 48, color: AppTheme.greyColor.withOpacity(0.3)),
+                          Icon(Icons.history_rounded, size: 48, color: AppTheme.getSecondaryTextColor(context).withOpacity(0.3)),
                           const SizedBox(height: 16),
                           Text(
                             'No recent activity',
-                            style: TextStyle(color: AppTheme.greyColor.withOpacity(0.6)),
+                            style: TextStyle(color: AppTheme.getSecondaryTextColor(context).withOpacity(0.6)),
                           ),
                         ],
                       ),
@@ -1494,7 +1494,7 @@ class _ActivityItem extends StatelessWidget {
               Text(
                 subtitle,
                 style: TextStyle(
-                  color: AppTheme.greyColor.withOpacity(0.8),
+                  color: AppTheme.getSecondaryTextColor(context).withOpacity(0.8),
                   fontSize: 13,
                 ),
               ),

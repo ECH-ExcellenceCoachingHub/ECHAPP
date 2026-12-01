@@ -739,7 +739,7 @@ class _AttendanceStat extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: 12,
-            color: Colors.grey[600],
+            color: AppTheme.getSecondaryTextColor(context),
           ),
         ),
       ],

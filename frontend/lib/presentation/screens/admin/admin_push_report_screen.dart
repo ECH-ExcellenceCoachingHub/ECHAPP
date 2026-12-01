@@ -63,7 +63,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
     final isWide = MediaQuery.of(context).size.width >= 900;
 
     return Scaffold(
-      backgroundColor: Colors.grey[50],
+      backgroundColor: AppTheme.getBackgroundColor(context),
       appBar: AppBar(
         title: const Text('Push Delivery Report'),
         backgroundColor: AppTheme.primaryGreen,
@@ -127,7 +127,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
     return ListView(
       children: [
         const SizedBox(height: 120),
-        const Icon(Icons.error_outline, size: 60, color: Colors.red),
+        Icon(Icons.error_outline, size: 60, color: AppTheme.getErrorColor(context)),
         const SizedBox(height: 16),
         Center(child: Text('Error: $error', textAlign: TextAlign.center)),
         const SizedBox(height: 16),
@@ -191,9 +191,9 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: AppTheme.getBorderColor(context)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),
@@ -222,7 +222,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: Colors.grey.shade700,
+                    color: AppTheme.getSecondaryTextColor(context),
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -237,7 +237,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
           const SizedBox(height: 2),
           Text(
             hint,
-            style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+            style: TextStyle(fontSize: 11, color: AppTheme.getSecondaryTextColor(context)),
             overflow: TextOverflow.ellipsis,
           ),
         ],
@@ -250,9 +250,9 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: AppTheme.getBorderColor(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -295,7 +295,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
                   children: [
                     Text(
                       point.total.toString(),
-                      style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                      style: TextStyle(fontSize: 10, color: AppTheme.getSecondaryTextColor(context)),
                     ),
                     const SizedBox(height: 4),
                     // Stacked bar: delivered at the bottom, then failed, then skipped.
@@ -316,7 +316,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
                     const SizedBox(height: 6),
                     Text(
                       _shortDate(point.date),
-                      style: TextStyle(fontSize: 9, color: Colors.grey.shade500),
+                      style: TextStyle(fontSize: 9, color: AppTheme.getSecondaryTextColor(context)),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -367,7 +367,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 4),
-        Text(label, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+        Text(label, style: TextStyle(fontSize: 11, color: AppTheme.getSecondaryTextColor(context))),
       ],
     );
   }
@@ -428,7 +428,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
                         const SizedBox(height: 2),
                         Text(
                           reason.explanation!,
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                          style: TextStyle(fontSize: 12, color: AppTheme.getSecondaryTextColor(context)),
                         ),
                       ],
                     ],
@@ -471,7 +471,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
                             : FontWeight.normal,
                         color: state.status == entry.key
                             ? AppTheme.primaryDark
-                            : Colors.grey.shade700,
+                            : AppTheme.getSecondaryTextColor(context),
                       ),
                     ),
                   )),
@@ -479,7 +479,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
                 width: 1,
                 height: 24,
                 margin: const EdgeInsets.symmetric(horizontal: 8),
-                color: Colors.grey.shade300,
+                color: AppTheme.getBorderColor(context),
               ),
               ..._windows.entries.map((entry) => Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -495,7 +495,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
                             : FontWeight.normal,
                         color: state.days == entry.key
                             ? AppTheme.accent
-                            : Colors.grey.shade700,
+                            : AppTheme.getSecondaryTextColor(context),
                       ),
                     ),
                   )),
@@ -519,10 +519,10 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
                   ),
             isDense: true,
             filled: true,
-            fillColor: Colors.white,
+            fillColor: AppTheme.getSurfaceColor(context),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: AppTheme.getBorderColor(context)),
             ),
           ),
           onSubmitted: notifier.setSearch,
@@ -547,13 +547,13 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
         alignment: Alignment.center,
         child: Column(
           children: [
-            Icon(Icons.inbox_rounded, size: 48, color: Colors.grey.shade400),
+            Icon(Icons.inbox_rounded, size: 48, color: AppTheme.getSecondaryTextColor(context)),
             const SizedBox(height: 12),
             Text(
               state.status == 'all'
                   ? 'No push notifications in this period'
                   : 'No "${_statusFilters[state.status]}" notifications in this period',
-              style: TextStyle(color: Colors.grey.shade600),
+              style: TextStyle(color: AppTheme.getSecondaryTextColor(context)),
               textAlign: TextAlign.center,
             ),
           ],
@@ -572,7 +572,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               'Showing ${state.logs.length} of ${state.totalLogsOrZero}',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+              style: TextStyle(fontSize: 12, color: AppTheme.getSecondaryTextColor(context)),
             ),
           ),
       ],
@@ -588,9 +588,9 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.getCardColor(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: AppTheme.getBorderColor(context)),
       ),
       child: Theme(
         // Keeps the tile compact until it is opened.
@@ -616,7 +616,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
             padding: const EdgeInsets.only(top: 2),
             child: Text(
               '${log.userName ?? 'Unknown user'} · ${DateFormat('d MMM, HH:mm').format(log.timestamp)}',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 12, color: AppTheme.getSecondaryTextColor(context)),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -661,7 +661,7 @@ class _AdminPushReportScreenState extends ConsumerState<AdminPushReportScreen> {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: Colors.grey.shade600,
+                color: AppTheme.getSecondaryTextColor(context),
               ),
             ),
           ),

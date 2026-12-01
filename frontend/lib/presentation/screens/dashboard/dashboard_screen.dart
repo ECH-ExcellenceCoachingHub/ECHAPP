@@ -33,7 +33,6 @@ import 'package:excellencecoachinghub/widgets/enhanced_course_navigation.dart';
 import 'package:excellencecoachinghub/widgets/support_floating_button.dart';
 import 'package:excellencecoachinghub/l10n/app_localizations.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:excellencecoachinghub/presentation/widgets/eexams_section.dart';
 import 'package:excellencecoachinghub/widgets/search/search_suggestions.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -757,7 +756,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
           sectionGap,
           _buildUpdateInterestsCard(context),
           const SizedBox(height: 14),
-          _buildExamPreparationCard(context),
         ],
         sectionGap,
         const DownloadsSection(),
@@ -786,7 +784,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         const SizedBox(height: 18),
         _buildUpdateInterestsCard(context),
         const SizedBox(height: 14),
-        _buildExamPreparationCard(context),
         const SizedBox(height: 18),
         _buildHelpCard(context),
       ],
@@ -2934,23 +2931,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     );
   }
 
-  BoxDecoration _examPreparationDecoration(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final baseColor = isDark 
-        ? const Color(0xFF1E1B3A) 
-        : const Color(0xFFF5F3FF);
-    final borderColor = isDark 
-        ? const Color(0xFF8B5CF6).withOpacity(0.3) 
-        : const Color(0xFF8B5CF6).withOpacity(0.2);
-
-    return BoxDecoration(
-      color: baseColor,
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: borderColor, width: 1.5),
-      boxShadow: _softShadows(const Color(0xFF8B5CF6), opacity: isDark ? 0.2 : 0.12),
-    );
-  }
-
   /// Floating search pill. [inset] adds the page gutter; pass false when the
   /// caller already constrains and pads it.
   Widget _buildModernSearchBar(BuildContext context, {bool inset = true}) {
@@ -3363,74 +3343,6 @@ TextField(
         shape: BoxShape.circle,
       ),
       child: Icon(Icons.arrow_forward_rounded, color: color, size: 17),
-    );
-  }
-
-  Widget _buildExamPreparationCard(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isMobile = ResponsiveBreakpoints.isMobile(context);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        // Opens eexams already signed in as this ECH user (falls back to the public page).
-        onTap: () => openEexams(context, redirect: '/marketplace'),
-        borderRadius: BorderRadius.circular(22),
-        child: Ink(
-          padding: EdgeInsets.all(isMobile ? 16 : 20),
-          decoration: _examPreparationDecoration(context),
-          child: Row(
-            children: [
-              Container(
-                width: isMobile ? 42 : 50,
-                height: isMobile ? 42 : 50,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF8B5CF6), Color(0xFF6366F1)],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(
-                  Icons.quiz_rounded,
-                  color: Colors.white,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n?.examPreparation ?? 'Exam Preparation',
-                      style: TextStyle(
-                        fontSize: isMobile ? 15 : 17,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.getTextColor(context),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      l10n?.examPreparationBenefit ?? 'Access past papers, practice tests, and expert guidance to ace your exams',
-                      style: TextStyle(
-                        fontSize: isMobile ? 12 : 13,
-                        height: 1.35,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.getSecondaryTextColor(context),
-                      ),
-                      maxLines: isMobile ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              _buildChevronChip(
-                  isDark ? const Color(0xFFA78BFA) : const Color(0xFF6366F1)),
-            ],
-          ),
-        ),
-      ),
     );
   }
 

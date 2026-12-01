@@ -8,6 +8,7 @@ class Category {
   final bool isPopular;
   final bool isFeatured;
   final int level;
+  final String group;
 
   Category({
     required this.id,
@@ -18,6 +19,7 @@ class Category {
     this.isPopular = false,
     this.isFeatured = false,
     this.level = 1,
+    this.group = 'other',
   });
 
   factory Category.fromJson(Map<String, dynamic> json) {
@@ -32,6 +34,7 @@ class Category {
       isPopular: json['isPopular'] as bool? ?? false,
       isFeatured: json['isFeatured'] as bool? ?? false,
       level: json['level'] as int? ?? 1,
+      group: json['group'] as String? ?? 'other',
     );
   }
 
@@ -45,12 +48,13 @@ class Category {
       'isPopular': isPopular,
       'isFeatured': isFeatured,
       'level': level,
+      'group': group,
     };
   }
 
   @override
   String toString() {
-    return 'Category(id: $id, name: $name, level: $level)';
+    return 'Category(id: $id, name: $name, level: $level, group: $group)';
   }
 
   @override

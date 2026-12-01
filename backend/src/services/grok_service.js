@@ -558,7 +558,8 @@ ${contentPreview}
         model: CHAT_MODEL,
         messages,
         temperature: 0.7,
-        max_tokens: 800,
+        // Room for tables, charts and diagrams without cutting them off mid-block.
+        max_tokens: 2000,
       });
       const response = completion.choices[0]?.message?.content;
       if (!response || response.trim().length === 0) {
@@ -572,7 +573,8 @@ ${contentPreview}
           model: await this.resolveModel(),
           messages,
           temperature: 0.7,
-          max_tokens: 800,
+          // Room for tables, charts and diagrams without cutting them off mid-block.
+        max_tokens: 2000,
         });
         const response = completion.choices[0]?.message?.content;
         if (!response || response.trim().length === 0) {

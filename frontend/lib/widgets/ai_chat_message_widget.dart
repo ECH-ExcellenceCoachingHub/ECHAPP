@@ -4,6 +4,7 @@ import 'package:excellencecoachinghub/config/app_theme.dart';
 import 'package:excellencecoachinghub/services/ai_chat_service.dart';
 import 'package:excellencecoachinghub/utils/media_proxy.dart';
 import 'package:excellencecoachinghub/services/assistant_voice.dart';
+import 'package:excellencecoachinghub/widgets/rich_message_content.dart';
 
 /// Modern Widget to display individual chat messages with avatars and animations
 class AIChatMessageWidget extends StatefulWidget {
@@ -200,17 +201,22 @@ class _AIChatMessageWidgetState extends State<AIChatMessageWidget>
                         _buildAttachmentPreview(isDarkMode),
                         const SizedBox(height: 8),
                       ],
-                      // Message content
-                      Text(
-                        widget.message.message,
-                        style: TextStyle(
-                          color: widget.isCurrentUser
-                              ? Colors.white
-                              : (isDarkMode ? AppTheme.darkTextPrimary : AppTheme.blackColor),
-                          fontSize: 15,
-                          height: 1.4,
+                      // Message content: AI replies carry Markdown + LaTeX
+                      if (widget.isCurrentUser)
+                        SelectableText(
+                          widget.message.message,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            height: 1.4,
+                          ),
+                        )
+                      else
+                        RichMessageContent(
+                          data: widget.message.message,
+                          textColor: isDarkMode ? AppTheme.darkTextPrimary : AppTheme.blackColor,
+                          isDark: isDarkMode,
                         ),
-                      ),
                       
                       const SizedBox(height: 8),
                       
