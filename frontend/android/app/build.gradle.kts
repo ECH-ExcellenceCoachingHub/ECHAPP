@@ -88,7 +88,7 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     
     // Core desugaring
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.0")
 }
 
 flutter {

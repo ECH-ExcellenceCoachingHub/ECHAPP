@@ -27,6 +27,26 @@ const TIMEOUT = { mtn_momo: 10 * MIN, airtel_money: 10 * MIN, card: 60 * MIN };
 const SWEEP_WINDOW = 48 * 60 * MIN;
 const MIN_RECHECK_MS = 4000;
 
+const DEFAULT_COMMISSION_RATE = 0.03;
+const COMMISSION_ENV = {
+  mtn_momo: 'ITECPAY_COMMISSION_MTN_MOMO',
+  airtel_money: 'ITECPAY_COMMISSION_AIRTEL_MONEY',
+  card: 'ITECPAY_COMMISSION_CARD',
+};
+
+function commissionRate(method) {
+  const raw = process.env[COMMISSION_ENV[method]] ?? process.env.ITECPAY_COMMISSION_DEFAULT;
+  const parsed = Number.parseFloat(String(raw ?? DEFAULT_COMMISSION_RATE));
+  const rate = Number.isFinite(parsed) ? (parsed > 1 ? parsed / 100 : parsed) : DEFAULT_COMMISSION_RATE;
+  return Math.min(Math.max(rate, 0), 0.2);
+}
+
+function amountWithinCommission(expected, reported, method) {
+  const rate = commissionRate(method);
+  const minAcceptable = Math.floor(expected * (1 - rate));
+  return { accepted: reported >= minAcceptable && reported <= expected, rate, minAcceptable };
+}
+
 class CheckoutError extends Error {
   constructor(message, status = 400, extra = {}) {
     super(message);
@@ -277,8 +297,30 @@ async function refresh(paymentOrId, { via = 'poll', force = false } = {}) {
     if (!claimed) return Payment.findById(payment._id); // someone else got there first
 
     if (result.amount != null && result.amount > 0 && result.amount < claimed.amount) {
-      await onFulfilmentProblem(claimed, `iTechPay reports RWF ${result.amount}, expected RWF ${claimed.amount}`);
-      return Payment.findById(claimed._id);
+      const commission = amountWithinCommission(claimed.amount, result.amount, claimed.paymentMethod);
+      if (commission.accepted) {
+        await Payment.updateOne({ _id: claimed._id }, {
+          $set: {
+            'gateway.commissionRate': commission.rate,
+            'gateway.commissionAccepted': true,
+            'gateway.expectedAmount': claimed.amount,
+          },
+        });
+        console.log(`[payments] ${claimed.gateway.reference} accepted with gateway commission: reported RWF ${result.amount}, expected RWF ${claimed.amount}, rate ${commission.rate}`);
+      } else {
+        await Payment.updateOne({ _id: claimed._id }, {
+          $set: {
+            'gateway.commissionRate': commission.rate,
+            'gateway.commissionAccepted': false,
+            'gateway.expectedAmount': claimed.amount,
+          },
+        });
+        await onFulfilmentProblem(
+          claimed,
+          `iTechPay reports RWF ${result.amount}, expected RWF ${claimed.amount} (min acceptable RWF ${commission.minAcceptable} at ${(commission.rate * 100).toFixed(2)}% commission)`
+        );
+        return Payment.findById(claimed._id);
+      }
     }
     try {
       await fulfillPayment(claimed);

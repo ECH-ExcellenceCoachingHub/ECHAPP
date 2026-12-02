@@ -80,6 +80,9 @@ const paymentSchema = new mongoose.Schema({
     checks: { type: Number, default: 0 },
     gatewayTransactionId: String,
     amountReported: Number,
+    expectedAmount: Number,
+    commissionRate: Number,
+    commissionAccepted: Boolean,
     // Why a payment ended without being fulfilled ('timeout', 'declined', ...) or why fulfilment failed.
     failureReason: String,
     confirmedBy: { type: String, enum: ['callback', 'poll', 'sweeper', 'admin'] },

@@ -180,8 +180,23 @@ test('declined → failed and never re-checked; timeout → failed but money arr
   assert.equal(await Enrollment.countDocuments({ courseId: c1._id }), 0);
 });
 
-test('amount lower than the price → admin review, no access', async () => {
+test('amount lower than price by normal gateway commission ? auto-approved', async () => {
   const s = await User.create({ fullName: 'Stu', email: 's5@x.rw' });
+  const c = await course();
+  const r = await call(ctl.start, { user: asReq(s), body: { courseId: c._id, paymentMethod: 'mtn_momo', phone: '0788000111' } });
+  gw.status[ref(r)] = 'SUCCESSFUL';
+  gw.amount[ref(r)] = 7760; // 3% commission withheld
+  await age(ref(r), 1);
+  const st = await call(ctl.status, { user: asReq(s), params: { reference: ref(r) } });
+  assert.equal(st.body.data.status, 'completed');
+  assert.equal(await Enrollment.countDocuments({ userId: s._id, courseId: c._id }), 1);
+  const p = await Payment.findOne({ 'gateway.reference': ref(r) });
+  assert.equal(p.gateway.amountReported, 7760);
+  assert.equal(p.gateway.commissionAccepted, true);
+});
+
+test('amount lower than commission window ? admin review, no access', async () => {
+  const s = await User.create({ fullName: 'Stu', email: 's5b@x.rw' });
   const c = await course();
   const r = await call(ctl.start, { user: asReq(s), body: { courseId: c._id, paymentMethod: 'mtn_momo', phone: '0788000111' } });
   gw.status[ref(r)] = 'SUCCESSFUL';
@@ -189,9 +204,8 @@ test('amount lower than the price → admin review, no access', async () => {
   await age(ref(r), 1);
   const st = await call(ctl.status, { user: asReq(s), params: { reference: ref(r) } });
   assert.equal(st.body.data.status, 'admin_review');
-  assert.equal(await Enrollment.countDocuments({}), 0);
+  assert.equal(await Enrollment.countDocuments({ userId: s._id, courseId: c._id }), 0);
 });
-
 test('card: returns the Pesapal page and requires an email', async () => {
   const s = await User.create({ fullName: 'Stu', email: 'card@x.rw' });
   const c = await course();
