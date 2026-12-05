@@ -38,6 +38,10 @@ String itemTitle(Payment p) {
 }
 
 String itemSubtitle(Payment p) {
+  if (p.isSchoolTerm && p.schoolCourseTitles.isNotEmpty) {
+    final n = p.schoolCourseTitles.length;
+    return '$n course${n == 1 ? '' : 's'}';
+  }
   if (p.isSchoolTerm) return '${p.seats ?? 0} student places';
   return purposeLabels[purposeOf(p)]!;
 }

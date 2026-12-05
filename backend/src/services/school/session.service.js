@@ -28,12 +28,24 @@ const SCHOOL_NETWORK_REQUIRED = {
   message: 'Your school allows ECH only on the school\'s internet. You were signed out.',
 };
 
+const SCHOOL_DELETED = {
+  success: false,
+  code: 'SCHOOL_DELETED',
+  message: 'Your school is no longer on ECH. Please contact your school administration.',
+};
+
 /**
  * Why this token may not be used (response body), or null when it is fine.
  * `ip` is the caller's address (only needed for network-mode schools).
  */
 async function sessionProblem(user, sid, ip) {
-  if (!user || !user.singleSession) return null;
+  if (!user) return null;
+  // A school ECH deleted: nobody of that school may use ECH (restorable for 30 days).
+  if (user.schoolId && user.role !== 'admin') {
+    const policy = await cachedPolicy(user.schoolId);
+    if (policy.schoolDeleted) return SCHOOL_DELETED;
+  }
+  if (!user.singleSession) return null;
   const row = await User.findById(user._id).select('+activeSessionId +activeSessionExpiresAt').lean();
   if (!row?.activeSessionId || row.activeSessionId !== sid) return SESSION_REPLACED;
   if (row.activeSessionExpiresAt && new Date(row.activeSessionExpiresAt) <= new Date()) return SESSION_EXPIRED;
@@ -63,4 +75,4 @@ function usesDeviceBinding(user) {
   return !['admin', 'instructor', 'school_admin', 'parent'].includes(user.role) && !user.schoolId;
 }
 
-module.exports = { sessionProblem, isCurrentSession, SESSION_REPLACED, SESSION_EXPIRED, SCHOOL_NETWORK_REQUIRED, schoolFields, usesDeviceBinding };
+module.exports = { sessionProblem, isCurrentSession, SESSION_REPLACED, SESSION_EXPIRED, SCHOOL_NETWORK_REQUIRED, SCHOOL_DELETED, schoolFields, usesDeviceBinding };

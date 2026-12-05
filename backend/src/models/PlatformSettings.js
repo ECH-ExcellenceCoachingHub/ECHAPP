@@ -57,6 +57,8 @@ const platformSettingsSchema = new mongoose.Schema({
   appearance: {
     theme: { type: String, default: 'Light' }
   },
+  // Latest / minimum app versions per platform (see controllers/appVersion.controller.js).
+  appRelease: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
   dataManagement: {
     autoSync: { type: Boolean, default: true },
     syncInterval: { type: Number, default: 30 }

@@ -256,7 +256,9 @@ class _PaymentManagementScreenState extends State<PaymentManagementScreen> {
 
   String _grantText(Payment p) => switch (purposeOf(p)) {
         'teacher_guide' => 'The teacher gets this course\'s guide and teaching tools.',
-        'school_term' => 'The term is marked paid and ${p.seats ?? 0} student places are added.',
+        'school_term' => p.schoolCourseTitles.isNotEmpty
+            ? 'The term is marked paid and these courses open for the school: ${p.schoolCourseTitles.join(', ')}.'
+            : 'The term is marked paid and ${p.seats ?? 0} student places are added.',
         _ => 'The student is enrolled in the course.',
       };
 
@@ -1431,7 +1433,10 @@ class _PaymentDetails extends StatelessWidget {
             if (p.isSchoolTerm) ...[
               row('School', p.schoolName),
               row('Term', p.termLabel),
-              row('Student places', '${p.seats ?? 0}'),
+              if (p.schoolCourseTitles.isNotEmpty)
+                row('Courses', p.schoolCourseTitles.join(', '))
+              else
+                row('Student places', '${p.seats ?? 0}'),
             ] else
               row('Course', p.course?.title),
           ]),

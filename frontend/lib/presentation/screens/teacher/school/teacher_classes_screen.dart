@@ -15,8 +15,45 @@ class MyClassesPanel extends StatelessWidget {
       load: () => SchoolService().myTeaching(),
       builder: (context, d, reload) {
         if (d['schoolTeacher'] != true) return const SizedBox.shrink();
-        return _MyClassesBody(d: d, compact: true);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _MyClassesBody(d: d, compact: true),
+          const SizedBox(height: 16),
+          const SchoolCoursesCard(),
+        ]);
       },
+    );
+  }
+}
+
+/// ECH courses the teacher's school paid for this term (teachers get all of them).
+class SchoolCoursesCard extends StatelessWidget {
+  const SchoolCoursesCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AsyncBody<List<Map<String, dynamic>>>(
+      load: () => SchoolService().staffCourses(),
+      builder: (context, courses, reload) => SectionCard(
+        icon: Icons.menu_book_outlined,
+        title: 'School courses',
+        subtitle: courses.isEmpty
+            ? 'Your school has not chosen ECH courses for this term yet.'
+            : 'Courses your school chose for this term. Open any of them for free.',
+        child: courses.isEmpty
+            ? const SizedBox.shrink()
+            : SizedBox(
+                height: 210,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: courses.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  itemBuilder: (context, i) => SizedBox(
+                    width: 200,
+                    child: CourseCard(course: courses[i], onTap: () => context.push('/course/${courses[i]['id']}')),
+                  ),
+                ),
+              ),
+      ),
     );
   }
 }

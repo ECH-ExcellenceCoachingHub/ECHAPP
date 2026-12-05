@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../config/app_theme.dart';
 import '../../../../widgets/school/school_ui.dart';
@@ -64,6 +65,32 @@ class _ProfileSectionState extends State<ProfileSection> {
     }
   }
 
+  Future<void> _deleteSchool() async {
+    final reason = TextEditingController();
+    final code = await askSchoolCode(
+      context,
+      school: s,
+      title: 'Delete ${s['name']}?',
+      message: 'Everyone from this school is signed out and cannot sign in. All its data stays restorable for 30 days, then it is removed for good.',
+      action: 'Delete school',
+      reason: reason,
+    );
+    final why = reason.text.trim();
+    reason.dispose();
+    if (code == null) return;
+    setState(() => _busy = true);
+    try {
+      await widget.c.svc.deleteSchool(widget.c.schoolId, confirmCode: code, reason: why);
+      if (!mounted) return;
+      showSnack(context, '${s['name']} deleted. You can restore it for 30 days from "Recently deleted".');
+      context.go('/admin/schools');
+    } catch (e) {
+      if (mounted) showSnack(context, e.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Form(
@@ -115,6 +142,23 @@ class _ProfileSectionState extends State<ProfileSection> {
               onChanged: (v) => setState(() => _active = v),
               title: const T('School is active'),
               subtitle: T('When off, nobody from this school can sign in with a PIN and no new members can be added.', style: TextStyle(color: AppTheme.getSecondaryTextColor(context))),
+            ),
+          ),
+        if (widget.c.superAdmin)
+          SectionCard(
+            icon: Icons.delete_forever_outlined,
+            tone: Tone.bad,
+            title: 'Delete this school',
+            subtitle: 'Removes the school and all its data: classes, terms, homework, attendance, students, teachers and admins. '
+                'Everyone is signed out at once. You can restore it from "Recently deleted" for 30 days; after that it is removed for good.',
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : _deleteSchool,
+                style: OutlinedButton.styleFrom(foregroundColor: AppTheme.errorColor, side: BorderSide(color: AppTheme.errorColor.withValues(alpha: 0.5))),
+                icon: const Icon(Icons.delete_outline),
+                label: const T('Delete school'),
+              ),
             ),
           ),
         Align(

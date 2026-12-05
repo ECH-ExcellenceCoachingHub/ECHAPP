@@ -86,8 +86,8 @@ async function studentOverview(student, { forParent = false } = {}) {
   }
 
   const sub = school ? await subscriptionStatus(school._id) : null;
-  // ECH courses for this class: free while the school's term is paid.
-  const classCourses = forParent || !classroom ? [] : await coursesForClass(classroom);
+  // ECH courses for this class: the ones the school paid for this term (or its trial courses).
+  const classCourses = forParent || !classroom ? [] : await coursesForClass(classroom, student.schoolId);
   // Lesson counts and the student's own progress, so the app can show
   // "continue where you left off".
   const courseIds = classCourses.map((c) => c._id);
@@ -115,7 +115,7 @@ async function studentOverview(student, { forParent = false } = {}) {
   });
   return {
     student: { id: String(student._id), fullName: student.fullName, studentCode: student.studentCode },
-    school: school ? { id: String(school._id), name: school.name, logo: school.logo || null, hasCourseAccess: !!sub?.hasAccess } : null,
+    school: school ? { id: String(school._id), name: school.name, logo: school.logo || null, hasCourseAccess: !!sub?.hasAccess || classCourses.length > 0, trialEndsAt: sub?.status === 'trial' && sub.trial?.active ? sub.trial.endsAt : null } : null,
     classroom: classroom ? {
       id: String(classroom._id), name: classroom.name, level: classroom.level, academicYear: classroom.academicYear,
       classTeacher: classroom.classTeacherId ? { id: String(classroom.classTeacherId._id), fullName: classroom.classTeacherId.fullName, phone: forParent ? classroom.classTeacherId.phone || null : undefined } : null,

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:excellencecoachinghub/config/app_theme.dart';
 import '../../../models/platform_settings.dart';
 import '../../providers/platform_settings_provider.dart';
+import 'app_versions_screen.dart';
 
 class AdminSettingsScreen extends ConsumerStatefulWidget {
   const AdminSettingsScreen({super.key});
@@ -157,6 +158,13 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                   subtitle: 'Configure platform name, description and contact info',
                   icon: Icons.info_outline,
                   onTap: () => context.push('/admin/settings/general'),
+                ),
+                const SizedBox(height: 15),
+                _buildSettingTile(
+                  title: 'App updates',
+                  subtitle: 'Newest and oldest allowed app versions; tell every device about an update',
+                  icon: Icons.system_update_alt,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AppVersionsScreen())),
                 ),
                 const SizedBox(height: 15),
                 _buildSettingTile(

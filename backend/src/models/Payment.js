@@ -12,10 +12,18 @@ const paymentSchema = new mongoose.Schema({
     // School-term payments are for a school, not a course.
     required: [function () { return this.purpose !== 'school_term'; }, 'Course ID is required']
   },
-  // purpose 'school_term': the school, the term and how many student seats are bought.
+  // purpose 'school_term': the school and the term, then either how many
+  // student seats are bought (per-student billing) or which courses
+  // (per-course billing; each with the price the server set).
   schoolId: { type: mongoose.Schema.Types.ObjectId, ref: 'School' },
   termId: { type: mongoose.Schema.Types.ObjectId, ref: 'SchoolTerm' },
   seats: { type: Number, min: 0 },
+  schoolCourses: [{
+    _id: false,
+    courseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+    title: String,
+    price: { type: Number, min: 0 },
+  }],
   amount: {
     type: Number,
     required: [true, 'Amount is required'],

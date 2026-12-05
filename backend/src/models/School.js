@@ -59,12 +59,34 @@ const schoolSchema = new mongoose.Schema({
     required: false
   },
 
-  // ── Billing: schools pay per student per term (see SchoolTerm.billing) ──
+  // ── Billing (see SchoolTerm.billing and services/school/subscription.service.js) ──
+  // 'per_course' — the school pays for the courses it picks, per term (new schools).
+  // 'per_student' — legacy: pays for student places per term.
+  // Unset on schools created before per-course billing: billingModelOf() reads
+  // them as per_student when a per-student price was set.
+  billingModel: { type: String, enum: ['per_student', 'per_course'] },
   pricePerStudentPerTerm: { type: Number, min: 0, default: 0 },
+  // Per-course billing: the price of one course for one term for THIS school
+  // (course list prices are not used), with optional per-course exceptions.
+  pricePerCoursePerTerm: { type: Number, min: 0, default: 0 },
+  coursePrices: [{
+    _id: false,
+    courseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Course', required: true },
+    price: { type: Number, min: 0, required: true },
+  }],
+  // Per-course billing has no student limit unless ECH sets one (0 = no limit).
+  maxStudents: { type: Number, min: 0, default: 0 },
+  // Per-course billing trial: a few free courses for a limited time, before any payment.
+  trial: {
+    courseLimit: { type: Number, min: 0, max: 50, default: 2 },
+    days: { type: Number, min: 0, max: 365, default: 30 },
+    startsAt: { type: Date, default: null }, // null = when the school was created
+    courseIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
+  },
   currency: { type: String, default: 'RWF' },
   // Days after a paid term ends during which access continues (holidays, late payment).
   graceDays: { type: Number, min: 0, max: 120, default: 21 },
-  // Students allowed while no term has been paid yet (trial).
+  // Students allowed while no term has been paid yet (trial, per-student billing).
   trialStudentLimit: { type: Number, min: 0, default: 30 },
 
   // Legacy fields (kept so older app versions keep working).
@@ -97,11 +119,20 @@ const schoolSchema = new mongoose.Schema({
   studentSeq: { type: Number, default: 0 },
 
   isActive: { type: Boolean, default: true },
+
+  // ── Deletion by ECH: restorable until purgeAfter, then removed for good ──
+  deletedAt: { type: Date, default: null },
+  deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  purgeAfter: { type: Date, default: null },
+  deleteReason: { type: String, trim: true, maxlength: 300 },
+  // isActive before deletion, put back on restore.
+  activeBeforeDelete: { type: Boolean, default: null },
 }, {
   timestamps: true
 });
 
 schoolSchema.index({ admin: 1 });
+schoolSchema.index({ deletedAt: 1, purgeAfter: 1 });
 schoolSchema.index({ isActive: 1 });
 schoolSchema.index({ name: 'text' });
 

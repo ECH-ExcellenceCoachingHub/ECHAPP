@@ -2,9 +2,31 @@ const mongoose = require('mongoose');
 
 /**
  * One school term (e.g. 2026 Term 2) and what the school paid for it.
- * Schools pay per student per term: billing.studentsPaid is the seat limit
- * while the term is current.
+ *
+ * billing.model:
+ *   'per_course'  — billing.courses lists the courses paid for this term
+ *                   (each with the price it was paid at).
+ *   'per_student' — legacy (also when unset): billing.studentsPaid is the seat
+ *                   limit while the term is current.
  */
+const paidCourseSchema = new mongoose.Schema({
+  courseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Course', required: true },
+  title: { type: String, trim: true, maxlength: 300 }, // kept for receipts if the course is renamed or removed
+  price: { type: Number, min: 0, default: 0 },
+  addedAt: { type: Date, default: Date.now },
+  source: { type: String, enum: ['online', 'manual', 'waived'], default: 'online' },
+  paymentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment', default: null },
+}, { _id: false });
+
+// Every payment applied to the term, once (also makes fulfilment idempotent).
+const termPaymentSchema = new mongoose.Schema({
+  paymentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment' },
+  reference: { type: String, trim: true, maxlength: 120 },
+  amount: { type: Number, min: 0, default: 0 },
+  courseIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
+  at: { type: Date, default: Date.now },
+}, { _id: false });
+
 const schoolTermSchema = new mongoose.Schema({
   schoolId: { type: mongoose.Schema.Types.ObjectId, ref: 'School', required: true, index: true },
   academicYear: { type: String, required: true, trim: true, maxlength: 20 }, // "2026" or "2025-2026"
@@ -12,6 +34,9 @@ const schoolTermSchema = new mongoose.Schema({
   startDate: { type: Date, required: true },
   endDate: { type: Date, required: true },
   billing: {
+    model: { type: String, enum: ['per_student', 'per_course'] },
+    courses: { type: [paidCourseSchema], default: [] },
+    payments: { type: [termPaymentSchema], default: [] },
     studentsPaid: { type: Number, min: 0, default: 0 },
     pricePerStudent: { type: Number, min: 0, default: 0 },
     amount: { type: Number, min: 0, default: 0 },

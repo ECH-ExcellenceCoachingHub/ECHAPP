@@ -22,6 +22,7 @@ import 'package:excellencecoachinghub/services/session_tracking_service.dart';
 import 'package:excellencecoachinghub/services/connectivity_service.dart';
 import 'package:excellencecoachinghub/presentation/screens/settings/settings_screen.dart';
 import 'package:media_kit/media_kit.dart';
+import 'widgets/app_update_gate.dart';
 
 /// Error tracking: off unless the build passes --dart-define=SENTRY_DSN=...
 const _sentryDsn = String.fromEnvironment('SENTRY_DSN');
@@ -235,7 +236,7 @@ class ExcellenceCoachingHubApp extends ConsumerWidget {
             ),
           );
         }
-        return _SessionLifecycleObserver(child: child ?? const SizedBox.shrink());
+        return _SessionLifecycleObserver(child: AppUpdateGate(child: child ?? const SizedBox.shrink()));
       },
     );
   }

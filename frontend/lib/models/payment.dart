@@ -21,6 +21,8 @@ class Payment {
   final String? failureReason;
   final String? schoolName;
   final int? seats;
+  /// Per-course school-term payments: titles of the courses bought.
+  final List<String> schoolCourseTitles;
   /// "2026 Term 2" for school-term payments.
   final String? termLabel;
   final DateTime? paymentDate;
@@ -49,6 +51,7 @@ class Payment {
     this.failureReason,
     this.schoolName,
     this.seats,
+    this.schoolCourseTitles = const [],
     this.termLabel,
     this.paymentDate,
     this.adminApproval,
@@ -96,6 +99,7 @@ class Payment {
       failureReason: json['gateway'] is Map ? json['gateway']['failureReason']?.toString() : null,
       schoolName: json['schoolId'] is Map ? json['schoolId']['name']?.toString() : null,
       seats: (json['seats'] as num?)?.toInt(),
+      schoolCourseTitles: ((json['schoolCourses'] as List?) ?? const []).whereType<Map>().map((c) => '${c['title'] ?? 'Course'}').toList(),
       termLabel: json['termId'] is Map ? '${json['termId']['academicYear'] ?? ''} Term ${json['termId']['term'] ?? ''}'.trim() : null,
       paymentDate: json['paymentDate'] != null 
           ? DateTime.parse(json['paymentDate'].toString()) 

@@ -158,7 +158,7 @@ const enrollExistingStudent = wrap(async (req, res) => {
   }
   if (!student.isActive) {
     const seats = await seatsLeft(school);
-    if (seats.left <= 0) throw new HttpError('All paid student places are used.', 403, { code: 'STUDENT_LIMIT_REACHED' });
+    if (seats.left <= 0) throw new HttpError('Your school has reached its student limit on ECH.', 403, { code: 'STUDENT_LIMIT_REACHED' });
     student.isActive = true;
   }
   student.classroomId = room._id;
@@ -245,7 +245,7 @@ const updateMember = wrap(async (req, res) => {
     const activate = !!b.isActive;
     if (activate && !user.isActive && user.role === 'student') {
       const seats = await seatsLeft(school);
-      if (seats.left <= 0) throw new HttpError('All paid student places are used.', 403, { code: 'STUDENT_LIMIT_REACHED' });
+      if (seats.left <= 0) throw new HttpError('Your school has reached its student limit on ECH.', 403, { code: 'STUDENT_LIMIT_REACHED' });
     }
     user.isActive = activate;
     if (!activate) {

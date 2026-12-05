@@ -22,21 +22,31 @@ class CheckoutItem {
   final String? courseId;
   final String? schoolId;
   final String? termId;
+  /// Per-student school terms (legacy): how many student places.
   final int? students;
+  /// Per-course school terms: the courses chosen (the server sets every price).
+  final List<String>? courseIds;
 
   const CheckoutItem.course(String this.courseId)
       : purpose = 'course',
         schoolId = null,
         termId = null,
-        students = null;
+        students = null,
+        courseIds = null;
   const CheckoutItem.teacherGuide(String this.courseId)
       : purpose = 'teacher_guide',
         schoolId = null,
         termId = null,
-        students = null;
+        students = null,
+        courseIds = null;
   const CheckoutItem.schoolTerm({required String this.termId, required int this.students, this.schoolId = 'me'})
       : purpose = 'school_term',
-        courseId = null;
+        courseId = null,
+        courseIds = null;
+  const CheckoutItem.schoolTermCourses({required String this.termId, required List<String> this.courseIds, this.schoolId = 'me'})
+      : purpose = 'school_term',
+        courseId = null,
+        students = null;
 
   Map<String, dynamic> toJson() => {
         'purpose': purpose,
@@ -44,6 +54,7 @@ class CheckoutItem {
         if (schoolId != null) 'schoolId': schoolId,
         if (termId != null) 'termId': termId,
         if (students != null) 'students': students,
+        if (courseIds != null) 'courseIds': courseIds,
       };
 }
 

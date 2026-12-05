@@ -45,8 +45,8 @@ async function cachedPolicy(schoolId) {
   const key = String(schoolId);
   const hit = cache.get(key);
   if (hit && hit.at > Date.now() - CACHE_MS) return hit.policy;
-  const school = await School.findById(schoolId).select('studentAccess isActive').lean();
-  const policy = { ...policyOf(school), schoolActive: school?.isActive !== false };
+  const school = await School.findById(schoolId).select('studentAccess isActive deletedAt').lean();
+  const policy = { ...policyOf(school), schoolActive: school?.isActive !== false, schoolDeleted: !school || !!school.deletedAt };
   cache.set(key, { at: Date.now(), policy });
   if (cache.size > 5000) cache.clear();
   return policy;

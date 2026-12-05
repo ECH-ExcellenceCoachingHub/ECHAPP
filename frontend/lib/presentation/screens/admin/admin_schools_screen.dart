@@ -23,6 +23,7 @@ class _AdminSchoolsScreenState extends State<AdminSchoolsScreen> {
   List<Map<String, dynamic>> _schools = [];
   int _total = 0;
   bool _loading = true;
+  bool _deleted = false; // showing the "recently deleted" list
   String? _error;
 
   @override
@@ -44,7 +45,7 @@ class _AdminSchoolsScreenState extends State<AdminSchoolsScreen> {
       _error = null;
     });
     try {
-      final r = await _svc.listSchools(search: _search.text.trim());
+      final r = await _svc.listSchools(search: _search.text.trim(), deleted: _deleted);
       setState(() {
         _schools = SchoolService.list(r['schools']);
         _total = (r['total'] as num?)?.toInt() ?? _schools.length;
@@ -99,14 +100,25 @@ class _AdminSchoolsScreenState extends State<AdminSchoolsScreen> {
     return Scaffold(
       backgroundColor: AppTheme.getBackgroundColor(context),
       appBar: AppBar(
-        title: const Text('Schools'),
+        title: Text(_deleted ? 'Recently deleted schools' : 'Schools'),
         leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => context.canPop() ? context.pop() : context.go('/admin')),
         actions: [
           TextButton.icon(onPressed: () => context.push('/admin/school-courses'), icon: const Icon(Icons.menu_book_outlined), label: const Text('Courses for schools')),
+          IconButton(
+            tooltip: _deleted ? 'Back to schools' : 'Recently deleted',
+            onPressed: () {
+              setState(() {
+                _deleted = !_deleted;
+                _schools = [];
+              });
+              _load();
+            },
+            icon: Icon(_deleted ? Icons.apartment_outlined : Icons.delete_sweep_outlined),
+          ),
           IconButton(tooltip: 'Refresh', onPressed: _load, icon: const Icon(Icons.refresh)),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(onPressed: _create, icon: const Icon(Icons.add), label: const Text('New school')),
+      floatingActionButton: _deleted ? null : FloatingActionButton.extended(onPressed: _create, icon: const Icon(Icons.add), label: const Text('New school')),
       body: SchoolPage(
         onRefresh: _load,
         children: [
@@ -122,6 +134,12 @@ class _AdminSchoolsScreenState extends State<AdminSchoolsScreen> {
             const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
           else if (_error != null)
             ErrorRetry(message: _error!, onRetry: _load)
+          else if (_schools.isEmpty && _deleted)
+            const EmptyState(
+              icon: Icons.delete_outline,
+              title: 'No deleted schools',
+              message: 'A deleted school stays here for 30 days. You can restore it until then; after that it is removed for good.',
+            )
           else if (_schools.isEmpty)
             EmptyState(
               icon: Icons.apartment_outlined,
@@ -131,7 +149,13 @@ class _AdminSchoolsScreenState extends State<AdminSchoolsScreen> {
             )
           else ...[
             Text('$_total school${_total == 1 ? '' : 's'}', style: TextStyle(color: AppTheme.getSecondaryTextColor(context))),
-            for (final s in _schools) _schoolCard(s),
+            if (_deleted)
+              const InfoBanner(
+                tone: Tone.warn,
+                icon: Icons.delete_outline,
+                text: 'These schools are hidden and their members cannot sign in. Restore a school to bring everything back, or remove it for good now.',
+              ),
+            for (final s in _schools) _deleted ? _deletedCard(s) : _schoolCard(s),
           ],
           const SizedBox(height: 60),
         ],
@@ -178,7 +202,8 @@ class _AdminSchoolsScreenState extends State<AdminSchoolsScreen> {
                 ),
                 const SizedBox(height: 6),
                 Wrap(spacing: 14, children: [
-                  _count(Icons.people_alt_outlined, '${s['studentCount'] ?? 0}/${sub['studentLimit'] ?? 0} students'),
+                  _count(Icons.people_alt_outlined, sub['studentLimit'] == null ? '${s['studentCount'] ?? 0} students' : '${s['studentCount'] ?? 0}/${sub['studentLimit']} students'),
+                  if (s['billingModel'] == 'per_course' && sub['paidCourseCount'] != null) _count(Icons.menu_book_outlined, '${sub['paidCourseCount']} courses'),
                   _count(Icons.co_present_outlined, '${s['teacherCount'] ?? 0} teachers'),
                   _count(Icons.meeting_room_outlined, '${s['classCount'] ?? 0} classes'),
                 ]),
@@ -189,6 +214,61 @@ class _AdminSchoolsScreenState extends State<AdminSchoolsScreen> {
         ),
       ),
     );
+  }
+
+  Widget _deletedCard(Map<String, dynamic> s) {
+    final del = Map<String, dynamic>.from(s['deletion'] as Map? ?? {});
+    final purge = parseDate(del['purgeAfter']);
+    final days = purge?.difference(DateTime.now()).inDays.clamp(0, 999);
+    return SectionCard(
+      icon: Icons.delete_outline,
+      tone: Tone.bad,
+      title: '${s['name']} (${s['code']})',
+      subtitle: [
+        'Deleted ${fmtDate(del['deletedAt'])}',
+        if (days != null) 'removed for good in $days day${days == 1 ? '' : 's'}',
+        if ('${del['reason'] ?? ''}'.isNotEmpty) '${del['reason']}',
+      ].join(' · '),
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        FilledButton.tonalIcon(onPressed: () => _restore(s), icon: const Icon(Icons.restore), label: const Text('Restore')),
+        OutlinedButton.icon(
+          onPressed: () => _purge(s),
+          style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+          icon: const Icon(Icons.delete_forever_outlined),
+          label: const Text('Remove for good now'),
+        ),
+        Text('${s['studentCount'] ?? 0} students · ${s['teacherCount'] ?? 0} teachers', style: TextStyle(color: AppTheme.getSecondaryTextColor(context))),
+      ]),
+    );
+  }
+
+  Future<void> _restore(Map<String, dynamic> s) async {
+    if (!await confirm(context, title: 'Restore ${s['name']}?', message: 'The school, its members and all its data come back as they were. Members can sign in again.', confirmLabel: 'Restore')) return;
+    try {
+      await _svc.restoreSchool('${s['id']}');
+      if (mounted) showSnack(context, '${s['name']} restored');
+      _load();
+    } catch (e) {
+      if (mounted) showSnack(context, e.toString(), error: true);
+    }
+  }
+
+  Future<void> _purge(Map<String, dynamic> s) async {
+    final code = await askSchoolCode(
+      context,
+      school: s,
+      title: 'Remove ${s['name']} for good?',
+      message: 'This cannot be undone. The school, its classes, terms, homework, attendance, groups, students, teachers and admins are removed now. Payments are kept for ECH accounting.',
+      action: 'Remove for good',
+    );
+    if (code == null) return;
+    try {
+      await _svc.purgeSchool('${s['id']}', confirmCode: code);
+      if (mounted) showSnack(context, '${s['name']} was removed for good');
+      _load();
+    } catch (e) {
+      if (mounted) showSnack(context, e.toString(), error: true);
+    }
   }
 
   Widget _count(IconData i, String t) => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -215,7 +295,8 @@ class _CreateSchoolScreenState extends State<CreateSchoolScreen> {
   final _email = TextEditingController();
   final _head = TextEditingController();
   final _price = TextEditingController(text: '0');
-  final _trial = TextEditingController(text: '30');
+  final _trial = TextEditingController(text: '2');
+  final _trialDays = TextEditingController(text: '30');
   final _adminName = TextEditingController();
   final _adminEmail = TextEditingController();
   final _adminPhone = TextEditingController();
@@ -228,7 +309,7 @@ class _CreateSchoolScreenState extends State<CreateSchoolScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _code, _phone, _email, _head, _price, _trial, _adminName, _adminEmail, _adminPhone, _adminPassword]) {
+    for (final c in [_name, _code, _phone, _email, _head, _price, _trial, _trialDays, _adminName, _adminEmail, _adminPhone, _adminPassword]) {
       c.dispose();
     }
     super.dispose();
@@ -248,8 +329,9 @@ class _CreateSchoolScreenState extends State<CreateSchoolScreen> {
         'headTeacherName': _head.text.trim(),
         'address': _address,
         'levels': _levels.toList(),
-        'pricePerStudentPerTerm': num.tryParse(_price.text.trim()) ?? 0,
-        'trialStudentLimit': int.tryParse(_trial.text.trim()) ?? 30,
+        'billingModel': 'per_course',
+        'pricePerCoursePerTerm': num.tryParse(_price.text.trim()) ?? 0,
+        'trial': {'courseLimit': int.tryParse(_trial.text.trim()) ?? 2, 'days': int.tryParse(_trialDays.text.trim()) ?? 30},
         'admin': {
           'fullName': _adminName.text.trim(),
           'email': _adminEmail.text.trim(),
@@ -348,11 +430,15 @@ class _CreateSchoolScreenState extends State<CreateSchoolScreen> {
           ),
           SectionCard(
             title: 'Billing',
-            subtitle: 'Schools pay per student per term. Record payments on the school page.',
-            child: Row(children: [
-              Expanded(child: TextFormField(controller: _price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price per student per term (RWF)'))),
-              const SizedBox(width: 12),
-              Expanded(child: TextFormField(controller: _trial, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Trial students (before payment)'))),
+            subtitle: 'The school chooses courses each term and pays this price per course. You can set special prices for some courses on the school\'s billing page.',
+            child: Column(children: [
+              TextFormField(controller: _price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price of one course per term (RWF)')),
+              const SizedBox(height: 12),
+              Row(children: [
+                Expanded(child: TextFormField(controller: _trial, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Free trial courses'))),
+                const SizedBox(width: 12),
+                Expanded(child: TextFormField(controller: _trialDays, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Trial days'))),
+              ]),
             ]),
           ),
           SectionCard(

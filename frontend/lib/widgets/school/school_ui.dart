@@ -103,6 +103,59 @@ Future<bool> confirm(BuildContext context, {required String title, required Stri
   return ok == true;
 }
 
+/// Asks the super admin to type the school code before a destructive action.
+/// Returns the typed code (and fills [reason] when [askReason]), or null when cancelled.
+Future<String?> askSchoolCode(
+  BuildContext context, {
+  required Map<String, dynamic> school,
+  required String title,
+  required String message,
+  required String action,
+  TextEditingController? reason,
+}) async {
+  final code = '${school['code'] ?? ''}'.toUpperCase();
+  final typed = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+      final match = typed.text.trim().toUpperCase() == code && code.isNotEmpty;
+      return AlertDialog(
+        icon: Icon(Icons.warning_amber_rounded, color: AppTheme.errorColor, size: 32),
+        title: Text(trSchool(ctx, title)),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(trSchool(ctx, message), style: const TextStyle(height: 1.4)),
+            const SizedBox(height: 16),
+            if (reason != null) ...[
+              TextField(controller: reason, maxLength: 300, decoration: const InputDecoration(labelText: 'Reason (optional)', counterText: '')),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: typed,
+              autofocus: true,
+              textCapitalization: TextCapitalization.characters,
+              decoration: InputDecoration(labelText: '${trSchool(ctx, 'Type the school code to confirm')}: $code'),
+              onChanged: (_) => set(() {}),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const T('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.errorColor),
+            onPressed: match ? () => Navigator.pop(ctx, true) : null,
+            child: Text(trSchool(ctx, action)),
+          ),
+        ],
+      );
+    }),
+  );
+  final value = typed.text.trim();
+  typed.dispose();
+  return ok == true ? value : null;
+}
+
 /// Shows sign-in details ONCE (generated password / student code + PIN) with copy buttons.
 Future<void> showCredentialsDialog(
   BuildContext context, {

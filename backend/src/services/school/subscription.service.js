@@ -1,14 +1,26 @@
 /**
- * School subscription: schools pay per student per term.
+ * School subscription and school course access.
+ *
+ * Two billing models (School.billingModel, SchoolTerm.billing.model):
+ *   per_course  — the school picks courses (from those ECH marked for schools)
+ *                 and pays a price per course per term. Students get the paid
+ *                 courses that fit their class; teachers get every paid course.
+ *   per_student — legacy: the school pays student places per term and students
+ *                 get every course marked for their class level + syllabus.
  *
  * Status:
  *   active  — a paid (or waived) term covers today
  *   grace   — the last paid term ended less than school.graceDays ago,
  *             or the next term is already paid (holidays between terms)
- *   trial   — nothing paid yet; up to school.trialStudentLimit students, no course access
+ *   trial   — nothing paid yet. per_student: up to trialStudentLimit students,
+ *             no courses. per_course: the trial courses while the trial lasts.
  *   expired — paid before, but the grace period is over
- *   inactive — the school was deactivated by ECH
+ *   inactive — the school was deactivated or deleted by ECH
+ *
+ * Every "may this school member open this course?" question goes through
+ * schoolCourseScope() so the answer is the same on every screen.
  */
+const mongoose = require('mongoose');
 const School = require('../../models/School');
 const SchoolTerm = require('../../models/SchoolTerm');
 const User = require('../../models/User');
@@ -16,9 +28,46 @@ const User = require('../../models/User');
 const DAY = 24 * 3600 * 1000;
 const PAID = ['paid', 'waived'];
 
+const idStr = (v) => String(v?._id || v || '');
+
+/** Billing model of the school for NEW terms. */
+function billingModelOf(school) {
+  if (school?.billingModel) return school.billingModel;
+  return school?.pricePerStudentPerTerm > 0 ? 'per_student' : 'per_course';
+}
+
+/** Billing model of one term (terms from before per-course billing are per_student). */
+function termModel(term) {
+  return term?.billing?.model || 'per_student';
+}
+
+/** The per-course trial of a school: { active, startsAt, endsAt, courseLimit, courseIds }. */
+function trialOf(school, now = new Date()) {
+  const t = school?.trial || {};
+  const startsAt = t.startsAt || school?.createdAt || null;
+  const days = t.days ?? 30;
+  const endsAt = startsAt ? new Date(new Date(startsAt).getTime() + days * DAY) : null;
+  const courseLimit = t.courseLimit ?? 2;
+  return {
+    startsAt,
+    endsAt,
+    days,
+    courseLimit,
+    courseIds: (t.courseIds || []).map(idStr),
+    active: billingModelOf(school) === 'per_course' && courseLimit > 0 && !!endsAt && now < endsAt,
+  };
+}
+
+/** A school document, or loads it from an id (an ObjectId also has `_id`, so check for a real document). */
+async function loadSchool(schoolOrId) {
+  if (!schoolOrId) return null;
+  const isDoc = typeof schoolOrId === 'object' && !(schoolOrId instanceof mongoose.Types.ObjectId) && schoolOrId._id && 'name' in schoolOrId;
+  return isDoc ? schoolOrId : School.findById(schoolOrId).lean();
+}
+
 async function subscriptionStatus(schoolOrId, now = new Date()) {
-  const school = schoolOrId && schoolOrId._id ? schoolOrId : await School.findById(schoolOrId).lean();
-  if (!school) return { status: 'inactive', hasAccess: false, studentLimit: 0 };
+  const school = await loadSchool(schoolOrId);
+  if (!school) return { status: 'inactive', hasAccess: false, studentLimit: 0, billingModel: 'per_course' };
 
   const terms = await SchoolTerm.find({ schoolId: school._id }).sort({ startDate: 1 }).lean();
   const currentTerm = terms.find((t) => t.startDate <= now && now <= t.endDate) || null;
@@ -27,92 +76,172 @@ async function subscriptionStatus(schoolOrId, now = new Date()) {
   const lastPaidEnded = paidTerms.filter((t) => t.endDate < now).pop() || null;
   const nextPaid = paidTerms.find((t) => t.startDate > now) || null;
   const graceMs = (school.graceDays ?? 21) * DAY;
+  const model = billingModelOf(school);
 
   let status;
   let coveringTerm = null;
-  if (school.isActive === false) status = 'inactive';
+  if (school.isActive === false || school.deletedAt) status = 'inactive';
   else if (paidNow) { status = 'active'; coveringTerm = paidNow; }
   else if (lastPaidEnded && (now - lastPaidEnded.endDate <= graceMs || nextPaid)) { status = 'grace'; coveringTerm = lastPaidEnded; }
   else if (nextPaid && !lastPaidEnded) { status = 'grace'; coveringTerm = nextPaid; }
   else if (paidTerms.length === 0) status = 'trial';
   else status = 'expired';
 
-  const studentLimit = coveringTerm
-    ? (coveringTerm.billing.studentsPaid || 0)
-    : status === 'trial' ? (school.trialStudentLimit ?? 30) : 0;
+  // Student limit: null = no limit.
+  //   per-student terms: the places paid (trial: trialStudentLimit)
+  //   per-course: no limit unless ECH set School.maxStudents
+  let studentLimit;
+  if (status === 'inactive') studentLimit = 0;
+  else if (coveringTerm && termModel(coveringTerm) === 'per_student') studentLimit = coveringTerm.billing.studentsPaid || 0;
+  else if (!coveringTerm && model === 'per_student') studentLimit = status === 'trial' ? (school.trialStudentLimit ?? 30) : 0;
+  else studentLimit = school.maxStudents > 0 ? school.maxStudents : null;
 
   let graceEndsAt = null;
   if (status === 'grace' && coveringTerm && coveringTerm.endDate < now) {
     graceEndsAt = new Date(coveringTerm.endDate.getTime() + graceMs);
   }
 
+  const trial = trialOf(school, now);
+
   return {
     status,
     hasAccess: status === 'active' || status === 'grace',
+    billingModel: model,
     studentLimit,
     currentTerm,
     coveringTerm,
     nextPaidTerm: nextPaid,
     graceEndsAt,
+    trial: status === 'trial' ? trial : { ...trial, active: false },
     daysLeft: coveringTerm && coveringTerm.endDate >= now
       ? Math.ceil((coveringTerm.endDate - now) / DAY)
       : graceEndsAt ? Math.max(0, Math.ceil((graceEndsAt - now) / DAY)) : 0,
   };
 }
 
-/** True when the learner belongs to a school whose subscription currently gives course access. */
+/**
+ * Which courses the school's members may open right now:
+ *   { scope: 'all' }            legacy per-student term (or a waived per-course term with no course list)
+ *   { scope: 'list', ids:Set }  per-course: the paid courses of the covering term, or the trial courses
+ *   { scope: 'none' }           nothing
+ */
+async function schoolCourseScope(schoolOrId, now = new Date()) {
+  const sub = await subscriptionStatus(schoolOrId, now);
+  const none = { scope: 'none', ids: new Set(), sub };
+  if (sub.status === 'inactive') return none;
+  const t = sub.coveringTerm;
+  if (sub.hasAccess && t) {
+    if (termModel(t) === 'per_student') return { scope: 'all', ids: new Set(), sub };
+    const courses = t.billing?.courses || [];
+    if (t.billing?.status === 'waived' && !courses.length) return { scope: 'all', ids: new Set(), sub };
+    return { scope: 'list', ids: new Set(courses.map((c) => idStr(c.courseId))), sub };
+  }
+  if (sub.status === 'trial' && sub.trial.active) return { scope: 'list', ids: new Set(sub.trial.courseIds), sub };
+  return none;
+}
+
+const levelsOf = (course) => (course?.schoolAccess?.levels || []).map((l) => String(l).toUpperCase());
+
 /** True when `course` is one the school offers to `classroom` (marked for its level, or a class syllabus). */
 async function courseFitsClass(course, classroom) {
   if (!course || !classroom) return false;
   const sa = course.schoolAccess || {};
-  if (sa.enabled && (sa.levels || []).map((l) => String(l).toUpperCase()).includes(String(classroom.level).toUpperCase())) return true;
+  if (sa.enabled && levelsOf(course).includes(String(classroom.level).toUpperCase())) return true;
   const ClassSubject = require('../../models/ClassSubject');
   return !!(await ClassSubject.exists({ classroomId: classroom._id, courseId: course._id, isActive: true }));
 }
 
+/** Course allowed for a class under a scope (see schoolCourseScope). */
+async function courseAllowedForClass(course, classroom, scope) {
+  if (!course || !classroom || scope.scope === 'none') return false;
+  if (scope.scope === 'list' && !scope.ids.has(idStr(course._id))) return false;
+  return courseFitsClass(course, classroom);
+}
+
 /**
- * A school student gets `course` free while the school's term is paid (or in
- * grace), but only courses meant for their class: the ones the super admin
- * marked for their level and the syllabus courses of their class subjects.
+ * A school member gets `course` free through their school:
+ *   students — a paid course (or, on legacy billing, any course) meant for their class
+ *   teachers — any course the school paid for (legacy: any course marked for schools)
+ * Teacher's guides are NOT included: they stay a separate purchase.
  */
 async function hasSchoolCourseAccess(userId, course) {
   try {
     if (!course) return false;
     const user = await User.findById(userId).select('schoolId role isActive classroomId').lean();
-    if (!user || !user.schoolId || user.role !== 'student' || !user.classroomId) return false;
-    const Classroom = require('../../models/Classroom');
-    const classroom = await Classroom.findById(user.classroomId).select('_id level').lean();
-    if (!(await courseFitsClass(course, classroom))) return false;
+    if (!user || !user.schoolId || user.isActive === false) return false;
+    if (!['student', 'instructor'].includes(user.role)) return false;
     const school = await School.findById(user.schoolId).lean();
     if (!school) return false;
-    return (await subscriptionStatus(school)).hasAccess;
+    const scope = await schoolCourseScope(school);
+    if (scope.scope === 'none') return false;
+
+    if (user.role === 'instructor') {
+      if (scope.scope === 'list') return scope.ids.has(idStr(course._id));
+      return !!course.schoolAccess?.enabled;
+    }
+
+    if (!user.classroomId) return false;
+    const Classroom = require('../../models/Classroom');
+    const classroom = await Classroom.findById(user.classroomId).select('_id level').lean();
+    return courseAllowedForClass(course, classroom, scope);
   } catch (error) {
     console.error('hasSchoolCourseAccess failed:', error.message);
     return false;
   }
 }
 
-/** Courses a class gets for free (marked for its level + its syllabus courses), published only. */
-async function coursesForClass(classroom) {
+const COURSE_FIELDS = 'title description thumbnail level schoolAccess duration durationUnit';
+
+/** Courses a class gets for free right now (published only). */
+async function coursesForClass(classroom, schoolOrId = null) {
   if (!classroom) return [];
   const Course = require('../../models/Course');
   const ClassSubject = require('../../models/ClassSubject');
+  const scope = await schoolCourseScope(schoolOrId || classroom.schoolId);
+  if (scope.scope === 'none') return [];
   const syllabusIds = await ClassSubject.find({ classroomId: classroom._id, isActive: true, courseId: { $ne: null } }).distinct('courseId');
-  return Course.find({
+  const filter = {
     isPublished: true,
     $or: [{ 'schoolAccess.enabled': true, 'schoolAccess.levels': String(classroom.level).toUpperCase() }, { _id: { $in: syllabusIds } }],
-  }).select('title description thumbnail level schoolAccess duration durationUnit').sort({ title: 1 }).limit(60).lean();
+  };
+  if (scope.scope === 'list') filter._id = { $in: [...scope.ids] };
+  return Course.find(filter).select(COURSE_FIELDS).sort({ title: 1 }).limit(60).lean();
+}
+
+/** Courses the school's teachers get for free right now (published only). */
+async function coursesForSchoolStaff(schoolOrId) {
+  const Course = require('../../models/Course');
+  const scope = await schoolCourseScope(schoolOrId);
+  if (scope.scope === 'none') return [];
+  const filter = scope.scope === 'list'
+    ? { isPublished: true, _id: { $in: [...scope.ids] } }
+    : { isPublished: true, 'schoolAccess.enabled': true };
+  return Course.find(filter).select(COURSE_FIELDS).sort({ title: 1 }).limit(200).lean();
 }
 
 async function activeStudentCount(schoolId) {
   return User.countDocuments({ schoolId, role: 'student', isActive: true });
 }
 
-/** Seats left for new students (Infinity never; 0 when full). */
+/** Places left for new students ({ left: Infinity, limit: null } when there is no limit). */
 async function seatsLeft(school) {
   const sub = await subscriptionStatus(school);
   const used = await activeStudentCount(school._id);
+  if (sub.studentLimit == null) return { left: Infinity, used, limit: null, subscription: sub };
   return { left: Math.max(0, sub.studentLimit - used), used, limit: sub.studentLimit, subscription: sub };
 }
 
-module.exports = { subscriptionStatus, hasSchoolCourseAccess, courseFitsClass, coursesForClass, activeStudentCount, seatsLeft };
+module.exports = {
+  subscriptionStatus,
+  schoolCourseScope,
+  hasSchoolCourseAccess,
+  courseFitsClass,
+  courseAllowedForClass,
+  coursesForClass,
+  coursesForSchoolStaff,
+  activeStudentCount,
+  seatsLeft,
+  billingModelOf,
+  termModel,
+  trialOf,
+};

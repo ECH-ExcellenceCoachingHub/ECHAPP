@@ -162,9 +162,13 @@ async function createStudent({ school, actor, data }) {
   const seats = await seatsLeft(school);
   if (seats.left <= 0) {
     throw new SchoolError(
-      seats.subscription.status === 'trial'
-        ? `Trial limit reached (${seats.limit} students). Pay for the term to add more students.`
-        : `All ${seats.limit} paid student places are used. Ask ECH to add places for this term.`,
+      seats.subscription.status === 'inactive'
+        ? 'This school is not active on ECH. Please contact ECH.'
+        : seats.subscription.billingModel === 'per_course' && !(seats.subscription.coveringTerm && seats.subscription.coveringTerm.billing?.model !== 'per_course')
+          ? `Your school can have up to ${seats.limit} students on ECH. Ask ECH to raise the limit.`
+          : seats.subscription.status === 'trial'
+            ? `Trial limit reached (${seats.limit} students). Pay for the term to add more students.`
+            : `All ${seats.limit} paid student places are used. Ask ECH to add places for this term.`,
       403, { code: 'STUDENT_LIMIT_REACHED', used: seats.used, limit: seats.limit });
   }
 

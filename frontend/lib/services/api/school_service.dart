@@ -86,6 +86,9 @@ class SchoolService {
         case 'PATCH':
           r = await _api.patch(url, body: body ?? <String, dynamic>{});
           break;
+        case 'PUT':
+          r = await _api.put(url, body: body ?? <String, dynamic>{});
+          break;
         case 'DELETE':
           r = await _api.delete(url);
           break;
@@ -103,8 +106,15 @@ class SchoolService {
 
   // ── Super admin ──────────────────────────────────────────────────────
 
-  Future<Map<String, dynamic>> listSchools({int page = 1, String? search}) =>
-      _get('/schools', {'page': page, 'limit': 30, 'search': search});
+  Future<Map<String, dynamic>> listSchools({int page = 1, String? search, bool deleted = false}) =>
+      _get('/schools', {'page': page, 'limit': 30, 'search': search, 'deleted': deleted ? 'true' : null});
+
+  /// Super admin: delete a whole school (restorable for 30 days, then removed for good).
+  Future<Map<String, dynamic>> deleteSchool(String schoolId, {required String confirmCode, String? reason}) =>
+      _send('POST', '/schools/$schoolId/delete', {'confirmCode': confirmCode, if (reason != null && reason.isNotEmpty) 'reason': reason});
+  Future<Map<String, dynamic>> restoreSchool(String schoolId) => _send('POST', '/schools/$schoolId/restore');
+  Future<Map<String, dynamic>> purgeSchool(String schoolId, {required String confirmCode}) =>
+      _send('DELETE', '/schools/$schoolId/permanent?confirmCode=${Uri.encodeQueryComponent(confirmCode)}');
 
   /// Returns { school, schoolAdmin, credentials }.
   Future<Map<String, dynamic>> createSchool(Map<String, dynamic> body) => _send('POST', '/schools', body);
@@ -130,6 +140,15 @@ class SchoolService {
   Future<Map<String, dynamic>> updateTerm(String schoolId, String termId, Map<String, dynamic> body) =>
       _send('PATCH', '/schools/$schoolId/terms/$termId', body);
   Future<Map<String, dynamic>> deleteTerm(String schoolId, String termId) => _send('DELETE', '/schools/$schoolId/terms/$termId');
+
+  // ── Per-course billing ──
+  /// Course picker for one term: courses offered to schools with this school's prices.
+  Future<Map<String, dynamic>> termCourseOptions(String schoolId, String termId) => _get('/schools/$schoolId/terms/$termId/course-options');
+  /// Free trial courses (per-course billing).
+  Future<Map<String, dynamic>> trial([String schoolId = 'me']) => _get('/schools/$schoolId/trial');
+  Future<Map<String, dynamic>> setTrialCourses(String schoolId, List<String> courseIds) => _send('PUT', '/schools/$schoolId/trial', {'courseIds': courseIds});
+  /// Courses the school's teachers get through the school right now.
+  Future<List<Map<String, dynamic>>> staffCourses([String schoolId = 'me']) async => list((await _get('/schools/$schoolId/courses'))['courses']);
 
   // Classes
   Future<List<Map<String, dynamic>>> classes([String schoolId = 'me', String? academicYear]) async =>

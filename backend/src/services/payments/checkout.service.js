@@ -57,6 +57,13 @@ class CheckoutError extends Error {
 
 const idOf = (v) => String(v?._id || v || '');
 
+/** Same set of courses (ignores order and prices). */
+function sameCourses(a = [], b = []) {
+  const x = new Set((a || []).map((c) => idOf(c.courseId)));
+  const y = new Set((b || []).map((c) => idOf(c.courseId)));
+  return x.size === y.size && [...x].every((id) => y.has(id));
+}
+
 // ── What is being bought ─────────────────────────────────────────────────────
 
 async function quoteCourse(user, body) {
@@ -122,6 +129,32 @@ async function quoteSchoolTerm(user, body) {
   if (term.billing?.status === 'waived') throw new CheckoutError('ECH has waived payment for this term.');
   if (term.endDate < new Date()) throw new CheckoutError('This term has already ended.');
 
+  const billing = require('../school/billing.service');
+  if (billing.isPerCourse(term)) {
+    if (!Array.isArray(body.courseIds)) {
+      // An app from before per-course billing sends a number of students.
+      throw new CheckoutError('Your school now pays per course. Please update the ECH app to choose the courses for this term.', 426, { code: 'APP_UPDATE_REQUIRED' });
+    }
+    let q;
+    try {
+      q = await billing.quoteCourses(school, term, body.courseIds);
+    } catch (e) {
+      if (e instanceof billing.BillingError) throw new CheckoutError(e.message, e.status, e.extra);
+      throw e;
+    }
+    const topUp = (term.billing?.courses || []).length > 0;
+    const n = q.lines.length;
+    return {
+      purpose: 'school_term',
+      schoolId: school._id,
+      termId: term._id,
+      schoolCourses: q.lines,
+      amount: q.amount,
+      label: `${school.name} · ${term.academicYear} Term ${term.term} · ${n} course${n === 1 ? '' : 's'}${topUp ? ' (added)' : ''}`,
+      match: { termId: term._id, purpose: 'school_term' },
+    };
+  }
+
   const seats = parseInt(body.students ?? body.seats, 10);
   if (!(seats >= 1 && seats <= 100000)) throw new CheckoutError('Enter how many students to pay for (at least 1).');
   const price = school.pricePerStudentPerTerm || term.billing?.pricePerStudent || 0;
@@ -159,6 +192,9 @@ const view = (p) => ({
   schoolId: p.schoolId ? idOf(p.schoolId) : null,
   termId: p.termId ? idOf(p.termId) : null,
   seats: p.seats || null,
+  schoolCourses: (p.schoolCourses || []).length
+    ? p.schoolCourses.map((c) => ({ courseId: idOf(c.courseId), title: c.title, price: c.price }))
+    : null,
   amount: p.amount,
   currency: p.currency,
   paymentMethod: p.paymentMethod,
@@ -187,6 +223,10 @@ async function start(userId, body = {}) {
   if (inFlight) {
     const fresh = await refresh(inFlight, { via: 'poll' }).catch(() => inFlight);
     if (fresh.status === 'pending' && Date.now() - fresh.createdAt < (TIMEOUT[fresh.paymentMethod] || 10 * MIN)) {
+      // A school paying for a different set of courses must not resume the other payment.
+      if (q.schoolCourses && !sameCourses(fresh.schoolCourses, q.schoolCourses)) {
+        throw new CheckoutError('Another payment for this term is still waiting for approval on the phone. Approve or reject it first, then try again.', 409, { payment: view(fresh) });
+      }
       if (fresh.paymentMethod === method) return { ...view(fresh), resumed: true };
       throw new CheckoutError('A payment for this is already waiting for approval on your phone. Approve it, or wait a few minutes and try again.', 409, { payment: view(fresh) });
     }
@@ -230,6 +270,7 @@ async function start(userId, body = {}) {
     schoolId: q.schoolId,
     termId: q.termId,
     seats: q.seats,
+    schoolCourses: q.schoolCourses,
     purpose: q.purpose,
     amount: q.amount,
     currency: 'RWF',

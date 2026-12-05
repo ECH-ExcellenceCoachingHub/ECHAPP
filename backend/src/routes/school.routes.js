@@ -39,14 +39,23 @@ router.get('/schools/:schoolId', ...anyMember, schools.getSchool);
 router.patch('/schools/:schoolId', ...managers, schools.updateSchool);
 router.delete('/schools/:schoolId', ...superAdmin, schools.deleteSchool);
 router.patch('/schools/:schoolId/main-admin', ...superAdmin, members.setMainAdmin);
+// Delete a whole school: restorable for 30 days, then removed for good (hourly sweep).
+router.post('/schools/:schoolId/delete', ...superAdmin, schools.softDeleteSchool);
+router.post('/schools/:schoolId/restore', ...superAdmin, schools.restoreSchool);
+router.delete('/schools/:schoolId/permanent', ...superAdmin, schools.purgeSchoolNow);
 
 // Courses offered free to school students, by class level (super admin)
 const schoolCourses = require('../controllers/school/courses.controller');
 router.get('/schools-courses', ...superAdmin, schoolCourses.listCourses);
 router.patch('/schools-courses/:courseId', ...superAdmin, schoolCourses.updateCourseAccess);
 
-// Terms & billing (per student per term)
+// Terms & billing (per course per term; legacy per student per term)
 router.get('/schools/:schoolId/terms', ...staff, schools.listTerms);
+router.get('/schools/:schoolId/terms/:termId/course-options', ...managers, schools.termCourseOptions);
+router.get('/schools/:schoolId/trial', ...managers, schools.getTrial);
+router.put('/schools/:schoolId/trial', ...managers, schools.setTrialCourses);
+// Courses the school's teachers (and admins) get through the school right now.
+router.get('/schools/:schoolId/courses', ...staff, schools.staffCourses);
 router.post('/schools/:schoolId/terms', ...managers, schools.createTerm);
 router.patch('/schools/:schoolId/terms/:termId', ...managers, schools.updateTerm);
 router.delete('/schools/:schoolId/terms/:termId', ...managers, schools.deleteTerm);

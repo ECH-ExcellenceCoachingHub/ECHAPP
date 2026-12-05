@@ -51,6 +51,7 @@ async function schoolFor(req, { param = 'schoolId', manage = true } = {}) {
   requireId(id, 'school id');
   const school = await School.findById(id);
   if (!school) throw new HttpError('School not found', 404);
+  if (school.deletedAt && req.user.role !== 'admin') throw new HttpError('School not found', 404);
   if (manage && !canManageSchool(req.user, school._id)) {
     throw new HttpError('Only the school administration can do this.', 403);
   }

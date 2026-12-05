@@ -132,6 +132,7 @@ app.use('/api/documents', documentRoutes);
 app.use('/api/exam-processing', documentRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/platform-settings', platformSettingsRoutes);
+app.use('/api/app', require('./src/routes/appVersion.routes')); // App version check + update announcements
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/ai', aiChatRoutes); // AI Chat routes
 app.use('/api/voice', voiceChatRoutes); // Voice Chat routes
@@ -193,6 +194,11 @@ const server = app.listen(PORT, '0.0.0.0', async () => {
 
     // Automatic payments: confirm iTechPay payments whose webhook never arrived
     require('./src/services/payments/checkout.service').schedule(2);
+
+    // Schools: per-course billing backfill (no-op once done) + purge of deleted schools after 30 days
+    require('./src/services/school/billingMigration.service').backfillBillingModels()
+      .catch((e) => console.error('[billing] backfill failed:', e.message));
+    require('./src/services/school/deletion.service').schedule();
 
     // Schedule database backups (daily at 2am server time, low-traffic hour)
     const BackupService = require('./src/services/backup.service');

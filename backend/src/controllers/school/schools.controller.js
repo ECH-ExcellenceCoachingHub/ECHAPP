@@ -7,13 +7,68 @@ const User = require('../../models/User');
 const Classroom = require('../../models/Classroom');
 const cred = require('../../services/school/credentials.service');
 const people = require('../../services/school/people.service');
-const { subscriptionStatus, activeStudentCount } = require('../../services/school/subscription.service');
+const { subscriptionStatus, activeStudentCount, billingModelOf, termModel, trialOf } = require('../../services/school/subscription.service');
+const billing = require('../../services/school/billing.service');
 const { HttpError, ok, wrap, requireId, schoolFor, paging, pageResult } = require('./helpers');
 const access = require('../../services/school/accessPolicy.service');
 const { isValidIpRule } = require('../../utils/clientIp');
 
 const SCHOOL_FIELDS = ['name', 'description', 'type', 'ownership', 'phone', 'email', 'website', 'logo', 'headTeacherName'];
 const ADMIN_ONLY_FIELDS = ['pricePerStudentPerTerm', 'currency', 'graceDays', 'trialStudentLimit', 'isActive'];
+
+const money = (v, what) => {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) throw new HttpError(`${what} must be 0 or more`);
+  return Math.round(n);
+};
+
+/** Super admin billing settings for per-course billing. */
+function applyCourseBilling(school, b) {
+  if (b.billingModel !== undefined) {
+    if (!['per_student', 'per_course'].includes(b.billingModel)) throw new HttpError('Billing must be per course or per student');
+    school.billingModel = b.billingModel;
+  }
+  if (b.pricePerCoursePerTerm !== undefined) school.pricePerCoursePerTerm = money(b.pricePerCoursePerTerm, 'Price per course');
+  if (b.maxStudents !== undefined) {
+    const n = parseInt(b.maxStudents, 10);
+    if (!(n >= 0)) throw new HttpError('Student limit must be 0 (no limit) or more');
+    school.maxStudents = n;
+  }
+  if (b.coursePrices !== undefined) {
+    if (!Array.isArray(b.coursePrices)) throw new HttpError('coursePrices must be a list');
+    const seen = new Set();
+    const list = [];
+    for (const p of b.coursePrices) {
+      const id = String(p?.courseId || '');
+      if (!id || seen.has(id)) continue;
+      billing.cleanCourseIds([id]);
+      seen.add(id);
+      list.push({ courseId: id, price: money(p.price, 'Course price') });
+    }
+    school.coursePrices = list.slice(0, 500);
+  }
+  if (b.trial !== undefined && b.trial && typeof b.trial === 'object') {
+    const t = b.trial;
+    const cur = school.trial?.toObject ? school.trial.toObject() : (school.trial || {});
+    if (t.courseLimit !== undefined) {
+      const n = parseInt(t.courseLimit, 10);
+      if (!(n >= 0 && n <= 50)) throw new HttpError('Trial courses must be 0 to 50');
+      cur.courseLimit = n;
+    }
+    if (t.days !== undefined) {
+      const n = parseInt(t.days, 10);
+      if (!(n >= 0 && n <= 365)) throw new HttpError('Trial length must be 0 to 365 days');
+      cur.days = n;
+    }
+    if (t.startsAt !== undefined) {
+      const d = t.startsAt ? new Date(t.startsAt) : null;
+      if (d && Number.isNaN(+d)) throw new HttpError('Invalid trial start date');
+      cur.startsAt = d;
+    }
+    if (t.courseIds !== undefined) cur.courseIds = billing.cleanCourseIds(t.courseIds, { max: 50 });
+    school.trial = cur;
+  }
+}
 
 /** Validates and applies School.studentAccess (where/when students may sign in). */
 function applyStudentAccess(school, sa) {
@@ -75,6 +130,7 @@ function applySchoolFields(school, body, { superAdmin }) {
   if (Array.isArray(body.combinations)) school.combinations = [...new Set(body.combinations.map((l) => String(l).trim().toUpperCase()).filter(Boolean))];
   if (superAdmin) {
     for (const f of ADMIN_ONLY_FIELDS) if (body[f] !== undefined) school[f] = body[f];
+    applyCourseBilling(school, body);
   }
 }
 
@@ -89,26 +145,40 @@ async function schoolSummary(school) {
   return {
     ...s,
     id: String(s._id),
+    billingModel: billingModelOf(s),
     studentCount,
     teacherCount,
     classCount,
-    subscription: {
-      status: sub.status,
-      hasAccess: sub.hasAccess,
-      studentLimit: sub.studentLimit,
-      daysLeft: sub.daysLeft,
-      graceEndsAt: sub.graceEndsAt,
-      currentTerm: sub.currentTerm ? termView(sub.currentTerm) : null,
-      coveringTerm: sub.coveringTerm ? termView(sub.coveringTerm) : null,
-    },
+    subscription: subscriptionView(sub),
     studentAccess: (() => { const p = access.policyOf(s); delete p.schoolActive; return p; })(),
-    // Legacy fields read by older app versions.
-    studentLimit: sub.studentLimit,
+    deletion: s.deletedAt ? { deletedAt: s.deletedAt, purgeAfter: s.purgeAfter, reason: s.deleteReason || '' } : null,
+    // Legacy fields read by older app versions (null = no limit reads as 0 there).
+    studentLimit: sub.studentLimit ?? 0,
     plan: sub.hasAccess ? 'premium' : 'free',
   };
 }
 
+function subscriptionView(sub) {
+  const t = sub.trial || {};
+  return {
+    status: sub.status,
+    hasAccess: sub.hasAccess,
+    billingModel: sub.billingModel,
+    // null = no student limit
+    studentLimit: sub.studentLimit,
+    daysLeft: sub.daysLeft,
+    graceEndsAt: sub.graceEndsAt,
+    currentTerm: sub.currentTerm ? termView(sub.currentTerm) : null,
+    coveringTerm: sub.coveringTerm ? termView(sub.coveringTerm) : null,
+    paidCourseCount: sub.hasAccess && sub.coveringTerm && termModel(sub.coveringTerm) === 'per_course'
+      ? (sub.coveringTerm.billing?.courses || []).length : null,
+    trial: { active: !!t.active, endsAt: t.endsAt || null, courseLimit: t.courseLimit ?? 0, courseIds: t.courseIds || [], days: t.days ?? 0 },
+  };
+}
+
 function termView(t) {
+  const b = t.billing?.toObject ? t.billing.toObject() : (t.billing || {});
+  const model = termModel(t);
   return {
     id: String(t._id),
     academicYear: t.academicYear,
@@ -116,7 +186,14 @@ function termView(t) {
     label: `${t.academicYear} Term ${t.term}`,
     startDate: t.startDate,
     endDate: t.endDate,
-    billing: t.billing || {},
+    model,
+    billing: {
+      ...b,
+      model,
+      courses: (b.courses || []).map((c) => ({ ...c, courseId: String(c.courseId), paymentId: c.paymentId ? String(c.paymentId) : null })),
+      payments: undefined,
+      courseCount: (b.courses || []).length,
+    },
   };
 }
 
@@ -128,7 +205,8 @@ const createSchool = wrap(async (req, res) => {
   if (!adminData.fullName || !adminData.email) throw new HttpError('The school admin\'s full name and email are required');
 
   const code = await cred.uniqueSchoolCode(b.name, b.code);
-  const school = new School({ name: String(b.name).trim(), code });
+  // New schools pay per course (unless ECH chooses per student).
+  const school = new School({ name: String(b.name).trim(), code, billingModel: 'per_course', trial: { startsAt: new Date() } });
   applySchoolFields(school, b, { superAdmin: true });
   await school.save();
 
@@ -155,6 +233,8 @@ const listSchools = wrap(async (req, res) => {
   }
   if (req.query.active === 'true') filter.isActive = true;
   if (req.query.active === 'false') filter.isActive = false;
+  // Deleted schools live in the "recently deleted" list until purged.
+  filter.deletedAt = req.query.deleted === 'true' ? { $ne: null } : null;
   const [schools, total] = await Promise.all([
     School.find(filter).populate('admin', 'fullName email phone isActive').sort({ createdAt: -1 }).skip(pg.skip).limit(pg.limit),
     School.countDocuments(filter),
@@ -203,13 +283,124 @@ const deleteSchool = wrap(async (req, res) => {
   ok(res, { id: String(school._id), isActive: false }, 'School deactivated');
 });
 
+const deletion = require('../../services/school/deletion.service');
+
+/** POST /schools/:schoolId/delete { confirmCode, reason } — super admin; restorable for 30 days. */
+const softDeleteSchool = wrap(async (req, res) => {
+  requireId(req.params.schoolId, 'school id');
+  const school = await School.findById(req.params.schoolId);
+  if (!school) throw new HttpError('School not found', 404);
+  if (school.deletedAt) throw new HttpError('This school is already deleted.', 409);
+  const typed = String(req.body?.confirmCode || '').trim().toUpperCase();
+  if (!typed || typed !== String(school.code || '').toUpperCase()) {
+    throw new HttpError(`Type the school code (${school.code}) to confirm.`, 400, { code: 'CONFIRM_CODE' });
+  }
+  const r = await deletion.softDelete(school, { actor: req.user, reason: req.body?.reason });
+  ok(res, { school: await schoolSummary(r) }, `School deleted. It can be restored until ${r.purgeAfter.toISOString().slice(0, 10)}.`);
+});
+
+/** POST /schools/:schoolId/restore — super admin. */
+const restoreSchool = wrap(async (req, res) => {
+  requireId(req.params.schoolId, 'school id');
+  const school = await School.findById(req.params.schoolId);
+  if (!school) throw new HttpError('This school was already removed for good.', 404);
+  if (!school.deletedAt) throw new HttpError('This school is not deleted.', 409);
+  const r = await deletion.restore(school, { actor: req.user });
+  ok(res, { school: await schoolSummary(r) }, 'School restored');
+});
+
+/** DELETE /schools/:schoolId/permanent { confirmCode } — super admin; only a school already in the bin. */
+const purgeSchoolNow = wrap(async (req, res) => {
+  requireId(req.params.schoolId, 'school id');
+  const school = await School.findById(req.params.schoolId);
+  if (!school) throw new HttpError('School not found', 404);
+  if (!school.deletedAt) throw new HttpError('Delete the school first. It is removed for good only from the deleted list.', 409);
+  const typed = String(req.body?.confirmCode || req.query.confirmCode || '').trim().toUpperCase();
+  if (typed !== String(school.code || '').toUpperCase()) throw new HttpError(`Type the school code (${school.code}) to confirm.`, 400, { code: 'CONFIRM_CODE' });
+  const summary = await deletion.purge(school._id);
+  ok(res, { id: String(school._id), removed: summary }, 'School removed for good');
+});
+
 // ── Terms & billing ───────────────────────────────────────────────────────
 
 const listTerms = wrap(async (req, res) => {
   const school = await schoolFor(req, { manage: false });
   const terms = await SchoolTerm.find({ schoolId: school._id }).sort({ startDate: -1 }).lean();
   const sub = await subscriptionStatus(school);
-  ok(res, { terms: terms.map(termView), subscription: { status: sub.status, studentLimit: sub.studentLimit, daysLeft: sub.daysLeft, hasAccess: sub.hasAccess }, pricePerStudentPerTerm: school.pricePerStudentPerTerm, currency: school.currency });
+  ok(res, {
+    terms: terms.map(termView),
+    subscription: subscriptionView(sub),
+    billingModel: billingModelOf(school),
+    pricePerStudentPerTerm: school.pricePerStudentPerTerm,
+    pricePerCoursePerTerm: school.pricePerCoursePerTerm || 0,
+    customPriceCount: (school.coursePrices || []).length,
+    maxStudents: school.maxStudents || 0,
+    currency: school.currency,
+  });
+});
+
+/** GET /schools/:schoolId/terms/:termId/course-options — the course picker for one term. */
+const termCourseOptions = wrap(async (req, res) => {
+  const school = await schoolFor(req);
+  requireId(req.params.termId, 'term id');
+  const term = await SchoolTerm.findOne({ _id: req.params.termId, schoolId: school._id }).lean();
+  if (!term) throw new HttpError('Term not found', 404);
+  if (termModel(term) !== 'per_course') throw new HttpError('This term is paid per student.', 409, { code: 'PER_STUDENT_TERM' });
+  ok(res, { term: termView(term), ...(await billing.courseOptions(school, term)) });
+});
+
+/** GET /schools/:schoolId/courses — courses the school's teachers get through the school now. */
+const staffCourses = wrap(async (req, res) => {
+  const school = await schoolFor(req, { manage: false });
+  if (req.user.role === 'student' || req.user.role === 'parent') throw new HttpError('Staff only', 403);
+  const { coursesForSchoolStaff } = require('../../services/school/subscription.service');
+  const list = await coursesForSchoolStaff(school);
+  ok(res, {
+    courses: list.map((c) => ({
+      id: String(c._id),
+      title: c.title,
+      description: c.description ? String(c.description).slice(0, 160) : '',
+      thumbnail: c.thumbnail || null,
+      subject: c.schoolAccess?.subject || '',
+      levels: c.schoolAccess?.levels || [],
+    })),
+  });
+});
+
+/** GET /schools/:schoolId/trial — trial courses and what can still be picked. */
+const getTrial = wrap(async (req, res) => {
+  const school = await schoolFor(req);
+  const trial = trialOf(school);
+  const sub = await subscriptionStatus(school);
+  const options = await billing.courseOptions(school, null);
+  ok(res, { trial: { ...trial, active: sub.status === 'trial' && trial.active }, status: sub.status, courses: options.courses, schoolLevels: options.schoolLevels });
+});
+
+/**
+ * PUT /schools/:schoolId/trial { courseIds } — picks the free trial courses.
+ * The school admin may only ADD up to the limit (no swapping courses to see
+ * everything for free); ECH can set any list.
+ */
+const setTrialCourses = wrap(async (req, res) => {
+  const school = await schoolFor(req);
+  const superAdmin = req.user.role === 'admin';
+  const sub = await subscriptionStatus(school);
+  const trial = trialOf(school);
+  if (!superAdmin) {
+    if (sub.status !== 'trial') throw new HttpError('The free trial is over once a term is paid.', 409);
+    if (!trial.active) throw new HttpError('Your free trial has ended. Pay for a term to continue.', 409, { code: 'TRIAL_ENDED' });
+  }
+  const ids = billing.cleanCourseIds(req.body?.courseIds || [], { max: 50 });
+  await billing.loadOfferedCourses(ids);
+  if (!superAdmin) {
+    const removed = trial.courseIds.filter((id) => !ids.includes(id));
+    if (removed.length) throw new HttpError('Trial courses cannot be changed once chosen. Ask ECH if you need a different course.', 403);
+    if (ids.length > trial.courseLimit) throw new HttpError(`Your trial includes ${trial.courseLimit} course${trial.courseLimit === 1 ? '' : 's'}.`);
+  }
+  const cur = school.trial?.toObject ? school.trial.toObject() : (school.trial || {});
+  school.trial = { ...cur, courseIds: ids };
+  await school.save();
+  ok(res, { trial: trialOf(school) }, 'Trial courses saved');
 });
 
 function readTermDates(body, term) {
@@ -239,10 +430,49 @@ const createTerm = wrap(async (req, res) => {
     term: termNo,
     startDate: start,
     endDate: end,
-    billing: { pricePerStudent: school.pricePerStudentPerTerm || 0 },
+    billing: billingModelOf(school) === 'per_course'
+      ? { model: 'per_course' }
+      : { model: 'per_student', pricePerStudent: school.pricePerStudentPerTerm || 0 },
   });
   ok(res, { term: termView(term) }, 'Term created', 201);
 });
+
+/**
+ * Super admin records a per-course term by hand (bank transfer, cash, waived…).
+ * billing.courseIds is the full list of courses the term should cover: new
+ * courses get the school's current price (0 when waived); courses already on
+ * the term keep the price they were paid at; courses left out are removed.
+ */
+async function recordCoursePayment(school, term, bl, actor) {
+  if (bl.status !== undefined && !['unpaid', 'pending', 'paid', 'waived'].includes(bl.status)) throw new HttpError('Invalid payment status');
+  const status = bl.status ?? term.billing.status;
+  if (bl.courseIds !== undefined) {
+    const ids = billing.cleanCourseIds(bl.courseIds);
+    const current = new Map((term.billing.courses || []).map((c) => [String(c.courseId), c]));
+    const newIds = ids.filter((id) => !current.has(id));
+    const added = await billing.loadOfferedCourses(newIds);
+    const next = ids.filter((id) => current.has(id)).map((id) => current.get(id));
+    for (const c of added) {
+      next.push({
+        courseId: c._id,
+        title: c.title,
+        price: status === 'waived' ? 0 : billing.coursePrice(school, c._id).price,
+        source: status === 'waived' ? 'waived' : 'manual',
+        addedAt: new Date(),
+      });
+    }
+    term.billing.courses = next;
+  }
+  if (bl.status !== undefined) {
+    if (bl.status === 'paid' && term.billing.status !== 'paid') term.billing.paidAt = bl.paidAt ? new Date(bl.paidAt) : new Date();
+    term.billing.status = bl.status;
+  }
+  for (const f of ['method', 'reference', 'notes']) if (bl[f] !== undefined) term.billing[f] = String(bl[f]).trim();
+  term.billing.amount = bl.amount !== undefined
+    ? money(bl.amount, 'Amount')
+    : (term.billing.courses || []).reduce((n, c) => n + (c.price || 0), 0);
+  term.billing.recordedBy = actor._id;
+}
 
 /** PATCH /schools/:schoolId/terms/:termId — dates (school admin) and billing (super admin only). */
 const updateTerm = wrap(async (req, res) => {
@@ -260,6 +490,11 @@ const updateTerm = wrap(async (req, res) => {
   if (b.billing) {
     if (req.user.role !== 'admin') throw new HttpError('Only ECH can record payments.', 403);
     const bl = b.billing;
+    if (termModel(term) === 'per_course') {
+      await recordCoursePayment(school, term, bl, req.user);
+      await term.save();
+      return ok(res, { term: termView(term) }, 'Term updated');
+    }
     if (bl.studentsPaid !== undefined) {
       const n = parseInt(bl.studentsPaid, 10);
       if (!(n >= 0)) throw new HttpError('Number of students must be 0 or more');
@@ -289,4 +524,8 @@ const deleteTerm = wrap(async (req, res) => {
   ok(res, { id: String(term._id) }, 'Term removed');
 });
 
-module.exports = { createSchool, listSchools, getSchool, updateSchool, deleteSchool, listTerms, createTerm, updateTerm, deleteTerm, schoolSummary, termView };
+module.exports = {
+  createSchool, listSchools, getSchool, updateSchool, deleteSchool, softDeleteSchool, restoreSchool, purgeSchoolNow,
+  listTerms, createTerm, updateTerm, deleteTerm, termCourseOptions, getTrial, setTrialCourses, staffCourses,
+  schoolSummary, termView, subscriptionView,
+};

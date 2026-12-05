@@ -5,7 +5,8 @@
  *
  *   course        → student enrollment (reactivates an unenrolled one)
  *   teacher_guide → TeacherAssignment (source 'guide_purchase')
- *   school_term   → SchoolTerm.billing: term marked paid, seats added
+ *   school_term   → SchoolTerm.billing: term marked paid; per-course terms get the
+ *                   paid courses, per-student terms get the seats added
  *
  * Safe to call twice for the same payment: each branch upserts or checks first.
  * It does NOT change payment.status; the caller owns that.
@@ -68,10 +69,57 @@ async function fulfillTeacherGuide(payment, { actorId }) {
     { type: 'teacher_guide_approved', courseId: String(courseId) });
 }
 
+async function notifySchoolTermPaid(payment, term, what) {
+  const managers = await User.find({ schoolId: payment.schoolId, role: 'school_admin', isActive: { $ne: false } }).select('_id').lean();
+  const admins = await User.find({ role: 'admin', isActive: { $ne: false } }).select('_id').lean();
+  await notifier()([...managers, ...admins].map((u) => u._id), 'School term paid',
+    `${term.academicYear} Term ${term.term}: payment for ${what} (RWF ${payment.amount.toLocaleString()}) went through.`,
+    { type: 'school_term_paid', schoolId: String(payment.schoolId), termId: String(term._id) });
+}
+
+/**
+ * Per-course term: adds the paid courses (with the price paid) once per payment.
+ * A course already paid on the term by another payment is a double charge:
+ * the rest is applied, then the payment goes to admin review (thrown error).
+ */
+async function fulfillSchoolTermCourses(payment, term) {
+  const ref = payment.gateway?.reference || String(payment._id);
+  const ledger = term.billing.payments || [];
+  if (ledger.some((p) => String(p.paymentId) === String(payment._id))) return; // already applied
+
+  const have = new Set((term.billing.courses || []).map((c) => String(c.courseId)));
+  const lines = payment.schoolCourses || [];
+  const fresh = lines.filter((l) => !have.has(String(l.courseId)));
+  const doubled = lines.filter((l) => have.has(String(l.courseId)));
+  const manual = !payment.gateway?.provider;
+
+  for (const l of fresh) {
+    term.billing.courses.push({ courseId: l.courseId, title: l.title, price: l.price, source: manual ? 'manual' : 'online', paymentId: payment._id, addedAt: new Date() });
+  }
+  term.billing.payments.push({ paymentId: payment._id, reference: ref, amount: payment.amount, courseIds: lines.map((l) => l.courseId), at: new Date() });
+  const wasPaid = ['paid', 'waived'].includes(term.billing.status);
+  term.billing.amount = (wasPaid ? term.billing.amount || 0 : 0) + payment.amount;
+  if (term.billing.status !== 'waived') term.billing.status = 'paid';
+  term.billing.paidAt = new Date();
+  term.billing.method = manual ? (payment.paymentMethod || 'manual') : `iTechPay · ${METHOD_LABEL[payment.paymentMethod] || payment.paymentMethod}`;
+  term.billing.reference = ref;
+  term.billing.recordedBy = payment.userId?._id || payment.userId;
+  await term.save();
+
+  const n = fresh.length;
+  await notifySchoolTermPaid(payment, term, `${n} course${n === 1 ? '' : 's'}`);
+  if (doubled.length) {
+    const e = new Error(`Paid twice for ${doubled.map((l) => l.title).join(', ')} on ${term.academicYear} Term ${term.term}: refund or credit the school`);
+    e.code = 'DOUBLE_PAID_COURSES';
+    throw e;
+  }
+}
+
 async function fulfillSchoolTerm(payment) {
   const SchoolTerm = require('../../models/SchoolTerm');
   const term = await SchoolTerm.findOne({ _id: payment.termId, schoolId: payment.schoolId });
   if (!term) throw new Error('The school term this payment was for no longer exists');
+  if ((payment.schoolCourses || []).length) return fulfillSchoolTermCourses(payment, term);
 
   // Idempotent: a term records each payment reference once.
   const ref = payment.gateway?.reference || String(payment._id);
@@ -90,12 +138,7 @@ async function fulfillSchoolTerm(payment) {
   const line = `${new Date().toISOString().slice(0, 10)}: ${seats} students, RWF ${payment.amount.toLocaleString()} (${ref})`;
   term.billing.notes = [term.billing.notes, line].filter(Boolean).join('\n').slice(-500);
   await term.save();
-
-  const managers = await User.find({ schoolId: payment.schoolId, role: 'school_admin', isActive: { $ne: false } }).select('_id').lean();
-  const admins = await User.find({ role: 'admin', isActive: { $ne: false } }).select('_id').lean();
-  await notifier()([...managers, ...admins].map((u) => u._id), 'School term paid',
-    `${term.academicYear} Term ${term.term}: payment for ${seats} students (RWF ${payment.amount.toLocaleString()}) went through.`,
-    { type: 'school_term_paid', schoolId: String(payment.schoolId), termId: String(term._id) });
+  await notifySchoolTermPaid(payment, term, `${seats} students`);
 }
 
 async function fulfillPayment(payment, { actorId = null } = {}) {
