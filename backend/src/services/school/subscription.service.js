@@ -162,13 +162,22 @@ async function courseAllowedForClass(course, classroom, scope) {
  * A school member gets `course` free through their school:
  *   students — a paid course (or, on legacy billing, any course) meant for their class
  *   teachers — any course the school paid for (legacy: any course marked for schools)
+ *   parents  — a course one of their linked children gets (children study at home on the parent's phone)
  * Teacher's guides are NOT included: they stay a separate purchase.
  */
 async function hasSchoolCourseAccess(userId, course) {
   try {
     if (!course) return false;
     const user = await User.findById(userId).select('schoolId role isActive classroomId').lean();
-    if (!user || !user.schoolId || user.isActive === false) return false;
+    if (!user || user.isActive === false) return false;
+    if (user.role === 'parent') {
+      const children = await User.find({ role: 'student', isActive: true, 'guardians.userId': user._id }).select('_id').limit(20).lean();
+      for (const child of children) {
+        if (await hasSchoolCourseAccess(child._id, course)) return true;
+      }
+      return false;
+    }
+    if (!user.schoolId) return false;
     if (!['student', 'instructor'].includes(user.role)) return false;
     const school = await School.findById(user.schoolId).lean();
     if (!school) return false;

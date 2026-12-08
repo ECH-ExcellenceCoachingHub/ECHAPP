@@ -245,20 +245,26 @@ class _AccessSectionState extends State<AccessSection> {
         title: 'Where can students sign in?',
         subtitle: 'Parents and teachers are not affected; they can always sign in.',
         child: Column(children: [
-          _modeCard('anywhere', Icons.public, 'Anywhere', 'Student code + PIN at school and at home. Students can do homework and ECH courses at home.'),
+          _modeCard('anywhere', Icons.public, 'Anywhere', 'Student code + PIN at school and at home. Students can do homework at home; ECH courses open at school (see below).'),
           _modeCard('code', Icons.pin_outlined, 'At school only — with a class code',
               'Student code + PIN + the class code the teacher shows in class (changes every ${_p['codeMinutes'] ?? 60} min). Computers on the school internet below do not need the code.'),
           _modeCard('network', Icons.wifi, 'At school only — school internet',
               'Only from the school Wi-Fi or computer lab. ECH stops working as soon as the device leaves the school network. Needs a fixed school internet address.'),
         ]),
       ),
-      if (schoolOnly)
-        SectionCard(
-          title: 'School day',
-          subtitle: 'Students can only sign in during these hours, and their sessions end automatically. Boarding schools with evening prep: set a later end time.',
-          child: Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            _timeButton('dayStartsAt', '06:00', 'Students can sign in from', Icons.wb_twilight),
-            _timeButton('dayEndsAt', '17:00', 'Sessions end at', Icons.schedule),
+      const InfoBanner(
+        icon: Icons.play_lesson_outlined,
+        text: 'ECH courses open for students only at school: on the school internet below, or with the class code the teacher shows. They then stay open until the end of the school day. At home, students study the courses on a parent\'s phone (one phone per parent account).',
+      ),
+      SectionCard(
+        title: 'School day',
+        subtitle: schoolOnly
+            ? 'Students can only sign in during these hours, and their sessions end automatically. Boarding schools with evening prep: set a later end time.'
+            : 'Students can open the ECH courses at school during these hours. Boarding schools with evening prep: set a later end time.',
+        child: Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          _timeButton('dayStartsAt', '06:00', schoolOnly ? 'Students can sign in from' : 'Courses open from', Icons.wb_twilight),
+          _timeButton('dayEndsAt', '17:00', schoolOnly ? 'Sessions end at' : 'Courses close at', Icons.schedule),
+          if (schoolOnly)
             SizedBox(
               width: 220,
               child: DropdownButtonFormField<int>(
@@ -268,7 +274,7 @@ class _AccessSectionState extends State<AccessSection> {
                 onChanged: (v) => setState(() => _p['maxSessionHours'] = v ?? 9),
               ),
             ),
-            if (_mode == 'code')
+            if (_mode != 'network')
               SizedBox(
                 width: 220,
                 child: DropdownButtonFormField<int>(
@@ -287,7 +293,7 @@ class _AccessSectionState extends State<AccessSection> {
             ? 'Required: students can only sign in from these connections.'
             : _mode == 'code'
                 ? 'Optional: devices on these connections sign in without a class code (e.g. the computer lab).'
-                : 'Used only when you choose an "at school only" mode.',
+                : 'Optional: on these connections students open the ECH courses without a class code (e.g. the computer lab).',
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _detectCard(),
           const SizedBox(height: 14),
@@ -345,7 +351,7 @@ class _AccessSectionState extends State<AccessSection> {
           child: ChipPicker(options: const ['N1', 'N2', 'N3', 'P1', 'P2', 'P3', 'P4'], selected: _pinless, onChanged: (v) => setState(() => _pinless = v)),
         ),
       Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: [
-        if (_mode == 'code')
+        if (_mode != 'network')
           OutlinedButton.icon(
             onPressed: () => context.push('/school/code${widget.c.superAdmin ? '?schoolId=${widget.c.schoolId}' : ''}'),
             icon: const Icon(Icons.qr_code_2),

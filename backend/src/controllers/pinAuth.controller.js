@@ -3,9 +3,13 @@
  *   students — student code (e.g. GSB260001) + 6-digit PIN
  *              (+ the class code shown by the teacher when the school is "School only")
  *   young pupils (pinless levels) — class code, then tap their name
- *   parents  — phone number + 6-digit PIN (from anywhere)
+ *   parents  — phone number + 6-digit PIN (from anywhere, but on ONE phone)
  *
- * Security (students share lab PCs, so device binding is off):
+ * Security:
+ *   - students share lab PCs, so their device binding is off; school courses
+ *     open for them only at school (onSiteUntil, see courseGate.service)
+ *   - parents open their children's courses at home, so a parent account is
+ *     bound to the first phone it signs in on; the school moves it to a new phone
  *   - wrong PINs lock the account for 15 min after 5 tries; per-IP rate limit
  *   - ONE active session: a new sign-in signs the previous device out
  *   - "School only" schools: class code or school internet required, and the
@@ -59,12 +63,14 @@ async function audit(req, data) {
 }
 
 /** Starts the session and answers with tokens. Shared by every PIN flow. */
-async function startSession(req, res, user, { method, identifier, accessCode = null, viaNetwork = false, expiresAt = null }) {
+async function startSession(req, res, user, { method, identifier, accessCode = null, viaNetwork = false, expiresAt = null, onSiteUntil = null }) {
   const sid = crypto.randomBytes(16).toString('hex');
   const hadSession = !!user.activeSessionId;
   user.pinFailedCount = 0;
   user.pinLockedUntil = null;
   user.lastActive = new Date();
+  // Each sign-in starts "off site" unless this sign-in proved the student is at school.
+  user.onSiteUntil = user.role === 'student' ? onSiteUntil : null;
   if (user.singleSession) {
     user.activeSessionId = sid;
     user.activeSessionExpiresAt = expiresAt;
@@ -113,6 +119,7 @@ async function startSession(req, res, user, { method, identifier, accessCode = n
       user: {
         id: user._id,
         firebaseUid: user.firebaseUid,
+        onSiteUntil: user.onSiteUntil || null,
         fullName: user.fullName,
         email: user.email || null,
         role: user.role,
@@ -179,7 +186,13 @@ const pinLogin = async (req, res) => {
       return res.status(401).json({ success: false, message: 'This account is deactivated. Ask your school.' });
     }
 
+    if (user.role === 'parent') {
+      const refused = await bindParentDevice(req, user, { identifier, method });
+      if (refused) return res.status(refused.status).json({ success: false, code: refused.code, message: refused.message });
+    }
+
     let check = { ok: true, expiresAt: null };
+    let onSiteUntil = null;
     if (user.role === 'student' && user.schoolId) {
       const school = await School.findById(user.schoolId).select('isActive studentAccess').lean();
       if (!school || school.isActive === false) {
@@ -194,9 +207,10 @@ const pinLogin = async (req, res) => {
         await audit(req, { userId: user._id, schoolId: user.schoolId, identifier, method, success: false, reason: check.code.toLowerCase() });
         return res.status(check.status).json({ success: false, code: check.code, message: check.message });
       }
+      onSiteUntil = await access.onSiteUntil(user, school, { ip, accessCode: req.body?.accessCode, check });
     }
 
-    return await startSession(req, res, user, { method, identifier, accessCode: check.accessCode, viaNetwork: !!check.viaNetwork, expiresAt: check.expiresAt || null });
+    return await startSession(req, res, user, { method, identifier, accessCode: check.accessCode, viaNetwork: !!check.viaNetwork, expiresAt: check.expiresAt || null, onSiteUntil });
   } catch (err) {
     console.error('[pin-auth] error:', err);
     return res.status(500).json({ success: false, message: 'Sign-in failed. Please try again.' });
@@ -230,7 +244,40 @@ async function pinlessLogin(req, res) {
     identifier: user.studentCode,
     accessCode: codeDoc,
     expiresAt: access.sessionExpiry(policy),
+    onSiteUntil: await access.onSiteUntil(user, school, { check: { accessCode: codeDoc } }),
   });
+}
+
+/**
+ * Parents open their children's school courses at home, so a parent account
+ * works on ONE phone: the first sign-in binds it, other phones are refused
+ * until the school moves the account (POST /schools/:id/parents/:userId/reset-device).
+ * Returns a refusal { status, code, message } or null (user is updated, not saved).
+ */
+async function bindParentDevice(req, user, { identifier, method }) {
+  const deviceId = req.body?.deviceId ? String(req.body.deviceId).slice(0, 200) : null;
+  if (!deviceId) {
+    return { status: 400, code: 'DEVICE_ID_REQUIRED', message: 'Please update the ECH app, then sign in again.' };
+  }
+  if (user.deviceId && user.deviceId !== deviceId) {
+    await audit(req, {
+      userId: user._id, identifier, method, success: false, reason: 'other_device',
+      suspicious: true, suspiciousReason: 'Parent account used on a second phone',
+    });
+    await notifyUsers([user._id], {
+      title: 'Sign-in blocked',
+      message: 'Someone tried to sign in to your ECH parent account on another phone. If it was you, ask your child\'s school to move your account to the new phone.',
+      type: 'school', push: true,
+    }).catch(() => {});
+    return {
+      status: 403,
+      code: 'DEVICE_LOCKED',
+      message: 'This parent account is linked to another phone. If you changed phone, ask your child\'s school to move your account to this phone.',
+    };
+  }
+  user.deviceId = deviceId;
+  user.singleSession = true; // also for parents created before phones were bound
+  return null;
 }
 
 /**

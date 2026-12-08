@@ -3,6 +3,7 @@ const Lesson = require('../models/Lesson');
 const Enrollment = require('../models/Enrollment');
 const { sendSuccess, sendError, sendNotFound, sendForbidden } = require('../utils/response.utils');
 const { transformUrls } = require('../utils/url.utils');
+const { refuseCourseContent } = require('../services/school/courseGate.service');
 
 // Get signed URL for video playback
 const getVideoStreamUrl = async (req, res) => {
@@ -38,17 +39,20 @@ const getVideoStreamUrl = async (req, res) => {
       if (!enrollment) {
         return sendForbidden(res, 'You must be enrolled in this course to access the video');
       }
+      if (await refuseCourseContent(req, res, lesson.courseId)) return;
     }
 
-    // Generate signed streaming URL from S3 with 24-hour expiration
-    // This handles long downloads on slow connections (24h = 86400 seconds)
-    const streamingUrl = await s3Service.generateStreamingUrl(videoKey, 86400);
+    // Signed streaming URL from S3. 24 h handles long downloads on slow connections;
+    // school students and parents get 4 h, so a copied link stops working soon.
+    const schoolAccount = req.user.role === 'parent' || (req.user.role === 'student' && req.user.schoolId);
+    const ttl = schoolAccount ? 4 * 3600 : 86400;
+    const streamingUrl = await s3Service.generateStreamingUrl(videoKey, ttl);
 
     sendSuccess(res, transformUrls({
       streamingUrl,
       lessonId: lesson._id,
       courseId: lesson.courseId,
-      expiration: new Date(Date.now() + 86400 * 1000) // 24 hours from now
+      expiration: new Date(Date.now() + ttl * 1000)
     }), 'Video stream URL generated successfully');
   } catch (error) {
     sendError(res, 'Failed to generate video stream URL', 500, error.message);

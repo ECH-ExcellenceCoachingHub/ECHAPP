@@ -1154,7 +1154,8 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
     }
 
     final user = ref.read(authProvider).user;
-    final isSchoolPaid = user?.isSchoolStudent == true;
+    // Parents open their child's class courses (they reach a course only from the child's list).
+    final isSchoolPaid = user?.isSchoolStudent == true || user?.role == 'parent';
     final effectiveIsFree = isFree || isSchoolPaid;
 
     final canReenroll = statusInfo?.isUnenrolled == true &&

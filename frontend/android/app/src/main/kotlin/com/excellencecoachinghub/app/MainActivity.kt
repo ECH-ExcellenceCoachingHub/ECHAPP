@@ -2,6 +2,7 @@ package com.excellencecoachinghub.app
 
 import android.content.Intent
 import android.os.Build
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -10,6 +11,8 @@ import io.flutter.plugins.GeneratedPluginRegistrant
 class MainActivity : FlutterActivity() {
     companion object {
         private const val LABS_CHANNEL = "ech/labs"
+        // Course content screens turn on FLAG_SECURE: no screenshots, no screen recording.
+        private const val SECURE_CHANNEL = "ech/secure"
         private const val LAB_REQUEST = 4242
         private const val UNITY_ACTIVITY = "com.unity3d.player.UnityPlayerActivity"
         // CPU architectures the embedded ECH Labs (Unity) build ships for.
@@ -22,6 +25,20 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         GeneratedPluginRegistrant.registerWith(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SECURE_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setSecure" -> {
+                    val on = call.arguments as? Boolean ?: false
+                    runOnUiThread {
+                        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
 
         // ECH Labs: the native 3D lab (Unity as a Library) runs in its own ":unity" process.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LABS_CHANNEL).setMethodCallHandler { call, result ->

@@ -4,6 +4,7 @@ const Course = require('../models/Course');
 const s3Service = require('../services/s3.service');
 const { sendSuccess, sendError, sendNotFound } = require('../utils/response.utils');
 const { transformUrls } = require('../utils/url.utils');
+const { refuseCourseContent } = require('../services/school/courseGate.service');
 
 // Get all lessons for a section
 const getLessonsBySection = async (req, res) => {
@@ -40,8 +41,9 @@ const getLessonsBySection = async (req, res) => {
       if (isEnrollmentExpired(enrollment)) {
         return sendError(res, 'Access denied. Your enrollment has expired.', 403);
       }
+      if (await refuseCourseContent(req, res, section.courseId)) return;
     }
-    
+
     const lessons = await Lesson.find({ sectionId })
       .sort({ order: 1 });
     
@@ -88,8 +90,9 @@ const getLessonById = async (req, res) => {
       if (isEnrollmentExpired(enrollment)) {
         return sendError(res, 'Access denied. Your enrollment has expired.', 403);
       }
+      if (await refuseCourseContent(req, res, lesson.courseId)) return;
     }
-    
+
     const lessonObj = formatLessonUrls(lesson, s3Service);
     
     sendSuccess(res, transformUrls(lessonObj, ['thumbnail', 'videoUrl', 'url', 'notesPdfUrl']), 'Lesson retrieved successfully');
@@ -376,8 +379,9 @@ const getCourseContent = async (req, res) => {
       if (isEnrollmentExpired(enrollment)) {
         return sendError(res, 'Access denied. Your enrollment has expired.', 403);
       }
+      if (await refuseCourseContent(req, res, course)) return;
     }
-    
+
     // Get all sections for the course
     const sections = await Section.find({ courseId })
       .sort({ order: 1 });

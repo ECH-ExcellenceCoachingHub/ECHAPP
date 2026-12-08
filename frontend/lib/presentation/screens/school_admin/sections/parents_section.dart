@@ -28,6 +28,22 @@ class _ParentsSectionState extends State<ParentsSection> {
     }
   }
 
+  Future<void> _newPhone(Map<String, dynamic> p) async {
+    if (!await confirm(
+      context,
+      title: 'Move ${p['name']} to a new phone?',
+      message: 'Do this only when the parent asks for it in person or by phone. Their old phone is signed out; the next phone they sign in on becomes their phone.',
+      confirmLabel: 'Move to new phone',
+    )) return;
+    try {
+      await widget.c.svc.resetParentDevice(widget.c.schoolId, '${p['id']}');
+      if (mounted) showSnack(context, 'Done. The parent can sign in on the new phone now.');
+      _key.currentState?.reload();
+    } catch (e) {
+      if (mounted) showSnack(context, e.toString(), error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AsyncBody<Map<String, dynamic>>(
@@ -39,7 +55,7 @@ class _ParentsSectionState extends State<ParentsSection> {
         return SchoolPage(onRefresh: reload, children: [
           const InfoBanner(
             icon: Icons.family_restroom_outlined,
-            text: 'Parents sign in with "School code & PIN" → Parent, using their phone number. They follow homework, marks and lessons, and can help with homework at home.',
+            text: 'Parents sign in with "School code & PIN" → Parent, using their phone number. They follow homework, marks and lessons, help with homework, and open the class courses for their child at home. Each parent account works on one phone; when a parent changes phone, move it here.',
           ),
           TextField(
             decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: trSchool(context, 'Search parent name or phone'), isDense: true),
@@ -63,8 +79,15 @@ class _ParentsSectionState extends State<ParentsSection> {
                     pills: [
                       for (final c in SchoolService.list(parents[i]['children']))
                         StatusPill('${c['fullName']} · ${c['className'] ?? trSchool(context, 'no class')}', tone: Tone.info, icon: Icons.child_care_outlined),
+                      parents[i]['phoneLinked'] == true
+                          ? const StatusPill('Phone linked', tone: Tone.good, icon: Icons.phonelink_lock_outlined)
+                          : const StatusPill('Not signed in yet', tone: Tone.neutral, icon: Icons.phone_android_outlined),
                     ],
-                    trailing: IconButton(tooltip: trSchool(context, 'New PIN'), icon: const Icon(Icons.pin_outlined), onPressed: () => _newPin(parents[i])),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (parents[i]['phoneLinked'] == true)
+                        IconButton(tooltip: trSchool(context, 'Move to a new phone'), icon: const Icon(Icons.phonelink_setup_outlined), onPressed: () => _newPhone(parents[i])),
+                      IconButton(tooltip: trSchool(context, 'New PIN'), icon: const Icon(Icons.pin_outlined), onPressed: () => _newPin(parents[i])),
+                    ]),
                   ),
                 ],
               ]),

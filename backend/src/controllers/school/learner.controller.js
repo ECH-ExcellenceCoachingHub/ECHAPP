@@ -14,6 +14,9 @@ const flagsSvc = require('../../services/school/coverageFlags.service');
 const { subscriptionStatus, coursesForClass } = require('../../services/school/subscription.service');
 const { assessmentView, submissionView, cleanAttachments } = require('./teaching.controller');
 const eexams = require('../../services/integrations/eexams.service');
+const access = require('../../services/school/accessPolicy.service');
+const { isOnSite } = require('../../services/school/courseGate.service');
+const { clientIp } = require('../../utils/clientIp');
 const { HttpError, ok, wrap, requireId } = require('./helpers');
 
 const DAY = 24 * 3600 * 1000;
@@ -24,8 +27,12 @@ function requireSchoolStudent(user) {
   if (!user.classroomId) throw new HttpError('You are not in a class yet. Ask your class teacher.', 404);
 }
 
-/** Everything about one student's school life (used by the student and by parents). */
-async function studentOverview(student, { forParent = false } = {}) {
+/**
+ * Everything about one student's school life (used by the student and by parents).
+ * `viewer` is the parent when forParent: course progress is the parent's own,
+ * because the child studies at home on the parent's account.
+ */
+async function studentOverview(student, { forParent = false, viewer = null } = {}) {
   const [school, classroom, subjects] = await Promise.all([
     School.findById(student.schoolId).select('name code logo isActive graceDays').lean(),
     student.classroomId ? Classroom.findById(student.classroomId).populate('classTeacherId', 'fullName phone').lean() : null,
@@ -87,14 +94,16 @@ async function studentOverview(student, { forParent = false } = {}) {
 
   const sub = school ? await subscriptionStatus(school._id) : null;
   // ECH courses for this class: the ones the school paid for this term (or its trial courses).
-  const classCourses = forParent || !classroom ? [] : await coursesForClass(classroom, student.schoolId);
-  // Lesson counts and the student's own progress, so the app can show
+  // Parents get them too: at home the child studies on the parent's phone.
+  const classCourses = !classroom || (forParent && !viewer) ? [] : await coursesForClass(classroom, student.schoolId);
+  // Lesson counts and the learner's own progress, so the app can show
   // "continue where you left off".
   const courseIds = classCourses.map((c) => c._id);
+  const progressOf = forParent ? viewer?._id : student._id;
   const [lessonCounts, enrollments] = courseIds.length
     ? await Promise.all([
         Lesson.aggregate([{ $match: { courseId: { $in: courseIds } } }, { $group: { _id: '$courseId', n: { $sum: 1 } } }]),
-        Enrollment.find({ userId: student._id, courseId: { $in: courseIds } }).select('courseId progress completionStatus updatedAt').lean(),
+        Enrollment.find({ userId: progressOf, courseId: { $in: courseIds } }).select('courseId progress completionStatus updatedAt').lean(),
       ])
     : [[], []];
   const lessonsBy = new Map(lessonCounts.map((l) => [String(l._id), l.n]));
@@ -122,6 +131,11 @@ async function studentOverview(student, { forParent = false } = {}) {
     } : null,
     subjects: subjectViews,
     courses,
+    // Students open school courses only at school (class code or school internet);
+    // parents open them anywhere on their one phone.
+    courseAccess: forParent
+      ? { atSchoolOnly: false, onSite: true, onSiteUntil: null }
+      : { atSchoolOnly: true, onSite: isOnSite(student), onSiteUntil: isOnSite(student) ? student.onSiteUntil : null },
     todo: withState.filter((a) => a.state === 'todo' || a.state === 'overdue'),
     recent: withState.filter((a) => ['submitted', 'graded', 'missed', 'done'].includes(a.state)).reverse().slice(0, 30),
     lessonChecks,
@@ -138,6 +152,50 @@ async function studentOverview(student, { forParent = false } = {}) {
 const studentHome = wrap(async (req, res) => {
   requireSchoolStudent(req.user);
   ok(res, await studentOverview(req.user));
+});
+
+// Wrong class codes per student (brute-force guard): 10 per 15 minutes.
+const UNLOCK_WINDOW_MS = 15 * 60 * 1000;
+const UNLOCK_MAX_WRONG = 10;
+const unlockMisses = new Map();
+
+/**
+ * POST /learning/unlock-courses { accessCode? } — opens the school courses for
+ * the rest of the school day. Needs the current class/lab code, or the school's
+ * internet (then no code is needed), during school hours.
+ */
+const unlockCourses = wrap(async (req, res) => {
+  requireSchoolStudent(req.user);
+  const key = String(req.user._id);
+  const now = Date.now();
+  const miss = unlockMisses.get(key);
+  if (miss && miss.reset > now && miss.n >= UNLOCK_MAX_WRONG) {
+    throw new HttpError('Too many wrong codes. Wait 15 minutes, then try again.', 429, { code: 'TOO_MANY_ATTEMPTS' });
+  }
+  const school = await School.findById(req.user.schoolId).select('studentAccess isActive').lean();
+  if (!school || school.isActive === false) throw new HttpError('Your school\'s account is not active. Ask your school.', 403);
+  const policy = access.policyOf(school);
+  if (!access.withinSchoolHours(policy)) {
+    throw new HttpError(`School courses open at school from ${policy.dayStartsAt} to ${policy.dayEndsAt}. At home, study on your parent's phone.`, 403, { code: 'OUTSIDE_SCHOOL_HOURS' });
+  }
+  const code = req.body?.accessCode ? String(req.body.accessCode) : null;
+  const until = await access.onSiteUntil(req.user, school, { ip: clientIp(req), accessCode: code });
+  if (!until) {
+    if (code) {
+      const e = miss && miss.reset > now ? miss : { n: 0, reset: now + UNLOCK_WINDOW_MS };
+      e.n += 1;
+      unlockMisses.set(key, e);
+      if (unlockMisses.size > 20000) for (const [k, v] of unlockMisses) if (v.reset <= now) unlockMisses.delete(k);
+    }
+    throw new HttpError(
+      code ? 'This class code is wrong or has expired. Ask your teacher for the current code.' : 'Enter the class code your teacher shows in class.',
+      403,
+      { code: code ? 'ACCESS_CODE_INVALID' : 'ACCESS_CODE_REQUIRED' },
+    );
+  }
+  unlockMisses.delete(key);
+  await User.updateOne({ _id: req.user._id }, { $set: { onSiteUntil: until } });
+  ok(res, { onSiteUntil: until }, 'Courses are open until the end of the school day');
 });
 
 async function loadAssessmentOf(student, id) {
@@ -236,7 +294,7 @@ async function loadChild(req) {
 /** GET /parent/children/:id — full overview of one child. */
 const parentChild = wrap(async (req, res) => {
   const child = await loadChild(req);
-  ok(res, await studentOverview(child, { forParent: true }));
+  ok(res, await studentOverview(child, { forParent: true, viewer: req.user }));
 });
 
 /** GET /parent/children/:id/assessments/:aid */
@@ -269,6 +327,6 @@ const parentOpenExam = wrap(async (req, res) => {
 });
 
 module.exports = {
-  studentHome, studentAssessment, submitAssessment, checkLesson,
+  studentHome, studentAssessment, submitAssessment, checkLesson, unlockCourses,
   parentChildren, parentChild, parentAssessment, parentSubmit, parentOpenExam, studentOverview,
 };

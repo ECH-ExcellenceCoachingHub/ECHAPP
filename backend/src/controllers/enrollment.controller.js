@@ -318,7 +318,8 @@ const enrollInCourse = async (req, res) => {
     // School students with an active paid subscription get unlimited access
     // (no per-course access expiration).
     const accessExpirationDate = calculateAccessExpirationDate(course);
-    // School access is checked on every visit (hasValidPaidAccess), so it needs no expiry date here.
+    // School access needs no expiry date here: the content endpoints check it on
+    // every request (services/school/courseGate.service.js).
     const finalAccessExpirationDate = (course.price > 0 && await hasActiveSchoolSubscription(userId, course))
       ? null
       : accessExpirationDate;

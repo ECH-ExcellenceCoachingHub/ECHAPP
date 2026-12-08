@@ -312,6 +312,9 @@ const listParents = wrap(async (req, res) => {
     }
   }
   let list = [...byParent.values()];
+  // Whether the parent's account is bound to a phone yet (see pinAuth bindParentDevice).
+  const bound = new Set((await User.find({ _id: { $in: list.map((p) => p.id) }, deviceId: { $nin: [null, ''] } }).select('_id').lean()).map((u) => String(u._id)));
+  for (const p of list) p.phoneLinked = bound.has(p.id);
   if (req.query.search) {
     const q = String(req.query.search).toLowerCase();
     list = list.filter((p) => (p.name || '').toLowerCase().includes(q) || (p.phone || '').includes(q));
@@ -334,6 +337,20 @@ const resetParentPin = wrap(async (req, res) => {
   parent.pinLockedUntil = null;
   await parent.save();
   ok(res, { credentials: { phone: parent.phone, pin } }, 'New PIN created');
+});
+
+/**
+ * POST /schools/:schoolId/parents/:userId/reset-device — the parent changed phone.
+ * Unbinds the old phone and signs it out; the next sign-in binds the new phone.
+ */
+const resetParentDevice = wrap(async (req, res) => {
+  const school = await schoolFor(req);
+  requireId(req.params.userId, 'parent id');
+  const isParentHere = await User.exists({ schoolId: school._id, role: 'student', 'guardians.userId': req.params.userId });
+  if (!isParentHere) throw new HttpError('Parent not found in this school.', 404);
+  const r = await User.updateOne({ _id: req.params.userId, role: 'parent' }, { $set: { deviceId: null, activeSessionId: null } });
+  if (!r.matchedCount) throw new HttpError('Parent not found', 404);
+  ok(res, { phoneLinked: false }, 'The parent can now sign in on their new phone');
 });
 
 /** PATCH /schools/:schoolId/main-admin { userId } — super admin picks the main school admin. */
@@ -362,6 +379,7 @@ module.exports = {
   resetCredentials,
   listParents,
   resetParentPin,
+  resetParentDevice,
   setMainAdmin,
   visibleClassIds,
 };

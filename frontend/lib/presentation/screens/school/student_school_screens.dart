@@ -650,8 +650,82 @@ class _SectionLabel extends StatelessWidget {
 }
 
 /// Opens a class course, or explains why it is locked.
-void openClassCourse(BuildContext context, Map<String, dynamic> course, bool paid) =>
-    paid ? context.push('/course/${course['id']}') : showSnack(context, 'Your school has not paid this term yet.', error: true);
+/// Students open school courses only at school: when today's courses are not
+/// open yet, the school internet opens them, otherwise the class code does.
+/// Parents ([asParent]) open their child's courses anywhere, on their one phone.
+Future<void> openClassCourse(BuildContext context, Map<String, dynamic> course, bool paid, {bool asParent = false}) async {
+  if (!paid) {
+    showSnack(context, 'Your school has not paid this term yet.', error: true);
+    return;
+  }
+  if (!asParent && !SchoolService.coursesOpenNow) {
+    // On the school internet no code is needed.
+    try {
+      await SchoolService().unlockCourses();
+    } catch (_) {}
+    if (!context.mounted) return;
+    if (!SchoolService.coursesOpenNow && !await showUnlockCoursesDialog(context)) return;
+    if (!context.mounted) return;
+  }
+  context.push('/course/${course['id']}');
+}
+
+/// "Courses open at school": asks for the class code the teacher shows.
+/// Returns true when the courses are open now.
+Future<bool> showUnlockCoursesDialog(BuildContext context) async {
+  final code = TextEditingController();
+  String? error;
+  bool busy = false;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        Future<void> submit() async {
+          if (code.text.trim().length != 6) {
+            setState(() => error = trSchool(ctx, 'Enter the 6-digit class code.'));
+            return;
+          }
+          setState(() { busy = true; error = null; });
+          try {
+            await SchoolService().unlockCourses(code.text.trim());
+            if (ctx.mounted) Navigator.pop(ctx, true);
+          } catch (e) {
+            setState(() { busy = false; error = e.toString(); });
+          }
+        }
+
+        return AlertDialog(
+          icon: const Icon(Icons.school_rounded, size: 32),
+          title: const T('Courses open at school'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const T('Enter the class code your teacher shows in class. Your courses then stay open until the end of the school day.'),
+            const SizedBox(height: 6),
+            T('At home, study on your parent\'s phone.', style: TextStyle(color: AppTheme.getSecondaryTextColor(ctx), fontSize: 13)),
+            const SizedBox(height: 14),
+            TextField(
+              controller: code,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 24, letterSpacing: 8, fontWeight: FontWeight.w700),
+              decoration: InputDecoration(counterText: '', hintText: '000000', errorText: error, errorMaxLines: 3),
+              onSubmitted: (_) => busy ? null : submit(),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: busy ? null : () => Navigator.pop(ctx, false), child: const T('Cancel')),
+            FilledButton(
+              onPressed: busy ? null : submit,
+              child: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const T('Open my courses'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  return ok == true;
+}
 
 /// The course the student opened last and has not finished.
 Map<String, dynamic>? _continueCourse(List<Map<String, dynamic>> courses) {
@@ -725,6 +799,10 @@ class _MyCoursesSpotlight extends StatelessWidget {
       if (!paid && courses.isNotEmpty) ...[
         const SizedBox(height: 12),
         const InfoBanner(icon: Icons.lock_clock_rounded, tone: Tone.warn, text: 'Your school has not paid this term yet, so the courses are locked. Ask your school to open them.'),
+      ],
+      if (paid && courses.isNotEmpty && !SchoolService.coursesOpenNow) ...[
+        const SizedBox(height: 12),
+        const InfoBanner(icon: Icons.school_outlined, text: 'Your courses open at school with the class code your teacher shows. At home, study on your parent\'s phone.'),
       ],
       if (resume != null) ...[
         const SizedBox(height: 12),
@@ -874,6 +952,8 @@ class _StudentCoursesScreenState extends State<StudentCoursesScreen> {
           return SchoolPage(onRefresh: reload, maxWidth: 1000, children: [
             if (!paid && all.isNotEmpty)
               const InfoBanner(icon: Icons.lock_clock_rounded, tone: Tone.warn, text: 'Your school has not paid this term yet, so the courses are locked. Ask your school to open them.'),
+            if (paid && all.isNotEmpty && !SchoolService.coursesOpenNow)
+              const InfoBanner(icon: Icons.school_outlined, text: 'Your courses open at school with the class code your teacher shows. At home, study on your parent\'s phone.'),
             if (resume != null) _ContinueCard(course: resume, onTap: () => openClassCourse(context, resume, paid)),
             SearchSuggestions(
               controller: _searchCtl,
@@ -1102,6 +1182,7 @@ class StudentOverviewView extends StatelessWidget {
     final recent = SchoolService.list(data['recent']);
     final subjects = SchoolService.list(data['subjects']);
     final checks = SchoolService.list(data['lessonChecks']);
+    final courses = SchoolService.list(data['courses']);
     final stats = Map<String, dynamic>.from(data['stats'] as Map? ?? {});
     final muted = AppTheme.getSecondaryTextColor(context);
     final ct = classroom?['classTeacher'] as Map?;
@@ -1143,6 +1224,37 @@ class StudentOverviewView extends StatelessWidget {
               )
             : _AssessmentList(items: todo, onTap: onOpenHomework, onJoin: onJoinExam),
       ),
+      if (forParent && courses.isNotEmpty)
+        SectionCard(
+          icon: Icons.play_lesson_rounded,
+          tone: Tone.good,
+          title: 'Courses for home study',
+          subtitle: school['hasCourseAccess'] == true
+              ? 'The class courses. At home your child studies them on this phone.'
+              : 'The school has not paid this term yet, so the courses are locked.',
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+          child: LayoutBuilder(builder: (context, c) {
+            final paid = school['hasCourseAccess'] == true;
+            // Phones: swipe through the courses (as on the student's Learn tab).
+            if (c.maxWidth < 560) {
+              return SizedBox(
+                height: 236,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: courses.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  itemBuilder: (_, i) => SizedBox(width: 228, child: CourseCard(course: courses[i], onTap: () => openClassCourse(context, courses[i], paid, asParent: true))),
+                ),
+              );
+            }
+            final cols = c.maxWidth >= 720 ? 3 : 2;
+            final w = (c.maxWidth - (cols - 1) * 12) / cols;
+            return Wrap(spacing: 12, runSpacing: 12, children: [
+              for (final course in courses)
+                SizedBox(width: w, child: CourseCard(course: course, onTap: () => openClassCourse(context, course, paid, asParent: true))),
+            ]);
+          }),
+        ),
       if (!forParent && checks.isNotEmpty) _LessonChecksCard(checks: checks, onLessonCheck: onLessonCheck),
       if (recent.isNotEmpty)
         SectionCard(

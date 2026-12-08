@@ -101,16 +101,26 @@ async function findStudentDuplicates(schoolId, data) {
   return out;
 }
 
+// A child's school courses open at home on a parent's phone, so at most this
+// many parent ACCOUNTS per student (more guardians can be listed without an account).
+const MAX_PARENT_ACCOUNTS = 2;
+
 /** Links (or creates) parent accounts for a student's guardians. Returns credentials of new parents. */
 async function attachGuardians(student, guardians, { actorId } = {}) {
   const result = { parents: [], warnings: [] };
   const list = [];
-  for (const g of (guardians || []).slice(0, 4)) {
+  const incoming = (guardians || []).slice(0, 4);
+  const incomingPhones = new Set(incoming.map((g) => cred.normalizePhone(g.phone)).filter(Boolean));
+  // Accounts already linked to guardians that this call keeps as they are.
+  let linked = (student.guardians || []).filter((m) => m.userId && !incomingPhones.has(cred.normalizePhone(m.phone))).length;
+  for (const g of incoming) {
     const name = String(g.name || '').trim();
     const phone = cred.normalizePhone(g.phone);
     if (!name && !phone) continue;
     const entry = { name: name || 'Parent', phone, relationship: String(g.relationship || '').trim() || 'Parent', userId: null };
-    if (phone) {
+    if (phone && linked >= MAX_PARENT_ACCOUNTS) {
+      result.warnings.push(`A student can have at most ${MAX_PARENT_ACCOUNTS} parent accounts, so ${entry.name} (${phone}) was saved without an account.`);
+    } else if (phone) {
       let parent = await User.findOne({ phone });
       if (parent && parent.role === 'parent') {
         entry.userId = parent._id;
@@ -130,11 +140,13 @@ async function attachGuardians(student, guardians, { actorId } = {}) {
           isVerified: true,
           isActive: true,
           hasCompletedOnboarding: true,
+          singleSession: true, // one phone at a time (bound on first sign-in)
           createdBy: actorId || null,
         });
         entry.userId = parent._id;
         result.parents.push({ id: String(parent._id), name: parent.fullName, phone, pin, existing: false });
       }
+      if (entry.userId) linked += 1;
     }
     list.push(entry);
   }

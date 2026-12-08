@@ -176,6 +176,22 @@ async function checkStudentSignIn(student, school, { ip, accessCode, now = new D
   return { ok: true, policy, accessCode: doc, expiresAt: sessionExpiry(policy, now) };
 }
 
+/**
+ * Until when a student may open school courses, or null. School courses open
+ * only at school: on the school's internet (allowedIps), or with the current
+ * class/lab code, and only during school hours. Used in every access mode,
+ * also "anywhere" (there the student unlocks courses with the class code).
+ * `check` is a successful checkStudentSignIn result, when there is one.
+ */
+async function onSiteUntil(student, school, { ip, accessCode, check = null, now = new Date() } = {}) {
+  const policy = policyOf(school);
+  if (!withinSchoolHours(policy, now)) return null;
+  let proven = !!(check && (check.viaNetwork || check.accessCode));
+  if (!proven && ip && ipAllowed(ip, policy.allowedIps)) proven = true;
+  if (!proven && accessCode && await findValidCodeForStudent(accessCode, student)) proven = true;
+  return proven ? sessionExpiry(policy, now) : null;
+}
+
 function isPinlessLevel(policy, level) {
   return (policy.pinlessLevels || []).map((l) => String(l).toUpperCase()).includes(String(level || '').toUpperCase());
 }
@@ -193,5 +209,6 @@ module.exports = {
   findValidCodeForStudent,
   findActiveCode,
   checkStudentSignIn,
+  onSiteUntil,
   isPinlessLevel,
 };

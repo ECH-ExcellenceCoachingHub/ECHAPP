@@ -28,6 +28,12 @@ const SCHOOL_NETWORK_REQUIRED = {
   message: 'Your school allows ECH only on the school\'s internet. You were signed out.',
 };
 
+const SIGN_IN_AGAIN = {
+  success: false,
+  code: 'SESSION_EXPIRED',
+  message: 'For your security, please sign in again.',
+};
+
 const SCHOOL_DELETED = {
   success: false,
   code: 'SCHOOL_DELETED',
@@ -45,6 +51,9 @@ async function sessionProblem(user, sid, ip) {
     const policy = await cachedPolicy(user.schoolId);
     if (policy.schoolDeleted) return SCHOOL_DELETED;
   }
+  // Parents signed in before parent accounts were bound to one phone: sign in once more
+  // (that sign-in binds the phone and turns on singleSession).
+  if (user.role === 'parent' && !user.singleSession) return SIGN_IN_AGAIN;
   if (!user.singleSession) return null;
   const row = await User.findById(user._id).select('+activeSessionId +activeSessionExpiresAt').lean();
   if (!row?.activeSessionId || row.activeSessionId !== sid) return SESSION_REPLACED;

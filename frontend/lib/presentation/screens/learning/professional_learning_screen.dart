@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:excellencecoachinghub/services/api/section_service.dart';
+import 'package:excellencecoachinghub/services/infrastructure/api_client.dart' as api show ApiException;
 import 'package:excellencecoachinghub/models/course.dart';
 import 'package:excellencecoachinghub/models/section.dart';
 import 'package:excellencecoachinghub/models/lesson.dart';
@@ -255,7 +256,7 @@ class _ProfessionalLearningScreenState
 
   // ── Data ──────────────────────────────────────
   Future<void> _loadCourseData() async {
-    setState(() => _isLoading = true);
+    setState(() { _isLoading = true; _blockedMessage = null; });
     try {
       _course = await ref.read(courseProvider(widget.courseId).future);
       _courseAccessData = await ref
@@ -339,9 +340,40 @@ class _ProfessionalLearningScreenState
       _fabAnimCtrl.forward();
     } catch (e) {
       debugPrint('Error loading course data: $e');
+      // e.g. school courses outside school, or a course the school no longer gives.
+      if (e is api.ApiException && e.statusCode == 403) _blockedMessage = e.message;
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  /// Why the server refused this course's content (shown instead of an empty course).
+  String? _blockedMessage;
+
+  Widget _buildBlocked(String message) {
+    return Scaffold(
+      backgroundColor: _isDark ? _DT.bgDark : _DT.bg,
+      appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0, title: Text(_course?.title ?? '')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.lock_outline_rounded, size: 56, color: _DT.primary),
+              const SizedBox(height: 16),
+              Text(message, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, height: 1.4, color: _isDark ? Colors.white : _DT.textPrimary)),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: () => context.canPop() ? context.pop() : context.go('/'),
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Back'),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _loadCourseBooks() async {
@@ -677,6 +709,7 @@ class _ProfessionalLearningScreenState
   @override
   Widget build(BuildContext context) {
     if (_isLoading && _course == null) return _buildSplash();
+    if (!_isLoading && _blockedMessage != null) return _buildBlocked(_blockedMessage!);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(

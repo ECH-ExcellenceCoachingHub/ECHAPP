@@ -106,6 +106,7 @@ router.patch('/schools/:schoolId/members/:userId', ...staff, members.updateMembe
 router.post('/schools/:schoolId/members/:userId/reset-credentials', ...staff, members.resetCredentials);
 router.get('/schools/:schoolId/parents', ...managers, members.listParents);
 router.post('/schools/:schoolId/parents/:userId/reset-pin', ...managers, members.resetParentPin);
+router.post('/schools/:schoolId/parents/:userId/reset-device', ...managers, members.resetParentDevice);
 
 // Sign-in codes ("School only" schools) and the caller's internet address
 router.get('/school/access-code', ...staff, accessCodes.currentAccessCode);
@@ -145,6 +146,8 @@ router.get('/school/learning/home', ...students, learner.studentHome);
 router.get('/school/learning/assessments/:id', ...students, learner.studentAssessment);
 router.post('/school/learning/assessments/:id/submit', ...students, learner.submitAssessment);
 router.post('/school/learning/coverage/:id/check', ...students, learner.checkLesson);
+// School courses open only at school: the class code (or school internet) unlocks them for the day.
+router.post('/school/learning/unlock-courses', ...students, learner.unlockCourses);
 
 // ── Parent portal ───────────────────────────────────────────────────────
 router.get('/school/parent/children', ...parents, learner.parentChildren);

@@ -100,6 +100,10 @@ const userSchema = new mongoose.Schema({
   activeSessionId: { type: String, default: null, select: false },
   // School-only sign-ins end at the end of the school day.
   activeSessionExpiresAt: { type: Date, default: null, select: false },
+  // School students: until when the CURRENT session may open school courses.
+  // Set when the sign-in (or a later class code) proves the student is at school;
+  // every new sign-in resets it. Outside school, courses open on a parent's phone.
+  onSiteUntil: { type: Date, default: null },
   googleId: {
     type: String,
     unique: true,

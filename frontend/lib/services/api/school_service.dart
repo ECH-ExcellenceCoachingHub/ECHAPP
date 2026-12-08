@@ -193,6 +193,8 @@ class SchoolService {
   // Parents
   Future<Map<String, dynamic>> parents([String schoolId = 'me', String? search]) => _get('/schools/$schoolId/parents', {'search': search, 'limit': 200});
   Future<Map<String, dynamic>> resetParentPin(String schoolId, String parentId) => _send('POST', '/schools/$schoolId/parents/$parentId/reset-pin');
+  /// The parent changed phone: unbinds the old phone (and signs it out).
+  Future<Map<String, dynamic>> resetParentDevice(String schoolId, String parentId) => _send('POST', '/schools/$schoolId/parents/$parentId/reset-device');
 
   // Head teacher reports
   Future<Map<String, dynamic>> progress([String schoolId = 'me', String? classId]) => _get('/schools/$schoolId/progress', {'classId': classId});
@@ -307,7 +309,26 @@ class SchoolService {
 
   // ── Student portal ───────────────────────────────────────────────────
 
-  Future<Map<String, dynamic>> studentHome() => _get('/school/learning/home');
+  /// Until when this device's session may open the school courses (students only;
+  /// school courses open only at school). Kept from the last [studentHome] / [unlockCourses].
+  static DateTime? coursesOpenUntil;
+
+  static bool get coursesOpenNow => coursesOpenUntil != null && coursesOpenUntil!.isAfter(DateTime.now());
+
+  Future<Map<String, dynamic>> studentHome() async {
+    final d = await _get('/school/learning/home');
+    final access = d['courseAccess'] as Map?;
+    coursesOpenUntil = access?['onSite'] == true ? DateTime.tryParse('${access?['onSiteUntil']}')?.toLocal() : null;
+    return d;
+  }
+
+  /// Opens the school courses for the rest of the school day: the class code
+  /// your teacher shows (none needed on the school internet).
+  /// Throws [SchoolApiError] (codes ACCESS_CODE_REQUIRED, ACCESS_CODE_INVALID, OUTSIDE_SCHOOL_HOURS).
+  Future<void> unlockCourses([String? accessCode]) async {
+    final d = await _send('POST', '/school/learning/unlock-courses', {if (accessCode != null && accessCode.isNotEmpty) 'accessCode': accessCode});
+    coursesOpenUntil = DateTime.tryParse('${d['onSiteUntil']}')?.toLocal();
+  }
   Future<Map<String, dynamic>> studentAssessment(String id) async =>
       Map<String, dynamic>.from((await _get('/school/learning/assessments/$id'))['assessment'] as Map);
   Future<Map<String, dynamic>> submitAssessment(String id, {String? text, List<Map<String, dynamic>> attachments = const []}) =>

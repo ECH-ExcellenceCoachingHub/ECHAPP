@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart' as legacy_provider;
 import 'package:excellencecoachinghub/presentation/providers/exam_provider.dart';
 import 'package:excellencecoachinghub/widgets/admin_layout_wrapper.dart';
+import 'package:excellencecoachinghub/widgets/protected_content.dart';
 import 'package:excellencecoachinghub/widgets/school_admin_layout_wrapper.dart';
 import 'package:excellencecoachinghub/presentation/screens/splash/splash_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/labs/lab_hub_screen.dart';
@@ -860,7 +861,7 @@ class AppRouter {
             path: '/learning/:courseId',
             builder: (context, state) {
               final courseId = state.pathParameters['courseId'] ?? '';
-              return ProfessionalLearningScreen(courseId: courseId);
+              return ProtectedContent(child: ProfessionalLearningScreen(courseId: courseId));
             },
           ),
                     // AI Course Builder draft shown in the real lesson viewer (teacher/admin preview)
@@ -884,10 +885,13 @@ class AppRouter {
               // ?tab=notes / video / quiz — lets callers open the lesson on the
               // tab matching the material the student tapped
               final initialTab = state.uri.queryParameters['tab'];
-              return ProfessionalLessonScreen(
-                lessonId: lessonId,
-                isAdminPreview: isAdminPreview,
-                initialTab: initialTab,
+              return ProtectedContent(
+                enabled: !isAdminPreview,
+                child: ProfessionalLessonScreen(
+                  lessonId: lessonId,
+                  isAdminPreview: isAdminPreview,
+                  initialTab: initialTab,
+                ),
               );
             },
           ),

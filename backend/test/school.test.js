@@ -223,7 +223,7 @@ test('PIN sign-in: student code + PIN, lockout, one active session, parent by ph
 
   // Parent signs in with phone + PIN in any format.
   const parentPin = r.body.data.parents[0].pin;
-  const p = await call(pinAuth.pinLogin, { body: { identifier: '0788 123 456', pin: parentPin }, ip: '10.0.3.1' });
+  const p = await call(pinAuth.pinLogin, { body: { identifier: '0788 123 456', pin: parentPin, deviceId: 'parent-phone' }, ip: '10.0.3.1' });
   assert.equal(p.status, 200, JSON.stringify(p.body));
   assert.equal(p.body.data.user.role, 'parent');
 });
@@ -894,4 +894,147 @@ test('school internet: IPv6 /64 ranges, suggested rule for the current connectio
   assert.equal(ipu.ipMatches('2c0f:0:0:0:0:0:0:1', '2c0f::1'), true);
   for (const p of ['192.168.1.4', '10.0.0.2', '127.0.0.1', 'fe80::1']) assert.equal(ipu.isPrivateIp(p), true, p);
   assert.equal(ipu.isPrivateIp('41.186.1.1'), false);
+});
+
+// ── School courses: at school for students, at home on the parent's one phone ──
+const lessonCtl = require('../src/controllers/lesson.controller');
+const Enrollment = require('../src/models/Enrollment');
+
+test('school courses open only at school; a class code unlocks them; a new sign-in locks them again', async () => {
+  const s = await setupSchool();
+  await call(schools.updateSchool, { user: s.head, params: { schoolId: s.schoolId }, body: { studentAccess: { mode: 'anywhere', dayStartsAt: '00:00', dayEndsAt: '23:59' } } });
+  const r = await addStudent(s.head, s.schoolId, { fullName: 'Aline Mukamana', classroomId: s.s3a.id });
+  const { studentCode, pin } = r.body.data.credentials;
+  const kidId = r.body.data.student.id;
+  const lessonId = String(s.lessons[0]._id);
+  const openLesson = async () => call(lessonCtl.getLessonById, { user: await me(kidId), params: { lessonId } });
+
+  // Signed in at home ("anywhere" school, no class code): enrolled, but the lessons stay closed.
+  assert.equal((await call(pinAuth.pinLogin, { body: { identifier: studentCode, pin, deviceId: 'home-pc' }, ip: '41.1.1.1' })).status, 200);
+  await Enrollment.create({ userId: kidId, courseId: s.course._id });
+  const blocked = await openLesson();
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.body.code, 'COURSE_AT_SCHOOL_ONLY');
+  const content = await call(lessonCtl.getCourseContent, { user: await me(kidId), params: { courseId: String(s.course._id) } });
+  assert.equal(content.status, 403);
+  const home = await call(learner.studentHome, { user: await me(kidId) });
+  assert.equal(home.body.data.courseAccess.atSchoolOnly, true);
+  assert.equal(home.body.data.courseAccess.onSite, false);
+  assert.equal(home.body.data.courses.length, 1);
+
+  // A wrong code does not unlock; the class code shown in class does.
+  const code = (await call(accessCtl.currentAccessCode, { user: s.classTeacher, query: { classId: s.s3a.id } })).body.data.code;
+  const wrongCode = code === '000000' ? '000001' : '000000';
+  const wrong = await call(learner.unlockCourses, { user: await me(kidId), body: { accessCode: wrongCode } });
+  assert.equal(wrong.status, 403);
+  assert.equal(wrong.body.code, 'ACCESS_CODE_INVALID');
+  const unlocked = await call(learner.unlockCourses, { user: await me(kidId), body: { accessCode: code } });
+  assert.equal(unlocked.status, 200, JSON.stringify(unlocked.body));
+  assert.equal((await openLesson()).status, 200);
+  assert.equal((await call(learner.studentHome, { user: await me(kidId) })).body.data.courseAccess.onSite, true);
+
+  // Sharing the code + PIN: the friend's sign-in starts "off site", and it ends the student's session anyway.
+  await call(pinAuth.pinLogin, { body: { identifier: studentCode, pin, deviceId: 'friend-phone' }, ip: '41.9.9.9' });
+  assert.equal((await openLesson()).body.code, 'COURSE_AT_SCHOOL_ONLY');
+
+  // Signing in with the class code (or on the school internet) opens them straight away.
+  assert.equal((await call(pinAuth.pinLogin, { body: { identifier: studentCode, pin, accessCode: code } })).status, 200);
+  assert.equal((await openLesson()).status, 200);
+  await School.updateOne({ _id: s.schoolId }, { 'studentAccess.allowedIps': ['41.186.10.0/24'] });
+  require('../src/services/school/accessPolicy.service').invalidatePolicy(s.schoolId);
+  await call(pinAuth.pinLogin, { body: { identifier: studentCode, pin }, ip: '41.186.10.7' });
+  assert.equal((await openLesson()).status, 200);
+
+  // The school stops paying: the course closes even though the enrollment never expires.
+  await SchoolTerm.deleteMany({ schoolId: s.schoolId });
+  const closed = await openLesson();
+  assert.equal(closed.status, 403);
+  assert.equal(closed.body.code, 'SCHOOL_COURSE_CLOSED');
+
+  // Teachers and independent learners are not affected.
+  const learnerUser = await User.create({ fullName: 'Private Learner', email: 'p@x.rw', role: 'student' });
+  await Enrollment.create({ userId: learnerUser._id, courseId: s.course._id });
+  assert.equal((await call(lessonCtl.getLessonById, { user: learnerUser, params: { lessonId } })).status, 200);
+});
+
+test('parents: one phone per account, the school moves it; they open their child\'s courses at home', async () => {
+  const s = await setupSchool();
+  const r = await addStudent(s.head, s.schoolId, { fullName: 'Aline Mukamana', classroomId: s.s3a.id, guardians: [{ name: 'Paul', phone: '0788123456' }] });
+  const kidId = r.body.data.student.id;
+  const parentId = r.body.data.parents[0].id;
+  const parentPin = r.body.data.parents[0].pin;
+  assert.equal((await me(parentId)).singleSession, true);
+  const login = (deviceId) => call(pinAuth.pinLogin, { body: { identifier: '0788123456', pin: parentPin, ...(deviceId ? { deviceId } : {}) } });
+
+  // First sign-in binds the phone; another phone is refused (and the parent is told).
+  const a = await login('phone-A');
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  assert.equal((await me(parentId)).deviceId, 'phone-A');
+  const b = await login('phone-B');
+  assert.equal(b.status, 403);
+  assert.equal(b.body.code, 'DEVICE_LOCKED');
+  assert.ok(await Notification.exists({ userId: parentId, title: 'Sign-in blocked' }));
+  assert.equal((await login(null)).body.code, 'DEVICE_ID_REQUIRED');
+  const listed = await call(members.listParents, { user: s.head, params: { schoolId: s.schoolId }, query: {} });
+  assert.equal(listed.body.data.parents[0].phoneLinked, true);
+
+  // The child's class courses show for the parent and open at home.
+  const parent = await me(parentId);
+  const child = await call(learner.parentChild, { user: parent, params: { id: kidId } });
+  assert.equal(child.status, 200, JSON.stringify(child.body));
+  assert.equal(child.body.data.courses.length, 1);
+  assert.equal(child.body.data.courseAccess.atSchoolOnly, false);
+  assert.equal(await hasSchoolCourseAccess(parent._id, s.course), true);
+  await Enrollment.create({ userId: parent._id, courseId: s.course._id });
+  const lessonId = String(s.lessons[0]._id);
+  assert.equal((await call(lessonCtl.getLessonById, { user: parent, params: { lessonId } })).status, 200);
+
+  // A parent with no child in that class gets nothing.
+  const stranger = await User.create({ fullName: 'Other Parent', phone: '+250788999000', role: 'parent' });
+  assert.equal(await hasSchoolCourseAccess(stranger._id, s.course), false);
+  await Enrollment.create({ userId: stranger._id, courseId: s.course._id });
+  assert.equal((await call(lessonCtl.getLessonById, { user: stranger, params: { lessonId } })).body.code, 'SCHOOL_COURSE_CLOSED');
+
+  // New phone: the school moves the account; the old phone is signed out.
+  const moved = await call(members.resetParentDevice, { user: s.head, params: { schoolId: s.schoolId, userId: parentId } });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.equal((await me(parentId)).deviceId, null);
+  assert.equal((await login('phone-B')).status, 200);
+  assert.equal((await login('phone-A')).body.code, 'DEVICE_LOCKED');
+
+  // The child leaves the school: the parent's access ends too.
+  await User.updateOne({ _id: kidId }, { isActive: false });
+  assert.equal((await call(lessonCtl.getLessonById, { user: await me(parentId), params: { lessonId } })).body.code, 'SCHOOL_COURSE_CLOSED');
+});
+
+test('a student has at most 2 parent accounts', async () => {
+  const s = await setupSchool();
+  const r = await addStudent(s.head, s.schoolId, { fullName: 'Aline Mukamana', classroomId: s.s3a.id, guardians: [
+    { name: 'Paul', phone: '0788123456' }, { name: 'Mama', phone: '0788123457' }, { name: 'Uncle', phone: '0788123458' },
+  ] });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.data.parents.length, 2);
+  assert.ok(r.body.data.warnings.some((w) => w.includes('at most 2 parent accounts')));
+  const kid = await me(r.body.data.student.id);
+  assert.equal(kid.guardians.length, 3);
+  assert.equal(kid.guardians.filter((g) => g.userId).length, 2);
+  assert.equal(await User.countDocuments({ role: 'parent' }), 2);
+});
+
+test('parents signed in before phone binding must sign in once more', async () => {
+  const s = await setupSchool();
+  const r = await addStudent(s.head, s.schoolId, { fullName: 'Aline Mukamana', classroomId: s.s3a.id, guardians: [{ name: 'Paul', phone: '0788123456' }] });
+  const parentId = r.body.data.parents[0].id;
+  await User.updateOne({ _id: parentId }, { singleSession: false }); // an account from before
+  const { generateToken } = require('../src/utils/jwt.utils');
+  const auth = (token) => new Promise((resolve) => {
+    const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(b) { resolve({ status: this.statusCode, body: b }); return this; } };
+    protect({ headers: { authorization: `Bearer ${token}` }, method: 'GET', originalUrl: '/x' }, res, () => resolve('next'));
+  });
+  const old = await auth(generateToken({ id: parentId }));
+  assert.equal(old.status, 401);
+  assert.equal(old.body.code, 'SESSION_EXPIRED');
+  const fresh = await call(pinAuth.pinLogin, { body: { identifier: '0788123456', pin: r.body.data.parents[0].pin, deviceId: 'phone-A' } });
+  assert.equal(fresh.status, 200);
+  assert.equal(await auth(fresh.body.data.token), 'next');
 });

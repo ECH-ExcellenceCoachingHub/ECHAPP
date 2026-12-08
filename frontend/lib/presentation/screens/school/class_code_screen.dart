@@ -91,9 +91,8 @@ class _ClassCodeScreenState extends State<ClassCodeScreen> {
               return SchoolPage(onRefresh: _load, maxWidth: 900, children: [
                 if (d['mode'] == 'anywhere')
                   const InfoBanner(
-                    tone: Tone.warn,
                     icon: Icons.info_outline,
-                    text: 'Your school currently lets students sign in from anywhere, so this code is not needed. The school admin can change this in Student sign-in.',
+                    text: 'Students sign in from anywhere. In class they type this code to open their ECH courses for the rest of the school day.',
                   ),
                 Container(
                   padding: EdgeInsets.symmetric(horizontal: 20, vertical: big ? 36 : 26),
