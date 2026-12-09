@@ -91,7 +91,7 @@ class _SharedBackgroundState extends State<SharedBackground>
     return Container(
       decoration: const BoxDecoration(
         image: DecorationImage(
-          image: AssetImage('assets/onboardign mobile.png'),
+          image: AssetImage('assets/onboarding_mobile.webp'),
           fit: BoxFit.cover,
           alignment: Alignment.center,
         ),

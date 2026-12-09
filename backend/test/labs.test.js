@@ -416,6 +416,81 @@ test('projects: student specs compile into valid labs; every built-in lab can be
   }
 });
 
+test('inventory: every stocked item is in the catalog, usable in the builder and in open labs', () => {
+  const inventory = require('../src/services/labs/inventory');
+  const project = require('../src/services/labs/project.service');
+  for (const env of ['ChemLab', 'BioLab', 'PhysicsLab', 'NursingLab']) {
+    const room = catalog.environments[env];
+    assert.ok(room.slots.includes('store.cupboard'), `${env} has a store cupboard`);
+    assert.ok(room.store.length >= 90, `${env} stocks ${room.store.length} items`);
+    for (const type of room.store) {
+      const def = catalog.equipment[type];
+      assert.ok(def && def.title && def.section && def.desc, `${type} is described`);
+      const kit = project.KIT[type];
+      assert.ok(kit && kit.actions.length, `${type} has actions`);
+      for (const a of kit.actions) assert.ok(def.intents.includes(a.intent), `${type}: ${a.intent}`);
+    }
+    const open = project.openLab(env);
+    assert.ok(open.ok, JSON.stringify(open.errors));
+    assert.equal(open.scenario.mode, 'free');
+    assert.equal(open.scenario.steps.length, 0);
+  }
+  assert.ok(inventory.ITEMS.length >= 250);
+  assert.equal(catalog.environments.NursingLab.subjects[0], 'nursing');
+  // A guided nursing project with readings from the patient compiles.
+  const r = project.compileProject({
+    title: 'Observations on a septic patient', environment: 'NursingLab',
+    equipment: [{ type: 'patient_manikin', init: { condition: 'sepsis' } }, { type: 'pulse_oximeter' }, { type: 'hand_rub' }],
+    steps: [
+      { kind: 'action', target: 'handrub1', action: 'use' },
+      { kind: 'action', target: 'pulseoximeter1', action: 'use', into: 'patientmanikin1' },
+      { kind: 'measure', label: 'SpO2', unit: '%', reading: { item: 'pulseoximeter1', key: 'reading' } },
+      { kind: 'measure', label: 'NEWS2', reading: { item: 'patientmanikin1', key: 'news2' } },
+    ],
+  });
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  assert.ok(r.scenario.equipment.some((e) => e.type === 'store_cupboard' && e.slot === 'store.cupboard'));
+  // Free mode without steps is valid; guided without steps is not.
+  assert.equal(validateScenario({ ...r.scenario, steps: [] }).ok, false);
+  assert.equal(validateScenario({ ...r.scenario, mode: 'free', steps: [] }).ok, true);
+});
+
+test('HTTP: open lab — walk in, take from the cupboard, keep a notebook, finish', async () => {
+  const st = await User.create({ fullName: 'Nurse', email: 'nurse@test.rw', password: 'secret123', role: 'student', isActive: true });
+  const tok = generateToken({ id: String(st._id) });
+  assert.equal((await api('POST', '/projects/open', { token: tok, body: { environment: 'CyberSOC' } })).status, 400);
+  const opened = await api('POST', '/projects/open', { token: tok, body: { environment: 'NursingLab' } });
+  assert.equal(opened.status, 200, JSON.stringify(opened.body));
+  const again = await api('POST', '/projects/open', { token: tok, body: { environment: 'NursingLab' } });
+  assert.equal(again.body.data.id, opened.body.data.id, 'one open lab per room');
+  assert.equal((await api('GET', '/projects', { token: tok })).body.data.length, 0, 'open labs are not listed as experiments');
+
+  const session = await api('POST', '/session', { token: tok, body: { scenarioId: opened.body.data.id } });
+  assert.equal(session.status, 200);
+  const labTok = session.body.data.labToken;
+  const def = (await api('GET', `/scenarios/${opened.body.data.id}`, { token: labTok })).body.data.definition;
+  assert.equal(def.mode, 'free');
+  const clientId = '9b6f1c2e-3333-4333-8333-123456789abc';
+  assert.equal((await api('POST', '/attempts', { token: labTok, body: { clientId } })).status, 201);
+  const notebook = {
+    taken: [{ id: 'patient_manikin1', type: 'patient_manikin', t: 3 }, { id: 'pulse_oximeter1', type: 'pulse_oximeter', t: 9 }],
+    readings: [{ label: 'SpO2', unit: '%', value: 91, truth: 91, ok: true, item: 'pulse_oximeter1', key: 'reading', t: 30 }, { label: 'HR', unit: '/min', value: 80, truth: 118, ok: false, t: 40 }],
+    notes: [{ text: 'Patient is warm and flushed. <script>', t: 50 }],
+    safety: [{ id: 'handHygiene', message: 'Clean your hands before touching the patient.', t: 8 }],
+    conclusion: 'NEWS2 is high — escalate to the doctor now.',
+    junk: { a: 1 },
+  };
+  const done = await api('PATCH', `/attempts/${clientId}`, { token: labTok, body: { notebook, complete: true } });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  const saved = await LabAttempt.findOne({ clientId });
+  assert.equal(saved.notebook.readings.length, 2);
+  assert.equal(saved.notebook.junk, undefined);
+  const sc = done.body.data.outcome.score;
+  assert.equal(sc.accuracy, 50);
+  assert.equal(sc.procedure, 100);
+  assert.equal(sc.safety, 85);
+});
+
 test('HTTP: a student builds, runs, shares and deletes their own experiment', async () => {
   const s1 = await User.create({ fullName: 'Inventor', email: 'inv@test.rw', password: 'secret123', role: 'student', isActive: true });
   const s2 = await User.create({ fullName: 'Other', email: 'other@test.rw', password: 'secret123', role: 'student', isActive: true });

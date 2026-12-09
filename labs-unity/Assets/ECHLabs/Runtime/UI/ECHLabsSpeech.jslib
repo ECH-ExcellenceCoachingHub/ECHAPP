@@ -14,5 +14,6 @@ mergeInto(LibraryManager.library, {
       window.speechSynthesis.speak(u);
     } catch (e) {}
   },
+  ECHLabs_IsSpeaking: function () { try { return (window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) ? 1 : 0; } catch (e) { return 0; } },
   ECHLabs_StopSpeaking: function () { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} }
 });

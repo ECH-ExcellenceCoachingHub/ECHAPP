@@ -34,6 +34,10 @@ const labAttemptSchema = new mongoose.Schema({
     stepId: String,
     data: mongoose.Schema.Types.Mixed,
   }],
+  // Open lab (free mode): what the student took from the store cupboard, the readings
+  // they wrote down (checked against the instrument at that moment), observations,
+  // and the safety slips the lab noticed. See sanitizeNotebook() in lab.controller.
+  notebook: { type: mongoose.Schema.Types.Mixed, default: null },
   checkpoints: [{ _id: false, stepId: String, choice: Number, correct: Boolean }],
   hazardsTriggered: [{ _id: false, id: String, t: Number }],
   hintsUsed: { type: Number, default: 0 },

@@ -7,7 +7,6 @@
 
 
 
-extern void WorldRenderPipelineResources_get_version_mC69DD065BC3B77286A938E4C5012D20BD1721746 (void);
 extern void WorldRenderPipelineResources__ctor_mE101680E42AF00A5F9B5B03791195406788FE1DD (void);
 extern void ChartIdentification_FindRepWithPathCompression_m9663B9D7CEF35EF00306CE6B15A8B287D6BAE01F (void);
 extern void ChartIdentification_FindRepresentative_m7C6E598CFB678B40400BC395DFD2212F9AB5A776 (void);
@@ -20,9 +19,8 @@ extern void ChartIdentification_Compact_mC54687016B314FAFDB4D26FEED3FCF998CAFA3F
 extern void MeshChartIdentificationJob_Execute_m1D38D1343F46B1CBA78AEEE081E1A883DA75A3A4 (void);
 extern void __JobReflectionRegistrationOutput__4373703915155920805_CreateJobReflectionData_mF3D2480D9BF9EAA645F061D05A59AF0F6A1D9D24 (void);
 extern void __JobReflectionRegistrationOutput__4373703915155920805_EarlyInit_mC3E7B3C10A6AF9451B6DF5CD775F1B560A71A8BB (void);
-static Il2CppMethodPointer s_methodPointers[13] = 
+static Il2CppMethodPointer s_methodPointers[12] = 
 {
-	WorldRenderPipelineResources_get_version_mC69DD065BC3B77286A938E4C5012D20BD1721746,
 	WorldRenderPipelineResources__ctor_mE101680E42AF00A5F9B5B03791195406788FE1DD,
 	ChartIdentification_FindRepWithPathCompression_m9663B9D7CEF35EF00306CE6B15A8B287D6BAE01F,
 	ChartIdentification_FindRepresentative_m7C6E598CFB678B40400BC395DFD2212F9AB5A776,
@@ -39,13 +37,13 @@ static Il2CppMethodPointer s_methodPointers[13] =
 extern void MeshChartIdentificationJob_Execute_m1D38D1343F46B1CBA78AEEE081E1A883DA75A3A4_AdjustorThunk (void);
 static Il2CppTokenAdjustorThunkPair s_adjustorThunks[1] = 
 {
-	{ 0x0600000B, MeshChartIdentificationJob_Execute_m1D38D1343F46B1CBA78AEEE081E1A883DA75A3A4_AdjustorThunk },
+	{ 0x0600000A, MeshChartIdentificationJob_Execute_m1D38D1343F46B1CBA78AEEE081E1A883DA75A3A4_AdjustorThunk },
 };
 IL2CPP_EXTERN_C const Il2CppCodeGenModule g_Unity_PathTracing_Runtime_CodeGenModule;
 const Il2CppCodeGenModule g_Unity_PathTracing_Runtime_CodeGenModule = 
 {
 	"Unity.PathTracing.Runtime.dll",
-	13,
+	12,
 	s_methodPointers,
 	1,
 	s_adjustorThunks,

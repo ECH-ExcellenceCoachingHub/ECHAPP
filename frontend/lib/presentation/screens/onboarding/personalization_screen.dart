@@ -247,7 +247,7 @@ class _PersonalizationScreenState extends ConsumerState<PersonalizationScreen> {
         body: Container(
           decoration: const BoxDecoration(
             image: DecorationImage(
-              image: AssetImage('assets/onboading desktop.png'),
+              image: AssetImage('assets/onboarding_desktop.webp'),
               fit: BoxFit.cover,
               alignment: Alignment.center,
             ),
@@ -275,7 +275,7 @@ class _PersonalizationScreenState extends ConsumerState<PersonalizationScreen> {
       body: Container(
         decoration: const BoxDecoration(
           image: DecorationImage(
-            image: AssetImage('assets/onboardign mobile.png'),
+            image: AssetImage('assets/onboarding_mobile.webp'),
             fit: BoxFit.cover,
             alignment: Alignment.center,
           ),

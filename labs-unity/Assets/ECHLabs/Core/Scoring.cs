@@ -42,6 +42,7 @@ namespace ECHLabs.Core
 
         public static ScoreBreakdown Score(ScenarioDefinition def, AttemptProgress a)
         {
+            if (def.IsFree) return OpenLab.Score(def, a);
             var completed = new HashSet<string>(a.CompletedSteps);
             var answers = a.Checkpoints.ToDictionary(c => c.StepId, c => c);
 

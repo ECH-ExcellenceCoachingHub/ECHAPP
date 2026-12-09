@@ -1160,7 +1160,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                 top: wide ? 14 : 22,
                 width: artWidth,
                 child: Image.asset(
-                  'assets/Course app-bro.png',
+                  'assets/course_app.webp',
                   fit: BoxFit.contain,
                   alignment: Alignment.bottomRight,
                   errorBuilder: (_, __, ___) => const SizedBox.shrink(),

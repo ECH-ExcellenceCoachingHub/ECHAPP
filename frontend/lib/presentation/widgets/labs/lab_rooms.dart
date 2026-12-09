@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// The six 3D lab rooms (Unity scenes). `environment` matches LabScenario.environment.
+/// The seven 3D lab rooms (Unity scenes). `environment` matches LabScenario.environment.
 class LabRoom {
   final String environment;
   final String title;
@@ -14,10 +14,15 @@ class LabRoom {
     LabRoom('ChemLab', 'Chemistry Wet Lab', 'Safety, glassware, indicators and titrations', Icons.science_rounded, [Color(0xFF10B981), Color(0xFF047857)], 'assets/labs/ChemLab.jpg'),
     LabRoom('PhysicsLab', 'Physics Lab', 'Circuits, meters and pendulums', Icons.bolt_rounded, [Color(0xFF3B82F6), Color(0xFF1D4ED8)], 'assets/labs/PhysicsLab.jpg'),
     LabRoom('BioLab', 'Biology Lab', 'Microscopes, slides and real cells', Icons.biotech_rounded, [Color(0xFF84CC16), Color(0xFF3F6212)], 'assets/labs/BioLab.jpg'),
+    LabRoom('NursingLab', 'Nursing Skills Lab', 'Vital signs, medicines, IV care and emergencies', Icons.medical_services_rounded, [Color(0xFF06B6D4), Color(0xFF0E7490)], 'assets/labs/NursingLab.jpg'),
     LabRoom('CyberSOC', 'Cyber Operations Center', 'Passwords, phishing, firewalls and incidents', Icons.shield_rounded, [Color(0xFFF43F5E), Color(0xFF9F1239)], 'assets/labs/CyberSOC.jpg'),
     LabRoom('ServerRoom', 'Network & Server Room', 'Cabling, IP addressing and subnetting', Icons.lan_rounded, [Color(0xFF8B5CF6), Color(0xFF5B21B6)], 'assets/labs/ServerRoom.jpg'),
     LabRoom('CodingBench', 'Coding & AI Studio', 'Python, debugging, algorithms and AI', Icons.code_rounded, [Color(0xFFF59E0B), Color(0xFFB45309)], 'assets/labs/CodingBench.jpg'),
   ];
+
+  /// Rooms with a stocked store cupboard: students can walk in and work freely ("open lab").
+  static const openLabRooms = {'ChemLab', 'PhysicsLab', 'BioLab', 'NursingLab'};
+  bool get hasStore => openLabRooms.contains(environment);
 
   static LabRoom of(String environment) => all.firstWhere((r) => r.environment == environment, orElse: () => all.first);
 }

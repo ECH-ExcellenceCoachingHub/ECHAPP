@@ -23,6 +23,8 @@ namespace ECHLabs.EditorTools
             ("ChemLab", "chem-titration-hcl-naoh"),
             ("PhysicsLab", "phys-ohms-law"),
             ("CyberSOC", "cyber-firewall-basics"),
+            ("BioLab", "open:BioLab"),
+            ("NursingLab", "open:NursingLab"),
         };
 
         [MenuItem("ECH Labs/Render QA screenshots")]
@@ -47,13 +49,36 @@ namespace ECHLabs.EditorTools
         }
 
         /// <summary>Spawns the scenario's equipment and advances it to an interesting moment.</summary>
+        /// <summary>Open lab: the store cupboard plus a few items taken from it, set out by the bench planner.</summary>
+        static void StageOpenLab(string env, Transform parent)
+        {
+            _ = EquipmentFactory.Catalog;
+            var def = ScenarioDefinition.FromJson("{\"id\":\"qa-open\",\"title\":\"Open lab\",\"environment\":\"" + env + "\",\"mode\":\"free\",\"equipment\":[],\"steps\":[]}");
+            var world = new LabWorld(def, 1);
+            var rt = new ScenarioRuntime(def, world);
+            rt.Start();
+            var take = env == "NursingLab"
+                ? new[] { "patient_manikin", "drug_trolley", "iv_stand", "bp_monitor", "pulse_oximeter", "medicine_vial", "syringe", "sharps_bin", "hand_rub", "iv_fluid_bag", "oxygen_cylinder", "aed", "glucometer", "stethoscope" }
+                : new[] { "compound_microscope", "agar_plate", "beaker_100", "boiling_tube", "spirit_lamp", "tripod", "seed_dish", "analytical_balance", "digital_thermometer", "test_tube_rack" };
+            foreach (var t in take) if (Inventory.TryGet(t, out _)) rt.Open.Take(t);
+            var views = EquipmentFactory.SpawnAll(world, parent);
+            rt.Tick(2);
+            for (int i = 0; i < 240; i++) foreach (var v in views.Values) v.Render(1 / 60f);
+            Debug.Log($"[ECHLabs] QA open lab {env}: {views.Count} items");
+        }
+
         static void StageScenario(string id, Transform parent)
         {
+            if (id.StartsWith("open:")) { StageOpenLab(id.Substring(5), parent); return; }
             var asset = Resources.Load<TextAsset>("Scenarios/" + id);
             if (!asset) return;
             var def = ScenarioDefinition.FromJson(asset.text);
             var world = new LabWorld(def, 1);
             var views = EquipmentFactory.SpawnAll(world, parent);
+            // Every stocked room has its store cupboard, so the "store" shot checks its placement here too.
+            _ = EquipmentFactory.Catalog;
+            if (Inventory.HasStore(def.Environment) && !def.Equipment.Any(e => e.Type == "store_cupboard"))
+                EquipmentFactory.SpawnOne(world.AddEquipment(new EquipmentSpec { Id = world.NewId("store"), Type = "store_cupboard", Slot = "store.cupboard", Label = "Store cupboard" }), world, parent);
             if (id.StartsWith("chem"))
             {
                 world.Apply(Intent.Of(IntentType.Pour, "naoh", "burette1"));

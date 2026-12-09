@@ -18,6 +18,8 @@ namespace ECHLabs.Core
         [JsonProperty("durationSec")] public double DurationSec;
         [JsonProperty("log")] public List<LogEntry> Log = new List<LogEntry>();
         [JsonProperty("complete", NullValueHandling = NullValueHandling.Ignore)] public bool? Complete;
+        /// <summary>Open lab: what was taken, readings, notes, safety slips, conclusion.</summary>
+        [JsonProperty("notebook", NullValueHandling = NullValueHandling.Ignore)] public Notebook Notebook;
         /// <summary>Local only (resume on this device): equipment state snapshot. Not sent to the server.</summary>
         [JsonProperty("world", NullValueHandling = NullValueHandling.Ignore)] public Dictionary<string, Dictionary<string, object>> World;
     }

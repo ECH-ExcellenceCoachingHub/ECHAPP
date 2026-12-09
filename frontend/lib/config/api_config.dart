@@ -6,7 +6,7 @@ class ApiConfig {
 
   static String get baseUrl {
     if (_overrideBaseUrl.isNotEmpty) return _overrideBaseUrl;
-    return 'https://echappbackend.onrender.com/api';
+    return 'https://server.excellencecoachinghub.com/api';
   }
   
   // AI endpoints

@@ -29,6 +29,9 @@ namespace ECHLabs.Core
         [JsonProperty("randomize")] public List<RandomizeSpec> Randomize = new List<RandomizeSpec>();
         /// <summary>True when the server already applied this attempt's values (lab session download).</summary>
         [JsonProperty("variantApplied")] public bool VariantApplied;
+        /// <summary>"guided" (steps) or "free" (open lab: the student takes what they need from the store cupboard).</summary>
+        [JsonProperty("mode")] public string Mode = "guided";
+        [JsonIgnore] public bool IsFree => Mode == "free";
 
         public ScenarioDefinition Clone() => FromJson(JsonConvert.SerializeObject(this));
 

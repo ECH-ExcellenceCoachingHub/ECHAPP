@@ -42,6 +42,7 @@ namespace ECHLabs.EditorTools
                 { "patch_cable", PatchCable }, { "wall_display", WallDisplay },
             };
             AddMaterialBuilders(builders);
+            AddInventoryBuilders(builders); // every store-cupboard item, from catalog.json models
             foreach (var kv in builders)
             {
                 var go = kv.Value();

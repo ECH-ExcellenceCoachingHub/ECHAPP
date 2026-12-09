@@ -22,7 +22,8 @@ namespace ECHLabs.Runtime.Equipment
         public void ConnectTo(Transform t)
         {
             target = t;
-            if (!t) line.positionCount = 0;
+            if (!line) line = GetComponent<LineRenderer>(); // also before Awake (editor tools)
+            if (!t && line) line.positionCount = 0;
         }
 
         void LateUpdate()

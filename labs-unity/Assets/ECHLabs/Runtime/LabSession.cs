@@ -112,10 +112,24 @@ namespace ECHLabs.Runtime
             }
         }
 
+        /// <summary>Dr. ECH says something: subtitles in the assistant panel, and out loud.</summary>
+        void Tell(string text)
+        {
+            hud.Say(text);
+            Speech.Say(text, Params.Lang);
+        }
+
         async Task Run()
         {
             api = new LabApiClient(Params.Api, Params.Token);
             Speech.Init(Params.Lang);
+            var voiceApi = api;
+            Speech.Remote = async (text, lang) =>
+            {
+                if (!Params.HasToken) return null;
+                var r = await voiceApi.Send("POST", "/voice", new { text, lang }, 8);
+                return r.Ok ? r.Data?.Value<string>("audioUrl") : null;
+            };
             _ = api.FlushAll(); // send anything left from an offline session
 
             // Headsets have no ECH login: pair with the student's phone/PC.
@@ -151,6 +165,7 @@ namespace ECHLabs.Runtime
             string clientId = resume?.ClientId ?? Guid.NewGuid().ToString();
             // New values every try. A lab session gets them from the server (so it can grade them);
             // practice/offline picks them here, seeded by the attempt so a resumed attempt keeps them.
+            _ = EquipmentFactory.Catalog; // loads the inventory (store stock + item logic) before the world is built
             demoTemplate = def.Clone();
             if (!def.VariantApplied) Variants.ApplyRandom(def, new System.Random(StableHash(clientId)));
             else Variants.Apply(def, null);
@@ -163,6 +178,7 @@ namespace ECHLabs.Runtime
             HookRuntimeEvents();
             interaction.Init(i => Runtime.Handle(i), () => Runtime.Current, hud, views);
             hud.SetLab(def);
+            if (Runtime.IsFree) hud.SetOpenLab(def, Runtime.Open, TakeFromStore, PutBack, BenchItems);
             SetupPresentation(def);
 
             quality.Apply(QualityManager.Parse(Params.Quality, QualityManager.Detect()));
@@ -176,10 +192,15 @@ namespace ECHLabs.Runtime
 
             hud.HideOverlay();
             running = true;
-            if (resume != null && resume.CompletedSteps.Count > 0)
+            if (resume != null && (resume.CompletedSteps.Count > 0 || (Runtime.IsFree && resume.Notebook != null && resume.Notebook.Taken.Count > 0)))
             {
                 Runtime.Resume(resume);
                 hud.Toast("Welcome back — continuing where you left off.", true);
+            }
+            else if (Runtime.IsFree)
+            {
+                Runtime.Start();
+                Tell(OpenLabWelcome(def.Environment));
             }
             else
             {
@@ -311,7 +332,14 @@ namespace ECHLabs.Runtime
             // Things the student would notice (fizzing, precipitates, splint tests, overflows, spills).
             Runtime.World.OnEvent += e =>
             {
-                if (e == null || string.IsNullOrEmpty(e.Message)) return;
+                if (e == null) return;
+                // Open lab: the cupboard, and items arriving on / leaving the bench.
+                if (e.Type == "store") { hud.ShowStore(); return; }
+                if (e.Type == "added") { OnItemAdded(e.Source); return; }
+                if (e.Type == "removed") { OnItemRemoved(e.Source); return; }
+                if (e.Type == "care" && !string.IsNullOrEmpty(e.Message)) { hud.Toast(e.Message, true); return; }
+                if (e.Type == "hazard" && !string.IsNullOrEmpty(e.Message) && !Runtime.IsFree) { hud.ShowHazard(e.Message); return; }
+                if (string.IsNullOrEmpty(e.Message)) return;
                 if (e.Type == "observe" || e.Type == "info") hud.Toast(e.Message, true);
                 else if (e.Type == "overflow" || e.Type == "spill" || e.Type == "empty") hud.Toast(e.Message, false);
             };
@@ -367,7 +395,14 @@ namespace ECHLabs.Runtime
 
         void WireHud()
         {
-            hud.HintRequested += () => Runtime?.RequestHint();
+            hud.HintRequested += () =>
+            {
+                if (Runtime != null && Runtime.IsFree) { Tell(OpenLabTip(Runtime.Def.Environment)); return; }
+                Runtime?.RequestHint();
+            };
+            hud.StoreRequested += () => hud.ShowStore();
+            hud.NotebookRequested += () => { if (hud.NotebookOpen) hud.HideNotebook(); else hud.ShowNotebook(); };
+            hud.FinishRequested += () => { if (Runtime != null && !Runtime.IsComplete) hud.ConfirmFinish(() => Runtime.Finish()); };
             hud.ContinueRequested += () => Runtime?.Continue();
             hud.FocusRequested += () =>
             {
@@ -445,6 +480,8 @@ namespace ECHLabs.Runtime
         {
             { "benchA", "Bench A" }, { "benchB", "Bench B" }, { "ppe", "Safety gear" }, { "shelf", "Shelf" }, { "desk", "Desk" },
             { "wall", "Screen" }, { "scope", "Microscope" }, { "prep", "Prep table" }, { "rack", "Server rack" }, { "patch", "Patch panel" },
+            { "store", "Store cupboard" }, { "bed", "Patient bed" }, { "trolleyA", "Trolley" }, { "floor", "Floor" }, { "benchC", "Bench C" },
+            { "fumehood", "Fume cupboard" }, { "optics", "Optics rail" }, { "sink", "Sink" },
         };
 
         /// <summary>Work areas used by this activity (from the equipment's slots) → GO TO buttons.</summary>
@@ -574,8 +611,69 @@ namespace ECHLabs.Runtime
                 FocusStep(Runtime.Current);
             }
             else if (hasSpawn && interaction.Rig != null && !interaction.Rig.WorldSpaceUI) director.GlideTo(spawnPose.position, spawnPose.rotation);
-            hud.Say("Your turn! Take your time. Tap \u201cWhere do I go?\u201d whenever you need a pointer.");
+            Tell("Your turn! Take your time. Tap \u201cWhere do I go?\u201d whenever you need a pointer.");
         }
+
+        // ─── Open lab ────────────────────────────────────────────────────────
+
+        string TakeFromStore(string type, Dictionary<string, JToken> choices)
+        {
+            if (Runtime?.Open == null || Runtime.IsComplete) return null;
+            var id = Runtime.Open.Take(type, choices);
+            if (id == null) hud.Toast("Your bench is full — put something back first.", false);
+            else { fx?.StepDone(); Save(false); }
+            return id;
+        }
+
+        bool PutBack(string id)
+        {
+            if (Runtime?.Open == null) return false;
+            interaction.CancelPending();
+            return Runtime.Open.Return(id);
+        }
+
+        IEnumerable<(string id, string label)> BenchItems()
+            => World == null ? Enumerable.Empty<(string, string)>() : World.Definition.Equipment.Where(e => e.Type != "store_cupboard").Select(e => (e.Id, World.Label(e.Id)));
+
+        void OnItemAdded(string id)
+        {
+            var spec = World.Spec(id);
+            if (spec == null || views.ContainsKey(id) || !roomRoot) return;
+            var v = EquipmentFactory.SpawnOne(spec, World, roomRoot);
+            views[id] = v;
+            var pivot = v is ContainerView c && c.tiltPivot ? c.tiltPivot : v.transform;
+            initialPoses[v] = (new Pose(v.transform.position, v.transform.rotation), new Pose(pivot.position, pivot.rotation));
+            fx?.Track(views.Values);
+            BuildStations(World.Definition);
+            hud.RefreshPpe(World);
+        }
+
+        void OnItemRemoved(string id)
+        {
+            if (!views.TryGetValue(id, out var v)) return;
+            views.Remove(id);
+            initialPoses.Remove(v);
+            EquipmentFactory.Despawn(v);
+            fx?.Track(views.Values);
+            BuildStations(World.Definition);
+            hud.RefreshPpe(World);
+        }
+
+        static string OpenLabWelcome(string env) => env switch
+        {
+            "NursingLab" => "Welcome to the skills lab. Your patient is waiting. Clean your hands, take what you need from the store cupboard and look after them.",
+            "PhysicsLab" => "Welcome to the physics lab. Open the store cupboard, set up your apparatus and take careful readings.",
+            "BioLab" => "Welcome to the biology lab. Put on your lab coat, open the store cupboard and take what your investigation needs.",
+            _ => "Welcome to the chemistry lab. Goggles first! Then open the store cupboard and take what you need.",
+        };
+
+        static string OpenLabTip(string env) => env switch
+        {
+            "NursingLab" => "Think ABCDE: Airway, Breathing, Circulation, Disability, Exposure. Clean your hands before and after touching the patient, check every medicine against the five rights, and put sharps straight in the sharps bin.",
+            "PhysicsLab" => "Change one variable at a time, keep the others the same, and repeat each reading three times. Record every reading in your notebook.",
+            "BioLab" => "Plan a fair test: what will you change, what will you measure, and what will you keep the same? Label everything and wash your hands at the end.",
+            _ => "Wear goggles, measure volumes with a measuring cylinder or pipette, and add one chemical at a time. Write down what you see and the instrument readings.",
+        };
 
         static int StableHash(string s)
         {
@@ -598,7 +696,7 @@ namespace ECHLabs.Runtime
             float dt = Time.deltaTime;
             bool demoOn = demo && demo.Running;
             if (demoOn) { if (!paused && demo.Runtime != null && !demo.Runtime.IsComplete) demo.Runtime.Tick(dt); }
-            else if (!paused && !Runtime.IsComplete && Runtime.Current != null) Runtime.Tick(dt);
+            else if (!paused && !Runtime.IsComplete && (Runtime.Current != null || Runtime.IsFree)) Runtime.Tick(dt);
             foreach (var v in views.Values) v.Render(dt);
             var shownRt = demoOn && demo.Runtime != null ? demo.Runtime : Runtime;
             hud.UpdateLive(ActiveWorld, shownRt.LiveScore);
@@ -611,7 +709,7 @@ namespace ECHLabs.Runtime
 
         void Save(bool final)
         {
-            if (Runtime == null || (Runtime.Current == null && !Runtime.IsComplete)) return;
+            if (Runtime == null || (Runtime.Current == null && !Runtime.IsComplete && !Runtime.IsFree)) return;
             var snap = Runtime.Snapshot(includeWorld: true);
             if (!Runtime.IsComplete) ScenarioCache.SaveResume(snap);
             if (Params.HasToken && !final)

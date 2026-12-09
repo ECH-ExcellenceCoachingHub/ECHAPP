@@ -105,6 +105,13 @@ class LabService {
 
   Future<void> saveConclusion(String id, String conclusion) async => _projectData(await _api.patch('$_base/projects/$id/conclusion', body: {'conclusion': conclusion}));
 
+  /// Open lab: walk into the room and take what you need from the store cupboard.
+  /// Returns the scenario id to launch (one per student per room, reused).
+  Future<String> openLab(String environment) async {
+    final d = Map<String, dynamic>.from(_projectData(await _api.post('$_base/projects/open', body: {'environment': environment}))['data'] as Map);
+    return (d['id'] ?? d['_id'] ?? d['slug']).toString();
+  }
+
   /// An existing lab as an editable spec ("Remix").
   Future<(Map<String, dynamic>, String)> remixSpec(String scenarioId) async {
     final d = Map<String, dynamic>.from(_projectData(await _api.get('$_base/projects/remix/$scenarioId'))['data'] as Map);

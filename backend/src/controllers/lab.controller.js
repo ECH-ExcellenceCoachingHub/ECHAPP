@@ -227,6 +227,24 @@ const createSession = async (req, res) => {
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : Number.isFinite(Number(v)) ? Number(v) : undefined);
 
+const clip = (v, max) => String(v == null ? '' : v).replace(/[ -]/g, ' ').trim().slice(0, max);
+
+/** Open-lab notebook from the client: bounded, typed, no free-form objects. */
+function sanitizeNotebook(nb) {
+  if (!nb || typeof nb !== 'object') return undefined;
+  const list = (xs, max) => (Array.isArray(xs) ? xs.slice(-max) : []);
+  return {
+    taken: list(nb.taken, 80).filter((x) => x && x.type).map((x) => ({ id: clip(x.id, 40), type: clip(x.type, 40), t: num(x.t) || 0, returned: !!x.returned })),
+    readings: list(nb.readings, 200).filter((r) => r && num(r.value) !== undefined).map((r) => ({
+      label: clip(r.label, 120), unit: clip(r.unit, 20), value: num(r.value), item: clip(r.item, 40), key: clip(r.key, 40),
+      truth: num(r.truth), ok: !!r.ok, t: num(r.t) || 0,
+    })),
+    notes: list(nb.notes, 100).filter((n) => n && n.text).map((n) => ({ text: clip(n.text, 1000), t: num(n.t) || 0 })),
+    safety: list(nb.safety, 40).filter((h) => h && h.id).map((h) => ({ id: clip(h.id, 40), message: clip(h.message, 300), t: num(h.t) || 0 })),
+    conclusion: clip(nb.conclusion, 2000),
+  };
+}
+
 function sanitizeProgress(body, def) {
   const stepIds = new Set(def.steps.map((s) => s.id));
   const recordKeys = new Set(def.steps.filter((s) => s.record).map((s) => s.record.key));
@@ -250,6 +268,7 @@ function sanitizeProgress(body, def) {
   if (Array.isArray(body.hazardsTriggered)) out.hazardsTriggered = body.hazardsTriggered.filter((h) => h && hazardIds.has(String(h.id))).map((h) => ({ id: String(h.id), t: num(h.t) || 0 }));
   if (Array.isArray(body.log)) out.log = body.log.slice(-2000).map((e) => ({ t: num(e.t) || 0, type: String(e.type || 'event').slice(0, 20), stepId: e.stepId ? String(e.stepId).slice(0, 40) : undefined, data: e.data && JSON.stringify(e.data).length < 500 ? e.data : undefined }));
   for (const k of ['hintsUsed', 'mistakes', 'durationSec']) if (num(body[k]) !== undefined) out[k] = Math.max(0, Math.round(num(body[k])));
+  if (def.mode === 'free') { const nb = sanitizeNotebook(body.notebook); if (nb) out.notebook = nb; }
   if (body.perf && typeof body.perf === 'object') out.perf = { avgFps: num(body.perf.avgFps), minFps: num(body.perf.minFps), gpu: body.perf.gpu ? String(body.perf.gpu).slice(0, 120) : undefined, deviceModel: body.perf.deviceModel ? String(body.perf.deviceModel).slice(0, 120) : undefined };
   return out;
 }
@@ -299,6 +318,7 @@ const updateAttempt = async (req, res) => {
     }
     Object.assign(attempt, sanitizeProgress(req.body, scenario.definition));
     attempt.markModified('records');
+    if (attempt.notebook) attempt.markModified('notebook');
 
     if (req.body.complete) {
       const outcome = await finalizeAttempt(attempt, scenario);
@@ -412,8 +432,30 @@ const pairPoll = async (req, res) => {
   }
 };
 
+/**
+ * The lab voice (demonstrator and assistant narration) in the same ElevenLabs voice as the course
+ * videos, cached on disk by text so the shared demo lines are generated once for every student.
+ * 204 when there is no natural voice (no key, quota, Kinyarwanda): the lab then uses the device voice.
+ */
+const LAB_VOICE_MAX = 600;
+const labVoice = async (req, res) => {
+  try {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, LAB_VOICE_MAX) : '';
+    if (!text) return sendError(res, 'text is required', 400);
+    if (process.env.LAB_VOICE === 'off' || String(req.body?.lang || 'en') !== 'en') return res.status(204).end();
+    const TTSService = require('../services/tts.service');
+    const fileName = await TTSService.speechFileFor(text);
+    if (!fileName) return res.status(204).end();
+    const protocol = (req.get('x-forwarded-proto') || req.protocol).split(',')[0].trim();
+    return sendSuccess(res, { audioUrl: `${protocol}://${req.get('host')}/uploads/voice/${fileName}` });
+  } catch (err) {
+    return sendError(res, 'Could not create the voice', 500, err.message);
+  }
+};
+
 module.exports = {
+  labVoice,
   getCatalog, listScenarios, getScenario, validateOnly, createScenario, updateScenario, setStatus,
   generateFromLesson, attachToLesson, createSession, startAttempt, updateAttempt, myAttempts, mySummary,
-  pairStart, pairConfirm, pairPoll, sanitizeProgress,
+  pairStart, pairConfirm, pairPoll, sanitizeProgress, sanitizeNotebook,
 };

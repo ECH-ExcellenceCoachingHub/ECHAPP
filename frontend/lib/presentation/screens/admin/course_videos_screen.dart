@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart' as mk;
 import 'package:excellencecoachinghub/config/app_theme.dart';
 import 'package:excellencecoachinghub/services/api/video_service.dart';
 import 'package:excellencecoachinghub/services/api/video_api_service.dart';
 import 'package:excellencecoachinghub/models/video.dart';
+import 'package:excellencecoachinghub/presentation/widgets/video_player/custom_video_player.dart';
 
 class CourseVideosScreen extends StatefulWidget {
   final String courseId;
@@ -1040,8 +1039,7 @@ class _VideoPlayerWidget extends StatefulWidget {
 }
 
 class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
-  late Player _player;
-  late mk.VideoController _videoController;
+  String? _streamingUrl;
   bool _isLoading = true;
   String? _errorMessage;
 
@@ -1058,16 +1056,12 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
         _errorMessage = null;
       });
 
-      _player = Player();
-      _videoController = mk.VideoController(_player);
-
       // Get the signed streaming URL from the video API service
       final streamingUrl = await widget.videoApiService.getVideoStreamUrl(widget.lessonId);
-      
-      await _player.open(Media(streamingUrl));
-      
+
       if (mounted) {
         setState(() {
+          _streamingUrl = streamingUrl;
           _isLoading = false;
         });
       }
@@ -1109,12 +1103,8 @@ class _VideoPlayerWidgetState extends State<_VideoPlayerWidget> {
       );
     }
 
-    return mk.Video(controller: _videoController);
-  }
-
-  @override
-  void dispose() {
-    _player.dispose();
-    super.dispose();
+    // The shared player picks media_kit on desktop and the system player on
+    // phones and the web, where libmpv is not shipped.
+    return CustomVideoPlayer(videoUrl: _streamingUrl, title: '', description: '');
   }
 }

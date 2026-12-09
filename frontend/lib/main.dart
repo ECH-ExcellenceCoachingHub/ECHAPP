@@ -30,7 +30,11 @@ const _sentryDsn = String.fromEnvironment('SENTRY_DSN');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
+  // media_kit (libmpv) ships only in the desktop apps; phones and the web use
+  // video_player, so initialising it there would fail to find libmpv.
+  if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.macOS)) {
+    MediaKit.ensureInitialized();
+  }
   
   // Enable gesture resampling for smoother touch interactions
   GestureBinding.instance.resamplingEnabled = true;

@@ -23,6 +23,7 @@ namespace ECHLabs.Runtime.World
                 if (catalog != null) return catalog;
                 var asset = Resources.Load<TextAsset>("catalog");
                 catalog = asset ? JObject.Parse(asset.text) : new JObject();
+                Inventory.Load(catalog); // store cupboard stock + archetype logic for every item
                 return catalog;
             }
         }
@@ -53,6 +54,30 @@ namespace ECHLabs.Runtime.World
             }
             Arrange(views);
             return views;
+        }
+
+        /// <summary>Sets out one item taken from the store cupboard at its slot (open lab).</summary>
+        public static EquipmentView SpawnOne(EquipmentSpec spec, LabWorld world, Transform parent)
+        {
+            var anchor = Object.FindObjectsByType<SlotAnchor>().FirstOrDefault(a => a.slotId == spec.Slot);
+            bool small = (bool?)Catalog["equipment"]?[spec.Type]?["small"] == true && spec.Slot != null && !spec.Slot.StartsWith("shelf") && spec.Slot != "ppe.rack";
+            Pose pose;
+            if (anchor) pose = anchor.NextPose(small ? 0.075f : (float?)null);
+            else
+            {
+                Debug.LogWarning($"[ECHLabs] Slot '{spec.Slot}' not found in room; placing {spec.Id} near the first bench.");
+                var bench = Object.FindObjectsByType<SlotAnchor>().FirstOrDefault(a => a.slotId.StartsWith("bench"));
+                pose = bench ? bench.NextPose() : new Pose(Vector3.up, Quaternion.identity);
+            }
+            var view = Spawn(spec.Type, pose, parent);
+            view.Bind(spec, world, IntentsFor(spec.Type));
+            return view;
+        }
+
+        /// <summary>Takes an item's model out of the room (put back in the store).</summary>
+        public static void Despawn(EquipmentView view)
+        {
+            if (view) Object.Destroy(view.gameObject);
         }
 
         /// <summary>Real-world arrangement rules: the white tile sits under the burette tip.</summary>

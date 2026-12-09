@@ -32,7 +32,8 @@ namespace ECHLabs.Runtime.Equipment
             {
                 "resistor" => "breadboard", "funnel" => "burette", "slide" => "microscope", "patch_cable" => "network_switch",
                 "battery" => "breadboard", "switch" => "breadboard", "variable_resistor" => "breadboard", "bulb" => "breadboard", "led" => "breadboard",
-                "light_gate" => "ramp", _ => null,
+                "light_gate" => "ramp",
+                _ => Inventory.ArchOf(Type) == "component" || Inventory.ArchOf(Type) == "meter" ? "breadboard" : null,
             };
             if (want == null) return null;
             foreach (var v in Object.FindObjectsByType<EquipmentView>())
@@ -94,9 +95,46 @@ namespace ECHLabs.Runtime.Equipment
 
         static string Fmt(double v, string f) => v.ToString(f, System.Globalization.CultureInfo.InvariantCulture);
 
+        bool autoDisplayTried;
+        Transform autoDisplay;
+
+        /// <summary>Store items with a reading but no screen in their model get a small floating readout.</summary>
+        void EnsureReadout()
+        {
+            if (autoDisplayTried || display || World == null) return;
+            autoDisplayTried = true;
+            if (!Inventory.IsArchetype(Type) || !World.Equipment.TryGetValue(EquipmentId, out var st) || !st.ContainsKey("display")) return;
+            var go = new GameObject("Readout");
+            go.transform.SetParent(transform, false);
+            var b = EquipmentGeometry.BoundsOf(this);
+            go.transform.position = new Vector3(b.center.x, b.max.y + 0.05f, b.center.z);
+            var tmp = go.AddComponent<TMPro.TextMeshPro>();
+            tmp.fontSize = 0.45f;
+            tmp.alignment = TMPro.TextAlignmentOptions.Center;
+            tmp.color = new Color(0.43f, 0.91f, 0.72f);
+            tmp.outlineWidth = 0.2f;
+            tmp.outlineColor = new Color32(0, 0, 0, 200);
+            tmp.rectTransform.sizeDelta = new Vector2(0.5f, 0.12f);
+            tmp.text = "";
+            display = tmp;
+            autoDisplay = go.transform;
+        }
+
+        PatientAvatar patient;
+        bool patientChecked;
+
         public override void Render(float dt)
         {
             base.Render(dt);
+            if (!patientChecked) { patient = GetComponent<PatientAvatar>(); patientChecked = true; }
+            if (patient) patient.Tick(dt);
+            EnsureReadout();
+            if (autoDisplay)
+            {
+                var cam = Camera.main;
+                if (cam) autoDisplay.rotation = Quaternion.LookRotation(autoDisplay.position - cam.transform.position, Vector3.up);
+                autoDisplay.gameObject.SetActive(!string.IsNullOrEmpty(Str("display")));
+            }
             if (display)
             {
                 display.text = Type switch
@@ -106,7 +144,7 @@ namespace ECHLabs.Runtime.Equipment
                     "light_gate" => Fmt(Num("reading"), "0.000") + " m/s",
                     "variable_resistor" => Fmt(Num("ohms"), "0") + " Ω",
                     "battery" => Fmt(Num("emfV"), "0.#") + " V",
-                    _ => display.text,
+                    _ => Str("display") ?? display.text, // inventory items publish what their screen shows
                 };
             }
             if (glow || glowLight)

@@ -112,6 +112,8 @@ namespace ECHLabs.Runtime.Interaction
                 hud.RequestInspect(Hovered);
                 return;
             }
+            // The store cupboard opens straight away (open lab).
+            if (Hovered && Hovered.Type == "store_cupboard") { hud.HideActions(); send(Intent.Of(IntentType.Select, Hovered.EquipmentId)); return; }
             lastSelected = Hovered;
             lastSelectTime = Time.unscaledTime;
             if (Hovered) OpenMenu(Hovered);

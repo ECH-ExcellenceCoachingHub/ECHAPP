@@ -60,7 +60,6 @@ struct PlatformNotSupportedException_tD2BD7EB9278518AA5FE8AE75AD5D0D4298A4631A;
 struct PreserveAttribute_t1738E8F0C9331B6352A2D51C280CD0FA3AABD754;
 struct PreventReadOnlyInstanceModificationAttribute_t4CF399DB8A859854AC0AE3317A34A8584C267BE9;
 struct RefSafetyRulesAttribute_t7BE4642FBCBBFE1B91543C8A8740259ED3B2B8B9;
-struct RejectDragAndDropMaterial_t0D5DDEA64ADC71FAAC55863ECEC68D1191027445;
 struct RequiredByNativeCodeAttribute_tC3699422778E86188FB8C37313809DF50628C1A5;
 struct SafeSerializationManager_tCBB85B95DFD1634237140CD892E82D06ECB3F5E6;
 struct StaticAccessorAttribute_tEE29572689E3EED22AC4772517A4F14598F7FFCA;
@@ -249,7 +248,6 @@ struct NativeClassAttribute_t9BBE53B7D3261F394407DB3FE19A493FF8D645F7  : public 
 struct NativeConditionalAttribute_tCD3268FCF0380D3738F3321FB6D2A1479AF96FC9  : public Attribute_tFDA8EFEFB0711976D22474794576DAF28F7440AA
 {
 	String_t* ___U3CConditionU3Ek__BackingField;
-	String_t* ___U3CStubReturnStatementU3Ek__BackingField;
 };
 struct NativeDisableUnsafePtrRestrictionAttribute_t4C95F4FB0F1BF2DF3258797C4622C134D1062098  : public Attribute_tFDA8EFEFB0711976D22474794576DAF28F7440AA
 {
@@ -292,9 +290,6 @@ struct PreventReadOnlyInstanceModificationAttribute_t4CF399DB8A859854AC0AE3317A3
 struct RefSafetyRulesAttribute_t7BE4642FBCBBFE1B91543C8A8740259ED3B2B8B9  : public Attribute_tFDA8EFEFB0711976D22474794576DAF28F7440AA
 {
 	int32_t ___Version;
-};
-struct RejectDragAndDropMaterial_t0D5DDEA64ADC71FAAC55863ECEC68D1191027445  : public Attribute_tFDA8EFEFB0711976D22474794576DAF28F7440AA
-{
 };
 struct RequiredByNativeCodeAttribute_tC3699422778E86188FB8C37313809DF50628C1A5  : public Attribute_tFDA8EFEFB0711976D22474794576DAF28F7440AA
 {
@@ -612,8 +607,6 @@ IL2CPP_MANAGED_FORCE_INLINE IL2CPP_METHOD_ATTR void NativeClassAttribute_set_Qua
 IL2CPP_EXTERN_C IL2CPP_METHOD_ATTR String_t* String_Concat_m9E3155FB84015C823606188F53B47CB44C444991 (String_t* ___0_str0, String_t* ___1_str1, const RuntimeMethod* method) ;
 IL2CPP_MANAGED_FORCE_INLINE IL2CPP_METHOD_ATTR void NativeClassAttribute_set_Declaration_mA6EE0E5E946DB1647575F5DE955316F9F849C270_inline (NativeClassAttribute_t9BBE53B7D3261F394407DB3FE19A493FF8D645F7* __this, String_t* ___0_value, const RuntimeMethod* method) ;
 IL2CPP_MANAGED_FORCE_INLINE IL2CPP_METHOD_ATTR void NativeConditionalAttribute_set_Condition_m6687E9155FA5FEF928F706038C2253AFE20A4596_inline (NativeConditionalAttribute_tCD3268FCF0380D3738F3321FB6D2A1479AF96FC9* __this, String_t* ___0_value, const RuntimeMethod* method) ;
-IL2CPP_EXTERN_C IL2CPP_METHOD_ATTR void NativeConditionalAttribute__ctor_m76181464AC09D8FF97A8289E806C48243C889A8E (NativeConditionalAttribute_tCD3268FCF0380D3738F3321FB6D2A1479AF96FC9* __this, String_t* ___0_condition, const RuntimeMethod* method) ;
-IL2CPP_MANAGED_FORCE_INLINE IL2CPP_METHOD_ATTR void NativeConditionalAttribute_set_StubReturnStatement_m3937B321F45CD3E26F6F43FC687BA5B2415C06D2_inline (NativeConditionalAttribute_tCD3268FCF0380D3738F3321FB6D2A1479AF96FC9* __this, String_t* ___0_value, const RuntimeMethod* method) ;
 IL2CPP_EXTERN_C IL2CPP_METHOD_ATTR void ArgumentNullException__ctor_m444AE141157E333844FC1A9500224C2F9FD24F4B (ArgumentNullException_t327031E412FAB2351B0022DD5DAD47E67E597129* __this, String_t* ___0_paramName, const RuntimeMethod* method) ;
 IL2CPP_EXTERN_C IL2CPP_METHOD_ATTR bool String_op_Equality_m030E1B219352228970A076136E455C4E568C02C1 (String_t* ___0_a, String_t* ___1_b, const RuntimeMethod* method) ;
 IL2CPP_EXTERN_C IL2CPP_METHOD_ATTR void ArgumentException__ctor_m8F9D40CE19D19B698A70F9A258640EB52DB39B62 (ArgumentException_tAD90411542A20A9C72D5CDA3A84181D8B947A263* __this, String_t* ___0_message, String_t* ___1_paramName, const RuntimeMethod* method) ;
@@ -898,21 +891,6 @@ IL2CPP_EXTERN_C IL2CPP_METHOD_ATTR void WritableAttribute__ctor_mE077FA9C9FF674F
 #pragma clang diagnostic ignored "-Winvalid-offsetof"
 #pragma clang diagnostic ignored "-Wunused-variable"
 #endif
-IL2CPP_EXTERN_C IL2CPP_METHOD_ATTR void RejectDragAndDropMaterial__ctor_mDA111A5F7D29B9F3E346F81C612BF5A94FC37B98 (RejectDragAndDropMaterial_t0D5DDEA64ADC71FAAC55863ECEC68D1191027445* __this, const RuntimeMethod* method) 
-{
-	{
-		Attribute__ctor_m79ED1BF1EE36D1E417BA89A0D9F91F8AAD8D19E2(__this, NULL);
-		return;
-	}
-}
-#ifdef __clang__
-#pragma clang diagnostic pop
-#endif
-#ifdef __clang__
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Winvalid-offsetof"
-#pragma clang diagnostic ignored "-Wunused-variable"
-#endif
 IL2CPP_EXTERN_C IL2CPP_METHOD_ATTR void UnityEngineModuleAssembly__ctor_m0B4AC86AA7A369BBC9E6E2097D11A4A55A9923D6 (UnityEngineModuleAssembly_t3F6804C9FB33566CFEEDC6C7A94F5D50C0EEE3E1* __this, const RuntimeMethod* method) 
 {
 	{
@@ -1045,31 +1023,12 @@ IL2CPP_EXTERN_C IL2CPP_METHOD_ATTR void NativeConditionalAttribute_set_Condition
 		return;
 	}
 }
-IL2CPP_EXTERN_C IL2CPP_METHOD_ATTR void NativeConditionalAttribute_set_StubReturnStatement_m3937B321F45CD3E26F6F43FC687BA5B2415C06D2 (NativeConditionalAttribute_tCD3268FCF0380D3738F3321FB6D2A1479AF96FC9* __this, String_t* ___0_value, const RuntimeMethod* method) 
-{
-	{
-		String_t* L_0 = ___0_value;
-		__this->___U3CStubReturnStatementU3Ek__BackingField = L_0;
-		Il2CppCodeGenWriteBarrier((void**)(&__this->___U3CStubReturnStatementU3Ek__BackingField), (void*)L_0);
-		return;
-	}
-}
 IL2CPP_EXTERN_C IL2CPP_METHOD_ATTR void NativeConditionalAttribute__ctor_m76181464AC09D8FF97A8289E806C48243C889A8E (NativeConditionalAttribute_tCD3268FCF0380D3738F3321FB6D2A1479AF96FC9* __this, String_t* ___0_condition, const RuntimeMethod* method) 
 {
 	{
 		Attribute__ctor_m79ED1BF1EE36D1E417BA89A0D9F91F8AAD8D19E2(__this, NULL);
 		String_t* L_0 = ___0_condition;
 		NativeConditionalAttribute_set_Condition_m6687E9155FA5FEF928F706038C2253AFE20A4596_inline(__this, L_0, NULL);
-		return;
-	}
-}
-IL2CPP_EXTERN_C IL2CPP_METHOD_ATTR void NativeConditionalAttribute__ctor_mDFCF037AAA6DC1780966239399F8D12E48F69055 (NativeConditionalAttribute_tCD3268FCF0380D3738F3321FB6D2A1479AF96FC9* __this, String_t* ___0_condition, String_t* ___1_stubReturnStatement, const RuntimeMethod* method) 
-{
-	{
-		String_t* L_0 = ___0_condition;
-		NativeConditionalAttribute__ctor_m76181464AC09D8FF97A8289E806C48243C889A8E(__this, L_0, NULL);
-		String_t* L_1 = ___1_stubReturnStatement;
-		NativeConditionalAttribute_set_StubReturnStatement_m3937B321F45CD3E26F6F43FC687BA5B2415C06D2_inline(__this, L_1, NULL);
 		return;
 	}
 }
@@ -2223,15 +2182,6 @@ IL2CPP_MANAGED_FORCE_INLINE IL2CPP_METHOD_ATTR void NativeConditionalAttribute_s
 		String_t* L_0 = ___0_value;
 		__this->___U3CConditionU3Ek__BackingField = L_0;
 		Il2CppCodeGenWriteBarrier((void**)(&__this->___U3CConditionU3Ek__BackingField), (void*)L_0);
-		return;
-	}
-}
-IL2CPP_MANAGED_FORCE_INLINE IL2CPP_METHOD_ATTR void NativeConditionalAttribute_set_StubReturnStatement_m3937B321F45CD3E26F6F43FC687BA5B2415C06D2_inline (NativeConditionalAttribute_tCD3268FCF0380D3738F3321FB6D2A1479AF96FC9* __this, String_t* ___0_value, const RuntimeMethod* method) 
-{
-	{
-		String_t* L_0 = ___0_value;
-		__this->___U3CStubReturnStatementU3Ek__BackingField = L_0;
-		Il2CppCodeGenWriteBarrier((void**)(&__this->___U3CStubReturnStatementU3Ek__BackingField), (void*)L_0);
 		return;
 	}
 }

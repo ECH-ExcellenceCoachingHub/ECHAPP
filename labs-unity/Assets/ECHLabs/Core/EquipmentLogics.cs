@@ -48,14 +48,15 @@ namespace ECHLabs.Core
                 case "slide": return new SlideLogic();
                 case "bunsen_burner": return new BunsenLogic();
                 case "workstation": case "firewall": return new TerminalLogic();
-                default: return new StaticLogic(); // retort stand, tile, rule, displays, racks…
+                default: return Inventory.TryGet(type, out var it) && it.Arch != null ? InventoryLogics.Create(it) : new StaticLogic(); // inventory archetypes; retort stand, tile, rule…
             }
         }
     }
 
     public class StaticLogic : IEquipmentLogic
     {
-        protected string Id;
+        /// <summary>The equipment id (readable inside the core assembly, e.g. by device hooks).</summary>
+        protected internal string Id;
         public virtual void Init(EquipmentSpec spec, LabWorld w) { Id = spec.Id; }
         public virtual bool Apply(Intent i, LabWorld w)
         {
@@ -377,6 +378,11 @@ namespace ECHLabs.Core
             bool on = false;
             if (psu != null && w.Bool(psu.Id, "on")) { supply += w.Num(psu.Id, "voltageV"); on = true; }
             foreach (var b in w.OfType("battery").Where(Conn)) { supply += w.Num(b.Id, "emfV", 3); on = true; }
+            // Inventory parts on the board: sources (lemon/solar cells), series loads, things that block (open switch, reverse diode, blown fuse, capacitor).
+            var parts = w.Definition.Equipment.Where(e => Conn(e) && w.Logic.TryGetValue(e.Id, out var pl) && pl is CircuitPartLogic)
+                .Select(e => (CircuitPartLogic)w.Logic[e.Id]).ToList();
+            double srcOhms = 0;
+            foreach (var p in parts.Where(p => p.IsSource)) { supply += p.Emf(w); srcOhms += p.Ohms(w); on = true; }
 
             var loads = new List<Load>();
             foreach (var r in w.OfType("resistor").Where(Conn)) loads.Add(new Load { Id = r.Id, Type = "resistor", Ohms = r.InitNumber("ohms", 10) });
@@ -385,9 +391,10 @@ namespace ECHLabs.Core
             var leds = w.OfType("led").Where(Conn).ToList();
             double vf = leds.Sum(l => ComponentLogic.LedForwardV(l.InitString("colour", "red")));
             double ledOhms = leds.Count * 15; // built-in series resistance
+            foreach (var p in parts.Where(p => !p.IsSource && !p.Blocks(w) && p.Kind != "switch")) { loads.Add(new Load { Id = p.Id, Type = "part", Ohms = p.Ohms(w) }); vf += p.ForwardV; }
 
             bool ammeterIn = ammeter == null || w.Bool(ammeter.Id, "connected");
-            bool switchOpen = w.OfType("switch").Any(sw => Conn(sw) && !w.Bool(sw.Id, "closed"));
+            bool switchOpen = w.OfType("switch").Any(sw => Conn(sw) && !w.Bool(sw.Id, "closed")) || parts.Any(p => p.Blocks(w));
             bool hasLoad = loads.Count > 0 || leds.Count > 0;
             bool closed = hasLoad && ammeterIn && !switchOpen;
             bool shortCircuit = on && supply > 0 && ammeter != null && w.Bool(ammeter.Id, "connected") && !hasLoad && !switchOpen;
@@ -412,14 +419,14 @@ namespace ECHLabs.Core
                         rLoads = 0;
                         foreach (var l in loads) { if (l.Type == "bulb") l.Ohms = BulbOhms(l, current * (l.Ohms > 0 ? l.Ohms : 1)); rLoads += l.Ohms; }
                     }
-                    double rTotal = rLoads + ledOhms;
+                    double rTotal = rLoads + ledOhms + srcOhms;
                     double drive = supply - vf;
                     double i = drive > 0 && rTotal > 0 ? drive / rTotal : 0;
                     current = current + (i - current) * 0.6;
                     vLoads = current * rLoads;
                     totalR = rTotal;
                 }
-                loadV = current * (totalR - ledOhms);
+                loadV = current * (totalR - ledOhms - srcOhms);
                 foreach (var l in loads)
                 {
                     if (parallel) { l.V = loadV; l.I = l.Ohms > 0 ? loadV / l.Ohms : 0; }
@@ -427,6 +434,11 @@ namespace ECHLabs.Core
                 }
             }
             else foreach (var l in loads) { l.I = 0; l.V = 0; }
+            foreach (var l in loads.Where(l => l.Type == "part")) ((CircuitPartLogic)w.Logic[l.Id]).Publish(w, l.I, l.V);
+            foreach (var p in parts.Where(p => p.IsSource)) p.Publish(w, current, p.Emf(w) - current * p.Ohms(w));
+            // For capacitors (RC charging): the supply and the resistance in series with it.
+            w.Set(Id, "supplyV", on ? supply : 0.0);
+            w.Set(Id, "seriesOhms", Math.Max(10, loads.Where(l => l.Type != "bulb").Sum(l => l.Ohms) + srcOhms + ledOhms));
 
             foreach (var l in loads)
             {

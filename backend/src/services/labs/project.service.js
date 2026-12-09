@@ -17,32 +17,9 @@ const { SUBJECT_TO_ENV, slugify } = require('./generator.service');
 const ENV_TO_SUBJECT = Object.fromEntries(Object.entries(SUBJECT_TO_ENV).map(([s, e]) => [e, s]));
 
 const o = (value, label) => ({ value, label });
-/** Liquids a bottle/beaker/tube can start with (ids match Unity Sim/Mixtures.cs recipes). */
-const SOLUTIONS = [
-  o('water', 'Distilled water'),
-  o('HCl', 'Hydrochloric acid (HCl)'), o('HNO3', 'Nitric acid (HNO₃)'), o('H2SO4', 'Sulfuric acid (H₂SO₄)'), o('CH3COOH', 'Ethanoic acid / vinegar (CH₃COOH)'),
-  o('NaOH', 'Sodium hydroxide (NaOH)'), o('KOH', 'Potassium hydroxide (KOH)'), o('NH3', 'Ammonia solution (NH₃)'), o('CaOH2', 'Limewater (Ca(OH)₂)'),
-  o('NaCl', 'Sodium chloride (NaCl)'), o('KI', 'Potassium iodide (KI)'), o('AgNO3', 'Silver nitrate (AgNO₃)'), o('BaCl2', 'Barium chloride (BaCl₂)'),
-  o('CuSO4', 'Copper(II) sulfate (CuSO₄)'), o('FeSO4', 'Iron(II) sulfate (FeSO₄)'), o('FeCl3', 'Iron(III) chloride (FeCl₃)'), o('MgSO4', 'Magnesium sulfate (MgSO₄)'),
-  o('ZnSO4', 'Zinc sulfate (ZnSO₄)'), o('Na2CO3', 'Sodium carbonate (Na₂CO₃)'), o('NaHCO3', 'Sodium hydrogencarbonate (NaHCO₃)'), o('Na2S2O3', 'Sodium thiosulfate (Na₂S₂O₃)'),
-  o('H2O2', 'Hydrogen peroxide (H₂O₂)'), o('glucose_sol', 'Glucose solution'), o('sucrose_sol', 'Sucrose (sugar) solution'), o('starch_sol', 'Starch solution (1%)'), o('ethanol', 'Ethanol'),
-];
-/** Solids and food samples (a spatula / small piece at a time). */
-const SUBSTANCES = [
-  o('Mg', 'Magnesium ribbon'), o('Zn', 'Zinc granules'), o('Fe', 'Iron filings'), o('Cu', 'Copper turnings'), o('CaCO3', 'Marble chips (CaCO₃)'),
-  o('CuO', 'Copper(II) oxide powder'), o('MnO2', 'Manganese(IV) oxide (catalyst)'), o('NaCl_s', 'Salt (NaCl)'), o('CuSO4_s', 'Copper sulfate crystals'),
-  o('NaHCO3', 'Sodium hydrogencarbonate (baking soda)'), o('Na2CO3_s', 'Sodium carbonate powder'), o('NH4NO3', 'Ammonium nitrate (gets cold)'),
-  o('glucose', 'Glucose powder'), o('sucrose', 'Sugar (sucrose)'), o('starch', 'Starch powder'),
-  o('milk', 'Milk'), o('egg_white', 'Egg white'), o('bread', 'Bread'), o('apple_juice', 'Apple juice'), o('honey', 'Honey'), o('vegetable_oil', 'Vegetable oil'),
-  o('potato', 'Potato (chopped)'), o('liver', 'Liver (chopped)'),
-];
-/** Dropping-bottle reagents (about 1 mL per use). */
-const REAGENTS = [
-  o('universal', 'Universal indicator'), o('phenolphthalein', 'Phenolphthalein'), o('methyl_orange', 'Methyl orange'), o('bromothymol_blue', 'Bromothymol blue'), o('litmus', 'Litmus'),
-  o('iodine', 'Iodine solution (starch test)'), o('benedicts', "Benedict's reagent (sugar test)"), o('biuret', 'Biuret reagent (protein test)'), o('ethanol', 'Ethanol (fat test)'),
-  o('CaOH2', 'Limewater (CO₂ test)'), o('AgNO3', 'Silver nitrate (halide test)'), o('BaCl2', 'Barium chloride (sulfate test)'), o('NaOH', 'Sodium hydroxide (dilute)'), o('HCl', 'Hydrochloric acid (dilute)'),
-  o('amylase', 'Amylase (enzyme)'), o('lipase', 'Lipase (enzyme)'), o('pepsin', 'Pepsin (enzyme)'), o('catalase_sol', 'Catalase (enzyme)'),
-];
+/** Liquids, solids and reagents (ids match Unity Sim/Mixtures.cs recipes) — shared with the inventory. */
+const { SOLUTIONS, SUBSTANCES, REAGENTS } = require('./inventory/chemicals');
+const inventory = require('./inventory');
 const INDICATORS = Object.entries(sim.INDICATORS).map(([value, i]) => ({ value, label: `${value.replace(/_/g, ' ')} (${i.from} → ${i.to})` }));
 const STAINS = [o('iodine', 'Iodine solution'), o('methylene_blue', 'Methylene blue'), o('eosin', 'Eosin')];
 const SPECIMENS = [o('onion', 'Onion epidermis'), o('cheek', 'Cheek cells'), o('leaf', 'Leaf (Elodea)'), o('blood', 'Blood smear'), o('pond_water', 'Pond water'), o('hair', 'Human hair'), o('root_tip', 'Root tip (mitosis)'), o('pollen', 'Pollen grains')];
@@ -443,6 +420,10 @@ const KIT = {
   wall_display: { place: 'wall', max: 1, params: [], actions: [{ key: 'look', label: 'Look at the output', intent: 'Inspect', text: 'Look at the output on the big screen.' }] },
 };
 
+// Everything else in the store cupboards: settings, actions and readings by archetype.
+for (const it of inventory.ITEMS) KIT[it.type] = inventory.kitEntry(it);
+KIT.store_cupboard = { place: 'store', max: 1, params: [], actions: [{ key: 'open', label: 'Open the cupboard', intent: 'Select', text: 'Open the store cupboard and take out what you need.' }] };
+
 const bench = (...ids) => ids.flatMap((b) => [`${b}.center`, `${b}.left`, `${b}.right`]);
 
 /** Which items each room offers, and where each "place" goes. */
@@ -500,7 +481,31 @@ const ROOMS = {
   },
 };
 
+ROOMS.NursingLab = {
+  items: [],
+  places: {
+    bench: [...bench('trolleyA', 'benchB')], shelf: ['shelf.1', 'shelf.2'], bed: ['bed.1'], floor: ['floor.1', 'floor.2', 'floor.3'],
+  },
+  tips: [
+    'Start like on a real ward: clean your hands (WHO 5 moments), put on gloves and an apron, and introduce yourself to the patient.',
+    'Take a full set of observations — respiratory rate, SpO₂, blood pressure, pulse, temperature, consciousness — and score them on the NEWS2 chart.',
+    'Medicines: check the 5 rights, draw up the dose with a syringe, give it, then put the sharps straight into the sharps bin.',
+    'Choose the scenario on the patient (sepsis, asthma, hypoglycaemia, cardiac arrest…) and watch the vital signs respond to your care.',
+  ],
+};
+// Every room with a store cupboard offers its whole stock; it also gets the cupboard and floor space.
+for (const [env, room] of Object.entries(ROOMS)) {
+  const def = catalog.environments[env];
+  if (!def || !def.store) continue;
+  room.items = [...new Set([...room.items, ...def.store])].filter((t) => KIT[t]);
+  room.places.store = ['store.cupboard'];
+  room.store = true;
+  room.places.bed = room.places.bed || [];
+  room.places.floor = room.places.floor || [];
+}
+
 const MAX_STEPS = 30;
+const MAX_EQUIPMENT = 39; // + the store cupboard = the scenario limit of 40
 const MAX_PROJECTS = 30;
 
 /** Kit for the app: per room, the items with settings, actions and readings. */
@@ -511,12 +516,18 @@ function builderKit() {
       title: catalog.environments[env].title,
       subject: ENV_TO_SUBJECT[env],
       tips: room.tips,
+      store: !!room.store,
+      sections: room.store ? [...new Set(room.items.map((t) => catalog.equipment[t].section).filter(Boolean))] : [],
       items: room.items.map((type) => {
         const k = KIT[type];
+        const def = catalog.equipment[type];
         return {
           type,
-          title: catalog.equipment[type].title,
-          category: catalog.equipment[type].category,
+          title: def.title,
+          category: def.category,
+          section: def.section,
+          desc: def.desc,
+          small: !!def.small,
           max: Math.min(k.max, capacity(env, k.place, type)),
           params: k.params,
           actions: k.actions.map(({ until, ...a }) => a),
@@ -525,7 +536,7 @@ function builderKit() {
       }),
     };
   }
-  return { rooms, limits: { steps: MAX_STEPS, projects: MAX_PROJECTS }, calcOps: ['+', '-', '*', '/'] };
+  return { rooms, modes: ['free', 'guided'], limits: { steps: MAX_STEPS, projects: MAX_PROJECTS, equipment: MAX_EQUIPMENT }, calcOps: ['+', '-', '*', '/'] };
 }
 
 const SMALL_PER_SLOT = 4;
@@ -534,7 +545,8 @@ const isSmall = (type) => !!(catalog.equipment[type] && catalog.equipment[type].
 function capacity(env, place, type) {
   if (place === 'ppe') return 3;
   if (place === 'shelf') return 6;
-  const slots = (ROOMS[env].places[place] || []).length;
+  if (place === 'store') return 1;
+  const slots = [...(ROOMS[env].places[place] || []), ...(place !== 'bench' ? ROOMS[env].places.bench || [] : [])].length;
   return isSmall(type) ? slots * SMALL_PER_SLOT : slots;
 }
 
@@ -563,6 +575,7 @@ function assignSlots(env, equipment, errors) {
   for (const eq of order) {
     const place = KIT[eq.type].place;
     if (place === 'ppe') { eq.slot = 'ppe.rack'; continue; }
+    if (place === 'store') { eq.slot = 'store.cupboard'; continue; }
     if (place === 'shelf' && room.places.shelf) {
       eq.slot = room.places.shelf[shelfIdx++ % room.places.shelf.length];
       continue;
@@ -658,10 +671,13 @@ function compile(spec, slug) {
   if (title.length < 3) errors.push('Give your experiment a title');
   const aim = str(spec.aim, 400);
   const hypothesis = str(spec.hypothesis, 400);
+  // free: the student walks in, takes what they need from the store cupboard and keeps a notebook.
+  const mode = spec.mode === 'free' ? 'free' : 'guided';
+  if (mode === 'free' && !room.store) errors.push(`The ${catalog.environments[env].title} has no store cupboard — write a procedure instead`);
 
   // Equipment
-  const rawEq = Array.isArray(spec.equipment) ? spec.equipment.slice(0, 40) : [];
-  if (!rawEq.length) errors.push('Add at least one piece of equipment');
+  const rawEq = (Array.isArray(spec.equipment) ? spec.equipment : []).filter((e) => e && e.type !== 'store_cupboard').slice(0, MAX_EQUIPMENT);
+  if (!rawEq.length && mode !== 'free') errors.push('Add at least one piece of equipment');
   const equipment = [];
   const counts = {};
   for (const e of rawEq) {
@@ -688,6 +704,7 @@ function compile(spec, slug) {
     if (!item.label) delete item.label;
     equipment.push(item);
   }
+  if (room.store) equipment.push({ id: 'store', type: 'store_cupboard', init: {} });
   assignSlots(env, equipment, errors);
   const byId = new Map(equipment.map((e) => [e.id, e]));
   const labelOf = (e) => e.label || catalog.equipment[e.type].title.replace(/\s*\(.*\)$/, '');
@@ -695,7 +712,7 @@ function compile(spec, slug) {
 
   // Steps
   const rawSteps = Array.isArray(spec.steps) ? spec.steps : [];
-  if (!rawSteps.length) errors.push('Add at least one step to your procedure');
+  if (!rawSteps.length && mode !== 'free') errors.push('Add at least one step to your procedure');
   if (rawSteps.length > MAX_STEPS) errors.push(`Use at most ${MAX_STEPS} steps`);
   const steps = [];
   const recordKeys = new Set();
@@ -855,9 +872,10 @@ function compile(spec, slug) {
     subject,
     level: 'secondary',
     environment: env,
+    mode,
     difficulty: Math.min(5, Math.max(1, Math.ceil(steps.length / 5))),
-    tags: ['my experiment'],
-    durationMin: Math.min(120, Math.max(5, Math.round(Number(spec.durationMin) || steps.length * 2))),
+    tags: mode === 'free' ? ['my experiment', 'open lab'] : ['my experiment'],
+    durationMin: Math.min(120, Math.max(5, Math.round(Number(spec.durationMin) || (mode === 'free' ? 40 : steps.length * 2)))),
     objectives: [aim || `Investigate: ${title}`].map((o) => o.slice(0, 200)),
     equipment,
     variables,
@@ -914,12 +932,21 @@ function specFromScenario(def) {
   return {
     title: def.title,
     environment: def.environment,
+    mode: def.mode === 'free' ? 'free' : 'guided',
     aim,
     hypothesis: '',
     durationMin: def.durationMin,
-    equipment: (def.equipment || []).filter((e) => KIT[e.type]).map((e) => ({ id: e.id, type: e.type, label: e.label || e.labelTemplate, init: Object.fromEntries(Object.entries(e.init || {}).filter(([k]) => k !== 'commands' && k !== 'objectives')) })),
+    equipment: (def.equipment || []).filter((e) => KIT[e.type] && e.type !== 'store_cupboard').map((e) => ({ id: e.id, type: e.type, label: e.label || e.labelTemplate, init: Object.fromEntries(Object.entries(e.init || {}).filter(([k]) => k !== 'commands' && k !== 'objectives')) })),
     steps,
   };
 }
 
-module.exports = { builderKit, compileProject, specFromScenario, KIT, ROOMS, MAX_PROJECTS, MAX_STEPS };
+/** A ready-to-play open lab: an empty room with its store cupboard (the "Open lab" button). */
+function openLab(env, { title, aim } = {}) {
+  const room = ROOMS[env];
+  if (!room || !room.store) return { ok: false, errors: ['This lab has no store cupboard'] };
+  const name = catalog.environments[env].title;
+  return compileProject({ title: title || `Open lab — ${name}`, environment: env, mode: 'free', aim: aim || `Explore the ${name}: take what you need from the store cupboard and investigate.`, equipment: [], steps: [] }, { slug: `open-${env.toLowerCase()}` });
+}
+
+module.exports = { builderKit, compileProject, specFromScenario, openLab, KIT, ROOMS, MAX_PROJECTS, MAX_STEPS, MAX_EQUIPMENT };

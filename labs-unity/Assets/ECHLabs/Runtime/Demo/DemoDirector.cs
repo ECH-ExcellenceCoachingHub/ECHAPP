@@ -81,6 +81,11 @@ namespace ECHLabs.Runtime.Demo
         {
             amani = Demonstrator.Spawn();
             if (!amani) yield break;
+            // Ask for the first lines' voice now, while she walks in.
+            Prefetch(HelloLine);
+            if (!string.IsNullOrEmpty(def.Summary)) Prefetch(def.Summary);
+            Prefetch(WatchLine);
+            if (def.Steps.Count > 0) Prefetch(SayOf(def.Steps[0]));
             var cam = session.interaction.Rig != null ? session.interaction.Rig.Camera : null;
             bool flat = session.interaction.Rig != null && !session.interaction.Rig.WorldSpaceUI && session.director.cameraTransform;
             session.hud.SetDemoCaption("Meet " + Demonstrator.Name + ", your lab demonstrator", def.Title, def.Summary);
@@ -121,14 +126,14 @@ namespace ECHLabs.Runtime.Demo
             amani.LookAt(Viewer());
             yield return Facing(Viewer, 0.6f);
 
-            Narrate($"Hello! I'm {Demonstrator.Name}, your lab demonstrator. Today's experiment: {def.Title}.");
+            Narrate(HelloLine);
             amani.Play("Wave", 0.2f);
-            yield return Facing(Viewer, Mathf.Max(amani.Length("Wave"), 3.2f));
+            yield return Spoken(Viewer, 3.2f, amani.Length("Wave"));
             amani.Play("Idle");
             if (!string.IsNullOrEmpty(def.Summary))
             {
                 Narrate(def.Summary);
-                yield return Facing(Viewer, Mathf.Clamp(def.Summary.Length / 16f, 2.5f, 8f));
+                yield return Spoken(Viewer, Mathf.Clamp(def.Summary.Length / 16f, 2.5f, 8f));
             }
 
             // Show the key equipment, in the order it will be used.
@@ -154,14 +159,14 @@ namespace ECHLabs.Runtime.Demo
                         string kind = Catalog.Title(v.Type).ToLowerInvariant();
                         Narrate(string.Equals(v.Label, Catalog.Title(v.Type), StringComparison.OrdinalIgnoreCase) ? $"This is the {kind}." : $"This is the {kind}: {v.Label}.");
                     }
-                    yield return Facing(() => target, 2.6f, 2.5f);
+                    yield return Spoken(() => target, 2.6f, 1.6f, 2.5f);
                 }
             }
             session.guideArrowPublic?.Hide();
             amani.PointAt(null);
             amani.LookAt(Viewer());
-            Narrate("Now watch closely. I'll do every step, and you'll see it through my own eyes!");
-            yield return Facing(Viewer, 3.4f);
+            Narrate(WatchLine);
+            yield return Spoken(Viewer, 3.4f);
 
             // Glide into her eyes, then switch to the first-person demo.
             if (flat && amani.Head)
@@ -175,6 +180,34 @@ namespace ECHLabs.Runtime.Demo
                 yield return Wait(0.4f);
             }
             DestroyAmani();
+        }
+
+        string HelloLine => $"Hello! I'm {Demonstrator.Name}, your lab demonstrator. Today's experiment: {def.Title}.";
+        const string WatchLine = "Now watch closely. I'll do every step, and you'll see it through my own eyes!";
+        const string EndLine = "That's the whole experiment. Now it's your turn. Your values will be different, so watch your own instruments carefully!";
+
+        static string SayOf(StepSpec step) => string.IsNullOrEmpty(step.Say) ? step.Instruction : step.Instruction + " " + step.Say;
+
+        void Prefetch(string text) => Speech.Prefetch(text, session.Params.Lang);
+
+        /// <summary>
+        /// Waits for the sentence just narrated to be spoken in full (then a breath), turning to face
+        /// <paramref name="face"/> meanwhile. With no voice on the device it waits a reading time instead.
+        /// </summary>
+        IEnumerator Spoken(Func<Vector3> face, float readTime, float minTime = 0.6f, float speed = 4f)
+        {
+            float t = 0f;
+            bool heard = false;
+            while (t < 40f)
+            {
+                t += Time.unscaledDeltaTime;
+                if (amani && face != null) amani.Face(face(), Time.deltaTime, speed);
+                bool busy = Speech.IsSpeaking;
+                heard |= busy;
+                if (t >= minTime && (heard ? !busy : t >= readTime)) break;
+                yield return null;
+            }
+            if (heard) { float pause = 0f; while (pause < 0.35f) { pause += Time.unscaledDeltaTime; if (amani && face != null) amani.Face(face(), Time.deltaTime, speed); yield return null; } }
         }
 
         IEnumerator Facing(Func<Vector3> target, float seconds, float speed = 4f)
@@ -292,9 +325,11 @@ namespace ECHLabs.Runtime.Demo
                 if (!snapshots.ContainsKey(index)) snapshots[index] = JsonConvert.SerializeObject(Runtime.Snapshot(includeWorld: true));
 
                 // Dr. ECH explains the step first.
-                string say = string.IsNullOrEmpty(step.Say) ? step.Instruction : step.Instruction + " " + step.Say;
+                string say = SayOf(step);
                 Narrate(say);
-                yield return Wait(Mathf.Clamp(say.Length / 17f, 2.2f, 7f));
+                if (index + 1 < def.Steps.Count) Prefetch(SayOf(def.Steps[index + 1]));
+                else Prefetch(EndLine);
+                yield return Spoken(null, Mathf.Clamp(say.Length / 17f, 2.2f, 7f));
 
                 switch (step.Kind)
                 {
@@ -303,7 +338,7 @@ namespace ECHLabs.Runtime.Demo
                         break;
                     case StepKind.Checkpoint:
                         Narrate("Then there's a quick question. You'll answer it yourself in your turn!");
-                        yield return Wait(2.6f);
+                        yield return Spoken(null, 2.6f);
                         Runtime.AnswerCheckpoint(step.Checkpoint?.Question?.AnswerIndex ?? 0, true);
                         break;
                     case StepKind.Info:
@@ -316,8 +351,8 @@ namespace ECHLabs.Runtime.Demo
                 }
                 yield return Wait(0.9f);
             }
-            Narrate("That's the whole experiment. Now it's your turn. Your values will be different, so watch your own instruments carefully!");
-            yield return Wait(4f);
+            Narrate(EndLine);
+            yield return Spoken(null, 4f, 1.5f);
             Stop();
         }
 
@@ -368,7 +403,7 @@ namespace ECHLabs.Runtime.Demo
             else if (secret) Narrate("Now the calculation. Work this one out yourself in your turn. The demonstrator keeps the answer secret!");
             else Narrate($"Now the calculation: {record.Label.ToLowerInvariant()} = {text} {record.Unit}. With your own values the answer will be different.");
             session.hud.ShowDemoReading(record, text);
-            yield return Wait(3.4f);
+            yield return Spoken(null, 3.4f, 2.4f);
             Runtime.SubmitReading(value);
         }
 
@@ -381,6 +416,7 @@ namespace ECHLabs.Runtime.Demo
         void Narrate(string text)
         {
             session.hud.Say(text);
+            if (amani) amani.Talk(text);
             Speech.Say(text, session.Params.Lang);
         }
 

@@ -27,6 +27,20 @@ class ModernAIChatDialog extends StatefulWidget {
   /// Sent automatically once the chat opens (e.g. "Explain this term").
   final String? initialPrompt;
 
+  /// Send [initialPrompt] to the AI without showing it as a student message,
+  /// and skip the generic welcome. The student only sees the AI's answer.
+  final bool hideInitialPrompt;
+
+  /// Header title and subtitle; default to the learning assistant labels.
+  final String? title;
+  final String? subtitle;
+
+  /// Shown while the hidden prompt's answer is being prepared.
+  final String? loadingText;
+
+  /// Corner radius of the panel; 0 when it fills a phone screen.
+  final double radius;
+
   const ModernAIChatDialog({
     super.key,
     this.currentCourse,
@@ -39,6 +53,11 @@ class ModernAIChatDialog extends StatefulWidget {
     this.guideKey,
     this.context,
     this.initialPrompt,
+    this.hideInitialPrompt = false,
+    this.title,
+    this.subtitle,
+    this.loadingText,
+    this.radius = 32,
   });
 
   @override
@@ -103,6 +122,8 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
     _animationController.dispose();
     _headerAnimationController.dispose();
     _chatScrollController.dispose();
+    // Closing the chat stops any reply still being read aloud.
+    _voice.stop();
     _voice.dispose();
     super.dispose();
   }
@@ -158,15 +179,31 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
 
   Future<void> _loadInitialMessages() async {
     try {
-      final messages = await widget.chatService.getConversation(widget.conversationId);
+      var messages = await widget.chatService.getConversation(widget.conversationId);
+      if (!mounted) return;
+      final prompt = widget.initialPrompt?.trim();
+
+      if (widget.hideInitialPrompt && prompt != null && prompt.isNotEmpty) {
+        // Never show the instruction we gave the AI, even from saved history.
+        bool isPrompt(AIChatMessage m) =>
+            m.sender == 'user' && m.message.trim() == prompt;
+        final alreadyAnswered = messages.any(isPrompt) &&
+            messages.any((m) => m.sender != 'user');
+        messages = messages.where((m) => !isPrompt(m)).toList();
+        setState(() => _messages = messages);
+        if (!alreadyAnswered) {
+          await _handleSendMessage(prompt, hidden: true);
+        }
+        return;
+      }
+
       setState(() {
         _messages = messages;
       });
-      
+
       if (messages.isEmpty) {
         await _sendWelcomeMessage();
       }
-      final prompt = widget.initialPrompt?.trim();
       if (prompt != null && prompt.isNotEmpty && mounted) {
         await _handleSendMessage(prompt);
       }
@@ -280,7 +317,7 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
     }
   }
 
-  Future<void> _handleSendMessage(String message) async {
+  Future<void> _handleSendMessage(String message, {bool hidden = false}) async {
     if (message.trim().isEmpty) return;
 
     final userMessage = AIChatMessage(
@@ -292,7 +329,7 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
     );
 
     setState(() {
-      _messages.add(userMessage);
+      if (!hidden) _messages.add(userMessage);
       _isLoading = true;
       _isTyping = true;
     });
@@ -314,6 +351,7 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
         chatContext,
       );
 
+      if (!mounted) return;
       setState(() {
         _messages.add(aiResponse);
         _isLoading = false;
@@ -324,6 +362,7 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
       _speakMessage(aiResponse.message);
     } catch (e) {
       print('Error sending message: $e');
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
         _isTyping = false;
@@ -353,6 +392,9 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
     
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
+    // Phones get a slimmer header so the answer has room to be read.
+    final compact = screenWidth < 600;
+    final r = widget.radius;
 
     return ScaleTransition(
       scale: _scaleAnimation,
@@ -361,7 +403,7 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
         height: screenHeight,
         margin: EdgeInsets.zero,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(32),
+          borderRadius: BorderRadius.circular(r),
           color: isDarkMode 
             ? AppTheme.darkCard.withOpacity(0.95)
             : Colors.white.withOpacity(0.95),
@@ -395,12 +437,12 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(32),
+          borderRadius: BorderRadius.circular(r),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
             child: Container(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(32),
+                borderRadius: BorderRadius.circular(r),
                 border: Border.all(
                   color: isDarkMode 
                     ? AppTheme.primary.withOpacity(0.2)
@@ -430,7 +472,9 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
                       end: Offset.zero,
                     ).animate(_headerSlideAnimation),
                     child: Container(
-                      padding: const EdgeInsets.fromLTRB(24, 20, 20, 20),
+                      padding: compact
+                          ? const EdgeInsets.fromLTRB(14, 10, 4, 10)
+                          : const EdgeInsets.fromLTRB(24, 20, 20, 20),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
@@ -440,8 +484,8 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
                             AppTheme.primaryDark,
                           ],
                         ),
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(32),
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(r),
                         ),
                         boxShadow: [
                           // Enhanced header shadow
@@ -461,39 +505,39 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
                       child: Row(
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(10),
+                            padding: EdgeInsets.all(compact ? 7 : 10),
                             decoration: BoxDecoration(
                               color: Colors.white.withOpacity(0.25),
                               borderRadius: BorderRadius.circular(14),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.auto_awesome,
                               color: Colors.white,
-                              size: 24,
+                              size: compact ? 18 : 24,
                             ),
                           ),
-                          const SizedBox(width: 18),
+                          SizedBox(width: compact ? 10 : 18),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const Text(
-                                  'AI Learning Assistant',
+                                Text(
+                                  widget.title ?? 'AI Learning Assistant',
                                   style: TextStyle(
                                     color: Colors.white,
-                                    fontSize: 20,
+                                    fontSize: compact ? 16 : 20,
                                     fontWeight: FontWeight.bold,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                if (widget.currentCourse != null)
+                                if ((widget.subtitle ?? widget.currentCourse?.title) != null)
                                   Text(
-                                    widget.currentCourse!.title,
+                                    widget.subtitle ?? widget.currentCourse!.title,
                                     style: TextStyle(
                                       color: Colors.white.withOpacity(0.9),
-                                      fontSize: 15,
+                                      fontSize: compact ? 12.5 : 15,
                                       fontWeight: FontWeight.w500,
                                     ),
                                     maxLines: 1,
@@ -502,6 +546,14 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
                               ],
                             ),
                           ),
+                          if (_isSpeaking)
+                            IconButton(
+                              onPressed: () => _voice.stop(),
+                              tooltip: 'Stop reading',
+                              icon: const Icon(Icons.stop_circle_outlined, color: Colors.white, size: 24),
+                              padding: EdgeInsets.all(compact ? 8 : 12),
+                              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                            ),
                           IconButton(
                             onPressed: _toggleMute,
                             icon: Icon(
@@ -509,8 +561,8 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
                               color: Colors.white,
                               size: 24,
                             ),
-                            padding: const EdgeInsets.all(12),
-                            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                            padding: EdgeInsets.all(compact ? 8 : 12),
+                            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                             tooltip: _isMuted ? 'Unmute' : 'Mute',
                           ),
                           IconButton(
@@ -520,8 +572,8 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
                               color: Colors.white,
                               size: 24,
                             ),
-                            padding: const EdgeInsets.all(12),
-                            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                            padding: EdgeInsets.all(compact ? 8 : 12),
+                            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                           ),
                           IconButton(
                             onPressed: widget.onClose,
@@ -530,8 +582,8 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
                               color: Colors.white,
                               size: 24,
                             ),
-                            padding: const EdgeInsets.all(12),
-                            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                            padding: EdgeInsets.all(compact ? 8 : 12),
+                            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                           ),
                         ],
                       ),
@@ -611,7 +663,33 @@ class _ModernAIChatDialogState extends State<ModernAIChatDialog> with TickerProv
                               });
                             },
                           ),
-                          if (_isTyping)
+                          if (_isTyping && _messages.isEmpty)
+                            Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const SizedBox(
+                                      width: 36,
+                                      height: 36,
+                                      child: CircularProgressIndicator(strokeWidth: 3),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      widget.loadingText ?? 'Thinking...',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        height: 1.4,
+                                        color: isDarkMode ? Colors.white70 : Colors.black54,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else if (_isTyping)
                             Positioned(
                               bottom: 16,
                               right: 16,

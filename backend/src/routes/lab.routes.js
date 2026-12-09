@@ -9,11 +9,11 @@ const { labOrUser } = require('../middleware/labAuth.middleware');
 const staff = [protect, authorize('admin', 'instructor')];
 
 /** Small fixed-window, per-IP limiter for the unauthenticated pairing endpoints. */
-function limiter({ windowMs, max }) {
+function limiter({ windowMs, max, key: keyOf = (req) => req.ip }) {
   const hits = new Map();
   return (req, res, next) => {
     const now = Date.now();
-    const key = req.ip || 'unknown';
+    const key = keyOf(req) || 'unknown';
     let entry = hits.get(key);
     if (!entry || entry.reset <= now) {
       entry = { count: 0, reset: now + windowMs };
@@ -29,6 +29,8 @@ function limiter({ windowMs, max }) {
 }
 const pairStartLimiter = limiter({ windowMs: 10 * 60 * 1000, max: 20 });
 const pairPollLimiter = limiter({ windowMs: 10 * 60 * 1000, max: 400 }); // headset polls every ~2 s
+// Natural voice lines cost ElevenLabs characters (cached ones don't): a demo is ~40 lines.
+const voiceLimiter = limiter({ windowMs: 60 * 60 * 1000, max: 240, key: (req) => String(req.user?._id || req.ip) });
 
 // Catalog (rooms, equipment, models) — public, cacheable.
 router.get('/catalog', c.getCatalog);
@@ -47,6 +49,7 @@ router.put('/lessons/:lessonId/lab', ...staff, c.attachToLesson);
 router.get('/projects/kit', protect, p.kit);
 router.post('/projects/check', protect, p.check);
 router.post('/projects/from-idea', protect, p.fromIdea);
+router.post('/projects/open', protect, p.open);
 router.get('/projects/remix/:id', protect, p.remixSpec);
 router.get('/projects', protect, p.mine);
 router.post('/projects', protect, p.create);
@@ -60,6 +63,7 @@ router.delete('/projects/:id', protect, p.remove);
 router.post('/session', protect, c.createSession);
 
 // Attempts — Unity engine (lab token) or app.
+router.post('/voice', labOrUser, voiceLimiter, c.labVoice);
 router.post('/attempts', labOrUser, c.startAttempt);
 router.patch('/attempts/:clientId', labOrUser, c.updateAttempt);
 router.get('/attempts/me', labOrUser, c.myAttempts);

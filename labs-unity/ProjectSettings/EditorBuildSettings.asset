@@ -21,6 +21,9 @@ EditorBuildSettings:
     path: Assets/ECHLabs/Scenes/CyberSOC.unity
     guid: f9f161d8e1c60ee4299f33db4a948dd4
   - enabled: 1
+    path: Assets/ECHLabs/Scenes/NursingLab.unity
+    guid: 838294621d3c26f41b5d676d894a9175
+  - enabled: 1
     path: Assets/ECHLabs/Scenes/PhysicsLab.unity
     guid: fa5a1ea3b2db69d40842ff7a7febbac2
   - enabled: 1

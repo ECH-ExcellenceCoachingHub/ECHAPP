@@ -43,7 +43,7 @@ class _NewDesktopBrandPanel extends StatelessWidget {
           Opacity(
             opacity: 0.06,
             child: Image.asset(
-              'assets/onboading desktop.png',
+              'assets/onboarding_desktop.webp',
               fit: BoxFit.cover,
             ),
           ),
@@ -224,7 +224,7 @@ class _NewDesktopBrandPanel extends StatelessWidget {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(16),
                     child: Image.asset(
-                      'assets/Course app-bro.png',
+                      'assets/course_app.webp',
                       fit: BoxFit.contain,
                       alignment: Alignment.bottomCenter,
                       errorBuilder: (c, e, s) => const SizedBox.shrink(),

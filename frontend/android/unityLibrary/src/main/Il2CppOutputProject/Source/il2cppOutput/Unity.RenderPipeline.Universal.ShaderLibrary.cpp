@@ -72,14 +72,6 @@ struct DebugMipInfoMode_tACC9FBFB82079F41CF4483FC6748825CE96FB97C
 {
 	int32_t ___value__;
 };
-struct DebugMipMapModeTerrainTexture_t3A80BFE9B1F3F898C29CC9FE8FB85F788B7D7316 
-{
-	int32_t ___value__;
-};
-struct DebugMipMapStatusMode_tC1F2BB03B3FB0335947B7F49D21C56E1FB237997 
-{
-	int32_t ___value__;
-};
 struct DebugOverdrawMode_tD0722D3AB7D89146717E9CFD7703F18E6C728ACE 
 {
 	int32_t ___value__;
@@ -104,10 +96,6 @@ struct HDRDebugMode_tDAFCB753D916E35C7B9584A0D07B61B7C9B5739A
 {
 	int32_t ___value__;
 };
-struct PixelValidationChannels_t13AF5414D31D7587054690DE7DA1EE9128AAF112 
-{
-	int32_t ___value__;
-};
 struct LightData_tAC4023737E9903DE3F96B993AA323E062ABCB9ED 
 {
 	Vector4_t58B63D32F48C0DBF50DE2C60794C4676C80EDBE3 ___position;
@@ -123,30 +111,6 @@ struct LightData_tAC4023737E9903DE3F96B993AA323E062ABCB9ED
 
 
 
-#ifdef __clang__
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Winvalid-offsetof"
-#pragma clang diagnostic ignored "-Wunused-variable"
-#endif
-#ifdef __clang__
-#pragma clang diagnostic pop
-#endif
-#ifdef __clang__
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Winvalid-offsetof"
-#pragma clang diagnostic ignored "-Wunused-variable"
-#endif
-#ifdef __clang__
-#pragma clang diagnostic pop
-#endif
-#ifdef __clang__
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Winvalid-offsetof"
-#pragma clang diagnostic ignored "-Wunused-variable"
-#endif
-#ifdef __clang__
-#pragma clang diagnostic pop
-#endif
 #ifdef __clang__
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Winvalid-offsetof"

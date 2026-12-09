@@ -1,0 +1,198 @@
+{
+  "name": "NursingLab",
+  "title": "ECH Nursing Skills Lab",
+  "size": [
+    11,
+    3.2,
+    8.5
+  ],
+  "style": "bright",
+  "spawn": {
+    "pos": [
+      0,
+      1.62,
+      -3.1
+    ],
+    "yaw": 0
+  },
+  "benches": [
+    {
+      "id": "trolleyA",
+      "pos": [
+        1.3,
+        0,
+        1.0
+      ],
+      "yaw": -90,
+      "length": 1.5,
+      "riser": false
+    },
+    {
+      "id": "benchB",
+      "pos": [
+        2.6,
+        0,
+        3.5
+      ],
+      "yaw": 180,
+      "length": 2.4,
+      "riser": true
+    }
+  ],
+  "shelves": [
+    {
+      "id": "shelf",
+      "pos": [
+        2.6,
+        1.28,
+        3.92
+      ],
+      "yaw": 180,
+      "count": 2,
+      "spacing": 0.9
+    }
+  ],
+  "stations": {
+    "bed.1": {
+      "kind": "bed",
+      "pos": [
+        -0.6,
+        0,
+        1.6
+      ],
+      "yaw": 180
+    },
+    "ppe.rack": {
+      "kind": "ppe",
+      "pos": [
+        -4.6,
+        0,
+        -2.2
+      ],
+      "yaw": 90
+    },
+    "sink": {
+      "kind": "sink",
+      "pos": [
+        -4.0,
+        0,
+        3.6
+      ],
+      "yaw": 180
+    },
+    "floor.1": {
+      "kind": "floor",
+      "pos": [
+        -2.0,
+        0,
+        1.4
+      ],
+      "yaw": 90
+    },
+    "floor.2": {
+      "kind": "floor",
+      "pos": [
+        -2.0,
+        0,
+        0.2
+      ],
+      "yaw": 90
+    },
+    "floor.3": {
+      "kind": "floor",
+      "pos": [
+        3.8,
+        0,
+        -1.0
+      ],
+      "yaw": -90
+    },
+    "store.cupboard": {
+      "kind": "store",
+      "pos": [
+        -5.15,
+        0,
+        0.4
+      ],
+      "yaw": 90
+    }
+  },
+  "props": [
+    {
+      "kind": "display",
+      "pos": [
+        0,
+        0,
+        4.17
+      ],
+      "yaw": 180,
+      "text": "ECH Nursing Skills Lab"
+    },
+    {
+      "kind": "windows",
+      "wall": "east"
+    },
+    {
+      "kind": "plant",
+      "pos": [
+        4.9,
+        0,
+        -3.6
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "name": "overview",
+      "pos": [
+        -4.0,
+        2.2,
+        -3.4
+      ],
+      "look": [
+        0,
+        0.8,
+        1.2
+      ]
+    },
+    {
+      "name": "bedside",
+      "pos": [
+        0.9,
+        1.5,
+        -0.6
+      ],
+      "look": [
+        -0.6,
+        0.7,
+        1.6
+      ]
+    },
+    {
+      "name": "store",
+      "pos": [
+        -2.5500000000000003,
+        1.6,
+        -1.2000000000000002
+      ],
+      "look": [
+        -5.15,
+        1.0,
+        0.4
+      ]
+    },
+    {
+      "name": "patient",
+      "pos": [
+        0.25,
+        1.3,
+        0.3
+      ],
+      "look": [
+        -0.6,
+        0.76,
+        0.9
+      ]
+    }
+  ]
+}

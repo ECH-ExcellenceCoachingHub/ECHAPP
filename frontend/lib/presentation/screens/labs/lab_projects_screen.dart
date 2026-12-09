@@ -94,6 +94,14 @@ Future<void> startNewExperiment(BuildContext context, WidgetRef ref, {String? en
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('How do you want to start?', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
+          if (LabRoom.of(room).hasStore)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.meeting_room_rounded, size: 32, color: Color(0xFF10B981)),
+              title: const Text('Enter the lab (recommended)', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Walk in like a real lab: take what you need from the store cupboard, experiment freely and keep a lab notebook.'),
+              onTap: () => Navigator.of(ctx).pop('open'),
+            ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.construction_rounded, size: 32),
@@ -113,6 +121,10 @@ Future<void> startNewExperiment(BuildContext context, WidgetRef ref, {String? en
     ),
   );
   if (how == null || !context.mounted) return;
+  if (how == 'open') {
+    await enterOpenLab(context, ref, room);
+    return;
+  }
   if (how == 'blank') {
     context.push('/labs/projects/new', extra: {'spec': {'environment': room, 'title': '', 'equipment': [], 'steps': []}});
     return;
@@ -133,6 +145,16 @@ Future<void> startNewExperiment(BuildContext context, WidgetRef ref, {String? en
     if (!context.mounted) return;
     Navigator.of(context, rootNavigator: true).pop();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+  }
+}
+
+/// Opens the student's open lab for a room (store cupboard + notebook) and launches it.
+Future<void> enterOpenLab(BuildContext context, WidgetRef ref, String environment) async {
+  try {
+    final id = await ref.read(labServiceProvider).openLab(environment);
+    if (context.mounted) context.push('/lab/$id');
+  } catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not open the lab: $e')));
   }
 }
 

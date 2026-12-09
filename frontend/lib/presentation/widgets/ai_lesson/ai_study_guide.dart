@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:excellencecoachinghub/widgets/rich_message_content.dart';
+import 'package:excellencecoachinghub/widgets/rich_content/content_blocks.dart' show mathPattern;
 import 'ai_activities.dart';
 
 /// Colours used by the study guide so it fits the host screen (light/dark).
@@ -172,7 +173,7 @@ class _AiStudyGuideViewState extends State<AiStudyGuideView> {
                           children: [
                             Icon(Icons.check_circle, size: 18, color: p.accent),
                             const SizedBox(width: 10),
-                            Expanded(child: Text(o, style: TextStyle(fontSize: 14, height: 1.5, color: p.text))),
+                            Expanded(child: AiText(o, isDark: p.isDark, style: TextStyle(fontSize: 14, height: 1.5, color: p.text))),
                           ],
                         ),
                       ))
@@ -451,7 +452,7 @@ class _NumberedRow extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(child: Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(text, style: TextStyle(fontSize: 14, height: 1.55, color: palette.text)),
+            child: AiText(text, isDark: palette.isDark, style: TextStyle(fontSize: 14, height: 1.55, color: palette.text)),
           )),
         ],
       ),
@@ -607,6 +608,84 @@ class AiMarkdown extends StatelessWidget {
   }
 }
 
+/// A formula variable as maths: `\alpha` or `v_0` render as symbols.
+String _symbolTex(String s) {
+  final t = s.trim();
+  if (t.isEmpty || mathPattern.hasMatch(t)) return t;
+  return '\\($t\\)';
+}
+
+/// A short piece of guide text (a key point, tip, definition, label...).
+/// Plain words render as a normal [Text]; text holding maths such as
+/// `\( \frac{a}{b} \)`, `$x^2$` or `\ce{H2O}`, or Markdown emphasis, renders
+/// as typeset maths, so fractions, roots and set symbols look like they do on
+/// paper instead of showing the raw LaTeX code.
+class AiText extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final bool isDark;
+  final TextAlign? textAlign;
+  const AiText(this.text, {super.key, required this.style, required this.isDark, this.textAlign});
+
+  // Also true for bare maths (A \cup B, x^2, 3/4), which RichMessageContent
+  // wraps before typesetting.
+  static bool needsRichRendering(String s) =>
+      mathPattern.hasMatch(normalizeMathText(s)) || s.contains(r'\ce{') || s.contains('**') || s.contains('`');
+
+  @override
+  Widget build(BuildContext context) {
+    if (!needsRichRendering(text)) return Text(text, style: style, textAlign: textAlign);
+    final bold = (style.fontWeight?.value ?? 400) >= 600 && !text.contains('**');
+    final rich = RichMessageContent(
+      data: bold ? '**${text.trim()}**' : text,
+      textColor: style.color ?? DefaultTextStyle.of(context).style.color ?? Colors.black,
+      isDark: isDark,
+      fontSize: style.fontSize ?? 14,
+      inlineOnly: true,
+    );
+    if (textAlign == TextAlign.center) return Center(child: rich);
+    return rich;
+  }
+}
+
+/// The study guide as plain prose for "Read aloud": every section in reading
+/// order, with headings spoken as their own phrase. Maths stays as LaTeX here;
+/// [speakableText] (applied by the voice) turns it into words.
+String studyGuideSpeechText(Map<String, dynamic> c) {
+  final out = StringBuffer();
+  void section(String heading, Iterable<String> lines) {
+    final items = lines.map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    if (items.isEmpty) return;
+    if (heading.isNotEmpty) out.writeln('$heading.');
+    for (final l in items) {
+      out.writeln(RegExp(r'[.!?:;]$').hasMatch(l) ? l : '$l.');
+    }
+    out.writeln();
+  }
+
+  String mathOf(String expr) {
+    final e = expr.trim();
+    if (e.isEmpty || mathPattern.hasMatch(e)) return e;
+    return '\\($e\\)';
+  }
+
+  section('', [_s(c['summary'])]);
+  section('What you will learn', _strings(c['learningObjectives']));
+  // Notes are Markdown; drop image syntax so links are not read out.
+  final notes = _s(c['notes']).replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '');
+  section('Lesson notes', [notes]);
+  section('Key points to remember', _strings(c['keyPoints']));
+  section('Key terms', _maps(c['keyTerms']).map((t) => '${_s(t['term'])}: ${_s(t['definition'])}'));
+  section('Formulas', _maps(c['formulas']).map((f) {
+    final name = _s(f['name']).isEmpty ? 'Formula' : _s(f['name']);
+    return '$name: ${mathOf(_s(f['expression']))}. ${_s(f['explanation'])}';
+  }));
+  section('Worked examples', _maps(c['examples']).map((e) => '${_s(e['title'])}. ${_s(e['body'])}'));
+  section('Exam tips', _strings(c['examTips']));
+  section('Common mistakes', _strings(c['commonMistakes']));
+  return out.toString().trim();
+}
+
 class _KeyTerms extends StatelessWidget {
   final List<Map<String, dynamic>> terms;
   final AiGuidePalette palette;
@@ -638,12 +717,12 @@ class _KeyTerms extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text(_s(t['term']), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: palette.text))),
+                      Expanded(child: AiText(_s(t['term']), isDark: palette.isDark, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: palette.text))),
                       if (page is num) Text('$pageLabel ${page.toInt()}', style: TextStyle(fontSize: 11, color: palette.muted)),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text(_s(t['definition']), style: TextStyle(fontSize: 13.5, height: 1.5, color: palette.text)),
+                  AiText(_s(t['definition']), isDark: palette.isDark, style: TextStyle(fontSize: 13.5, height: 1.5, color: palette.text)),
                   if (onAskAi != null)
                     Align(
                       alignment: Alignment.centerRight,
@@ -690,7 +769,8 @@ class _FormulaCard extends StatelessWidget {
               const Icon(Icons.functions, color: purple, size: 20),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(_s(formula['name']).isEmpty ? 'Formula' : _s(formula['name']),
+                child: AiText(_s(formula['name']).isEmpty ? 'Formula' : _s(formula['name']),
+                    isDark: palette.isDark,
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: palette.text)),
               ),
               if (page is num) Text('$pageLabel ${page.toInt()}', style: TextStyle(fontSize: 11, color: palette.muted)),
@@ -719,9 +799,9 @@ class _FormulaCard extends StatelessWidget {
                     children: [
                       SizedBox(
                         width: 56,
-                        child: Text(_s(v['symbol']), style: TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w700, color: palette.text)),
+                        child: AiText(_symbolTex(_s(v['symbol'])), isDark: palette.isDark, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: palette.text)),
                       ),
-                      Expanded(child: Text(_s(v['meaning']), style: TextStyle(fontSize: 13.5, color: palette.muted, height: 1.4))),
+                      Expanded(child: AiText(_s(v['meaning']), isDark: palette.isDark, style: TextStyle(fontSize: 13.5, color: palette.muted, height: 1.4))),
                     ],
                   ),
                 )),
@@ -772,7 +852,8 @@ class _ExampleTile extends StatelessWidget {
             backgroundColor: const Color(0xFFFEF3C7),
             child: Text('$index', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFB45309))),
           ),
-          title: Text(_s(example['title']).isEmpty ? 'Example $index' : _s(example['title']),
+          title: AiText(_s(example['title']).isEmpty ? 'Example $index' : _s(example['title']),
+              isDark: palette.isDark,
               style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: palette.text)),
           subtitle: page is num ? Text('From $pageLabel ${page.toInt()}', style: TextStyle(fontSize: 11.5, color: palette.muted)) : null,
           expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
@@ -828,7 +909,7 @@ class _Callout extends StatelessWidget {
                   children: [
                     Padding(padding: const EdgeInsets.only(top: 7), child: Icon(Icons.circle, size: 6, color: color)),
                     const SizedBox(width: 10),
-                    Expanded(child: Text(t, style: TextStyle(fontSize: 13.5, height: 1.55, color: palette.text))),
+                    Expanded(child: AiText(t, isDark: palette.isDark, style: TextStyle(fontSize: 13.5, height: 1.55, color: palette.text))),
                   ],
                 ),
               )),
@@ -903,8 +984,9 @@ class _FlashcardsState extends State<_Flashcards> {
                   Text(_showBack ? 'ANSWER' : 'QUESTION',
                       style: const TextStyle(color: Colors.white70, fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 10),
-                  Text(
+                  AiText(
                     _s(_showBack ? card['back'] : card['front']),
+                    isDark: true,
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.45, fontWeight: FontWeight.w600),
                   ),
@@ -1075,12 +1157,12 @@ class _FlowVisual extends StatelessWidget {
             children: [
               CircleAvatar(radius: 11, backgroundColor: color, child: Text('${i + 1}', style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w700))),
               const SizedBox(width: 8),
-              Flexible(child: Text(_s(step['label']), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: palette.text))),
+              Flexible(child: AiText(_s(step['label']), isDark: palette.isDark, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: palette.text))),
             ],
           ),
           if (_s(step['detail']).isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(_s(step['detail']), textAlign: center ? TextAlign.center : TextAlign.start, style: TextStyle(fontSize: 12.5, height: 1.45, color: palette.muted)),
+            AiText(_s(step['detail']), isDark: palette.isDark, textAlign: center ? TextAlign.center : TextAlign.start, style: TextStyle(fontSize: 12.5, height: 1.45, color: palette.muted)),
           ],
         ],
       ),
@@ -1212,8 +1294,9 @@ class _ComparisonVisual extends StatelessWidget {
                 for (var i = 0; i < columns.length; i++)
                   Padding(
                     padding: const EdgeInsets.all(10),
-                    child: Text(
+                    child: AiText(
                       i < rows[r].length ? rows[r][i] : '',
+                      isDark: palette.isDark,
                       style: TextStyle(fontSize: 13, height: 1.45, color: palette.text, fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w400),
                     ),
                   ),
@@ -1269,10 +1352,10 @@ class _TimelineVisual extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_s(events[i]['label']), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: palette.accent)),
+                        AiText(_s(events[i]['label']), isDark: palette.isDark, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: palette.accent)),
                         if (_s(events[i]['detail']).isNotEmpty) ...[
                           const SizedBox(height: 3),
-                          Text(_s(events[i]['detail']), style: TextStyle(fontSize: 13.5, height: 1.5, color: palette.text)),
+                          AiText(_s(events[i]['detail']), isDark: palette.isDark, style: TextStyle(fontSize: 13.5, height: 1.5, color: palette.text)),
                         ],
                       ],
                     ),
@@ -1358,13 +1441,13 @@ class _HierarchyVisual extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(_s(node['label']), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: palette.text)),
+          AiText(_s(node['label']), isDark: palette.isDark, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: palette.text)),
           for (final k in kids) ...[
             const SizedBox(height: 5),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Padding(padding: const EdgeInsets.only(top: 6), child: Icon(Icons.circle, size: 6, color: color)),
               const SizedBox(width: 6),
-              Expanded(child: Text(_s(k['label']), style: TextStyle(fontSize: 12.5, height: 1.4, color: palette.text))),
+              Expanded(child: AiText(_s(k['label']), isDark: palette.isDark, style: TextStyle(fontSize: 12.5, height: 1.4, color: palette.text))),
             ]),
             for (final g in _maps(k['children']))
               Padding(

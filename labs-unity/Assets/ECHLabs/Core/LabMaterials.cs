@@ -30,7 +30,7 @@ namespace ECHLabs.Core
             { "pondweed", 1.8 }, { "slide", 4.6 },
         };
 
-        static double Cooling(string type) => type switch { "test_tube" => 0.012, "evaporating_dish" => 0.01, "reagent_bottle" => 0.002, "measuring_cylinder" => 0.005, _ => 0.004 };
+        static double Cooling(string type) => Inventory.Get(type)?.Sim?["cooling"] != null ? Inventory.Get(type).SimNumber("cooling", 0.004) : type switch { "test_tube" => 0.012, "evaporating_dish" => 0.01, "reagent_bottle" => 0.002, "measuring_cylinder" => 0.005, _ => 0.004 };
 
         /// <summary>Creates the contents of a container from its scenario init (solution, conc, volume).</summary>
         public static void InitMixture(EquipmentSpec spec, LabWorld w, double volumeMl)
@@ -63,6 +63,22 @@ namespace ECHLabs.Core
                     if (heater == "bunsen_burner" && w.Bool(on, "lit")) heatW += 120 + 260 * w.Num(on, "airHole");
                     if (heater == "water_bath" && w.Bool(on, "on")) bath = w.Num(on, "temperatureC", Chem.RoomC);
                     if (heater == "water_bath" && !w.Bool(on, "on")) bath = w.Num(on, "temperatureC", Chem.RoomC);
+                    // Inventory heaters and baths; a container on a tripod/gauze/stand is heated by what is under it.
+                    bool IsHeat(string x) => x != null && w.Logic.TryGetValue(x, out var hl) && (hl is IHeatSource || hl is IBathSource || hl is HotPlateLogic || hl is BunsenLogic);
+                    for (int hop = 0; on != null && hop < 3; hop++)
+                    {
+                        if (w.Logic.TryGetValue(on, out var l))
+                        {
+                            if (l is IHeatSource hs) { heatW += hs.HeatW(w); break; }
+                            if (l is IBathSource bs) { bath = bs.BathC(w); break; }
+                            if (hop > 0 && l is BunsenLogic) { if (w.Bool(on, "lit")) heatW += 120 + 260 * w.Num(on, "airHole"); break; }
+                            if (hop > 0 && l is HotPlateLogic) { if (w.Bool(on, "on")) heatW += w.Num(on, "powerW") * 0.7; break; }
+                            if (hop == 0 && (l is BunsenLogic || l is HotPlateLogic)) break; // counted above
+                        }
+                        // A support (tripod + gauze, stand, clamp) passes on the heat of what is under it.
+                        string under = w.Definition.Equipment.Select(e => e.Id).FirstOrDefault(x => x != id && w.Str(x, "placedIn") == on && IsHeat(x));
+                        on = under ?? w.Str(on, "placedIn");
+                    }
                 }
                 // Objects immersed in a measuring cylinder push the level up.
                 if (type == "measuring_cylinder")
@@ -305,8 +321,12 @@ namespace ECHLabs.Core
         }
     }
 
-    public sealed class BalanceLogic : StaticLogic
+    public class BalanceLogic : StaticLogic
     {
+        readonly int decimals;
+        public BalanceLogic() : this(2) { }
+        /// <summary>A balance reading to this many decimal places (top-pan 0.01 g, analytical 0.001 g, kitchen 1 g).</summary>
+        public BalanceLogic(int decimals) { this.decimals = Math.Max(0, Math.Min(4, decimals)); }
         public override void Init(EquipmentSpec spec, LabWorld w) { base.Init(spec, w); w.Set(Id, "tare", 0.0); w.Set(Id, "reading", 0.0); w.Set(Id, "grossG", 0.0); }
 
         public static double MassOf(LabWorld w, string id)
@@ -317,6 +337,13 @@ namespace ECHLabs.Core
             var mix = w.MixtureOf(id);
             if (mix != null) m += mix.MassG;
             if (spec.Type == "metal_block" || spec.Type == "potato_cylinder") m += w.Num(id, "massG");
+            else if (mix == null && Inventory.TryGet(spec.Type, out var it) && it.Arch != null)
+            {
+                // Inventory items: a mass that changes (fuel burnt, specimen dried) is in state; otherwise the catalogue mass.
+                double s = w.Num(id, "massG", double.NaN);
+                if (!double.IsNaN(s)) m = s + (it.Arch == "vessel" ? m : 0);
+                else if (!Materials.EmptyMassG.ContainsKey(spec.Type)) m += it.MassG;
+            }
             return m;
         }
 
@@ -330,7 +357,8 @@ namespace ECHLabs.Core
             double gross = 0;
             foreach (var e in w.Definition.Equipment) if (w.Str(e.Id, "placedIn") == Id) gross += MassOf(w, e.Id);
             w.Set(Id, "grossG", gross);
-            w.Set(Id, "reading", Math.Round(gross - w.Num(Id, "tare"), 2));
+            w.Set(Id, "reading", Math.Round(gross - w.Num(Id, "tare"), decimals));
+            w.Set(Id, "display", (gross - w.Num(Id, "tare")).ToString("F" + decimals, CultureInfo.InvariantCulture) + " g");
         }
     }
 

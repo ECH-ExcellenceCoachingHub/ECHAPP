@@ -184,6 +184,75 @@ namespace ECHLabs.EditorTools
             AssetDatabase.SaveAssets();
         }
 
+        // ── Store inventory materials (names used by catalog.json models) ─────
+        public static Material PlasticRed => Lit("Plastic_Red", new Color(0.80f, 0.12f, 0.10f), 0.5f);
+        public static Material PlasticYellow => Lit("Plastic_Yellow", new Color(0.98f, 0.80f, 0.12f), 0.5f);
+        public static Material PlasticGreen => Lit("Plastic_Green", new Color(0.10f, 0.58f, 0.30f), 0.5f);
+        public static Material PlasticOrange => Lit("Plastic_Orange", new Color(0.97f, 0.48f, 0.10f), 0.5f);
+        public static Material PlasticPurple => Lit("Plastic_Purple", new Color(0.45f, 0.25f, 0.70f), 0.5f);
+        public static Material PlasticPink => Lit("Plastic_Pink", new Color(0.95f, 0.45f, 0.62f), 0.5f);
+        public static Material PlasticBlack => Lit("Plastic_Black", new Color(0.06f, 0.06f, 0.07f), 0.45f);
+        public static Material PlasticBeige => Lit("Plastic_Beige", new Color(0.88f, 0.82f, 0.70f), 0.4f);
+        public static Material PlasticLight => Lit("Plastic_LightGrey", new Color(0.78f, 0.80f, 0.83f), 0.5f);
+        public static Material PlasticClear => Glass("Plastic_Clear", new Color(0.88f, 0.92f, 0.96f, 0.35f), 0.85f);
+        public static Material Skin => Lit("Manikin_Skin", new Color(0.62f, 0.44f, 0.33f), 0.35f);
+        public static Material Paper => Lit("Paper", new Color(0.96f, 0.95f, 0.91f), 0.1f);
+        public static Material Cork => Lit("Cork", new Color(0.70f, 0.52f, 0.33f), 0.15f);
+        public static Material Agar => Glass("Agar", new Color(0.92f, 0.80f, 0.45f, 0.75f), 0.9f);
+        public static Material Aluminium => Lit("Aluminium", new Color(0.82f, 0.83f, 0.85f), 0.65f, 1f);
+        public static Material Copper => Lit("Copper", new Color(0.78f, 0.45f, 0.28f), 0.7f, 1f);
+        public static Material Lead => Lit("Lead", new Color(0.36f, 0.37f, 0.40f), 0.4f, 1f);
+        public static Material Mattress => Lit("Mattress_Blue", new Color(0.22f, 0.38f, 0.58f), 0.3f);
+
+        /// <summary>A material by the short name used in catalog.json models ("glass", "steel", "skin"…).</summary>
+        public static Material Named(string key)
+        {
+            switch ((key ?? "").ToLowerInvariant())
+            {
+                case "glass": return GlassClear;
+                case "amber": return GlassAmber;
+                case "lens": return GlassLens;
+                case "clear": return PlasticClear;
+                case "white": return PlasticWhite;
+                case "graphite": return PlasticGraphite;
+                case "blue": return PlasticBlue;
+                case "accentblue": return AccentBlue;
+                case "rubber": return Rubber;
+                case "steel": return SteelBrushed;
+                case "steeldark": return SteelDark;
+                case "brass": return Brass;
+                case "fabric": return Fabric;
+                case "wood": return Wood;
+                case "ceramic": return Ceramic;
+                case "board": return BoardGreen;
+                case "beige": return PlasticBeige;
+                case "light": return PlasticLight;
+                case "red": return PlasticRed;
+                case "yellow": return PlasticYellow;
+                case "green": return PlasticGreen;
+                case "orange": return PlasticOrange;
+                case "purple": return PlasticPurple;
+                case "pink": return PlasticPink;
+                case "black": return PlasticBlack;
+                case "skin": return Skin;
+                case "paper": return Paper;
+                case "cork": return Cork;
+                case "agar": return Agar;
+                case "alu": return Aluminium;
+                case "copper": return Copper;
+                case "lead": return Lead;
+                case "mattress": return Mattress;
+                default: return PlasticWhite;
+            }
+        }
+
+        /// <summary>A glowing indicator / flame colour ("#22c55e").</summary>
+        public static Material Emissive(string hex, float strength = 3f)
+        {
+            if (!ColorUtility.TryParseHtmlString(hex ?? "#22c55e", out var c)) c = Color.green;
+            return Lit("Glow_" + (hex ?? "green").TrimStart('#'), c, 0.8f, 0, c * strength);
+        }
+
         [MenuItem("ECH Labs/Rebuild materials")]
         public static void BuildAll()
         {
@@ -191,6 +260,7 @@ namespace ECHLabs.EditorTools
             _ = Rubber; _ = SteelBrushed; _ = SteelDark; _ = Brass; _ = EpoxyBlack; _ = CabinetWhite; _ = FloorTerrazzo; _ = WallPaint;
             _ = Ceiling; _ = AccentEmerald; _ = AccentBlue; _ = LightPanel; _ = Screen; _ = LedGreen; _ = LedRed; _ = Fabric; _ = Wood;
             _ = Ceramic; _ = BoardGreen; _ = ResistorBeige; _ = WireRed; _ = WireBlack; _ = Reticle; _ = Laser;
+            foreach (var n in new[] { "red", "yellow", "green", "orange", "purple", "pink", "black", "beige", "light", "clear", "skin", "paper", "cork", "agar", "alu", "copper", "lead", "mattress" }) _ = Named(n);
             BuildRuntimeFx();
             AssetDatabase.SaveAssets();
         }

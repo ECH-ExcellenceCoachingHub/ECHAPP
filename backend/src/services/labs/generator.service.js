@@ -17,12 +17,14 @@ const SUBJECT_TO_ENV = {
   cybersecurity: 'CyberSOC',
   networking: 'ServerRoom',
   coding: 'CodingBench',
+  nursing: 'NursingLab',
 };
 
 const TECH_PATTERNS = [
   ['cybersecurity', /\b(cyber ?security|phishing|firewall|malware|incident response|intrusion|penetration|encryption)\b/i],
   ['networking', /\b(network(ing)?|subnet\w*|router|switch(es)?|tcp\/ip|ip address\w*|ethernet|ping|traceroute)\b/i],
   ['coding', /\b(programming|coding|python|javascript|algorithm\w*|machine learning|data science)\b/i],
+  ['nursing', /\b(nursing|nurse|midwi\w+|vital signs|patient care|wound care|injections?|cannula\w*|infusions?|medication administration|first aid|cpr|resuscitation)\b/i],
 ];
 
 /** Lab subject for a lesson, or null when no lab family fits. */
@@ -42,7 +44,11 @@ function slugify(text) {
 
 function buildPrompt({ lesson, subject, environment, errors, previous }) {
   const env = catalog.environments[environment];
-  const equipment = Object.fromEntries(Object.entries(catalog.equipment).map(([k, v]) => [k, { intents: v.intents, state: v.state, init: v.init }]));
+  // Rooms with a store cupboard offer only their stock (the catalog holds hundreds of items).
+  const stocked = env.store ? new Set(env.store) : null;
+  const equipment = Object.fromEntries(Object.entries(catalog.equipment)
+    .filter(([k, v]) => (stocked ? stocked.has(k) : !v.arch))
+    .map(([k, v]) => [k, { intents: v.intents, state: v.state, init: v.init }]));
   const models = Object.fromEntries(Object.entries(catalog.models));
   const notes = String(lesson.notes || lesson.description || '').slice(0, 9000);
 

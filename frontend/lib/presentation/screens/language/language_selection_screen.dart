@@ -406,7 +406,7 @@ class _LanguageSelectionScreenState extends ConsumerState<LanguageSelectionScree
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Image.asset(
-                'assets/Course app-bro.png',
+                'assets/course_app.webp',
                 fit: BoxFit.contain,
                 alignment: Alignment.bottomCenter,
                 errorBuilder: (c, e, s) => const SizedBox.shrink(),

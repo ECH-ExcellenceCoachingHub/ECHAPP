@@ -38,6 +38,7 @@ class RichMessageContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final data = normalizeMathText(this.data);
     if (inlineOnly) {
       return _MarkdownPart(
         data: convertChemInText(data),
@@ -209,7 +210,7 @@ ExtractedMath extractMath(String input, {bool inlineOnly = false}) {
   String replaceIn(String chunk) {
     return chunk.replaceAllMapped(mathPattern, (m) {
       final display = m.group(1) ?? m.group(2);
-      final tex = (display ?? m.group(3) ?? m.group(4) ?? '').trim();
+      final tex = cleanTex((display ?? m.group(3) ?? m.group(4) ?? '').trim());
       if (tex.isEmpty) return m.group(0)!;
       formulas.add(tex);
       final id = formulas.length - 1;
@@ -272,13 +273,15 @@ class _MathBuilder extends MarkdownElementBuilder {
     final tex = formulas[id];
     final style = textStyle.merge(parentStyle).copyWith(height: 1.0);
 
+    // If the renderer cannot parse a formula, show it with real symbols
+    // (∪, ÷, √, ², π...) rather than the raw LaTeX code.
     Widget math(MathStyle mathStyle) => Math.tex(
           tex,
           mathStyle: mathStyle,
           textStyle: style,
           onErrorFallback: (_) => Text(
-            tex,
-            style: style.copyWith(fontFamily: 'monospace', fontSize: (style.fontSize ?? 15) - 1),
+            texToSymbols(tex),
+            style: style.copyWith(fontStyle: FontStyle.italic),
           ),
         );
 
@@ -316,10 +319,284 @@ class _MathBuilder extends MarkdownElementBuilder {
   }
 }
 
+// ─── Maths clean-up ─────────────────────────────────────────────────────────
+//
+// AI notes do not always wrap maths in \( \): they write bare LaTeX in the
+// middle of a sentence ("so A \cup B = ..."), plain powers ("x^2", "10^{-3}"),
+// numeric fractions ("3/4"), or doubled backslashes from JSON ("\\frac").
+// normalizeMathText finds those and wraps them so they are typeset.
+
+/// LaTeX commands that mark a run of bare maths in prose.
+const String _mathCmds =
+    'd?t?frac|sqrt|cup|cap|bigcup|bigcap|subseteq|subset|supseteq|supset|notin|in|ni|emptyset|varnothing|'
+    'times|div|cdot|pm|mp|leq?|geq?|neq?|approx|equiv|cong|sim|simeq|propto|infty|'
+    'sum|prod|int|oint|lim|log|ln|exp|sin|cos|tan|sec|csc|cot|arcsin|arccos|arctan|'
+    'alpha|beta|gamma|Gamma|delta|Delta|epsilon|varepsilon|zeta|eta|theta|Theta|iota|kappa|lambda|Lambda|'
+    'mu|nu|xi|Xi|pi|Pi|rho|sigma|Sigma|tau|upsilon|phi|Phi|varphi|chi|psi|Psi|omega|Omega|'
+    'angle|triangle|perp|parallel|degree|circ|prime|partial|nabla|'
+    'rightarrow|leftarrow|leftrightarrow|Rightarrow|Leftarrow|Leftrightarrow|to|mapsto|implies|iff|'
+    'forall|exists|setminus|neg|land|lor|oplus|otimes|ldots|cdots|dots|'
+    'overline|underline|vec|hat|bar|dot|mathbb|mathrm|mathbf|text|left|right|lt|gt|%';
+
+final RegExp _cmdRe = RegExp('\\\\(?:$_mathCmds)(?![a-zA-Z])');
+final RegExp _numberRe = RegExp(r'\d+(?:\.\d+)?');
+// No * or | : those are Markdown emphasis and table pipes.
+final RegExp _opRe = RegExp(r"[=+\-/<>^_(),'!:]");
+
+/// End of a balanced `{...}` or `[...]` group starting at [i], or -1.
+int _groupEnd(String s, int i) {
+  final open = s[i];
+  final close = open == '{' ? '}' : (open == '[' ? ']' : '');
+  if (close.isEmpty) return -1;
+  var depth = 0;
+  for (var j = i; j < s.length; j++) {
+    if (s[j] == '\\') {
+      j++;
+      continue;
+    }
+    if (s[j] == open) depth++;
+    if (s[j] == close && --depth == 0) return j + 1;
+  }
+  return -1;
+}
+
+bool _isLetter(String c) => RegExp(r'[A-Za-z]').hasMatch(c);
+
+/// Length of one maths token at [i] (command with its arguments, single
+/// letter, number, operator or brace group), or 0.
+int _mathToken(String s, int i) {
+  if (i >= s.length) return 0;
+  final cmd = _cmdRe.matchAsPrefix(s, i);
+  if (cmd != null) {
+    var end = cmd.end;
+    while (end < s.length && (s[end] == '{' || s[end] == '[')) {
+      final g = _groupEnd(s, end);
+      if (g < 0) break;
+      end = g;
+    }
+    return end - i;
+  }
+  final c = s[i];
+  if (c == '{') {
+    final g = _groupEnd(s, i);
+    return g < 0 ? 0 : g - i;
+  }
+  // Point names such as AB or ABC (geometry), not ordinary words.
+  final points = RegExp(r'[A-Z]{2,3}(?![A-Za-z])').matchAsPrefix(s, i);
+  if (points != null && (i == 0 || !_isLetter(s[i - 1]))) return points.end - i;
+  if (_isLetter(c)) {
+    // A lone letter (a variable), not part of a word.
+    final before = i > 0 && _isLetter(s[i - 1]);
+    final after = i + 1 < s.length && _isLetter(s[i + 1]);
+    return before || after ? 0 : 1;
+  }
+  final n = _numberRe.matchAsPrefix(s, i);
+  if (n != null) return n.end - i;
+  if (_opRe.hasMatch(c)) return 1;
+  return 0;
+}
+
+/// Wraps bare LaTeX runs in one prose segment (no code, no existing maths).
+String _wrapBareMath(String s) {
+  if (!s.contains('\\')) return s;
+  final out = StringBuffer();
+  var last = 0;
+  var i = 0;
+  while (i < s.length) {
+    final m = _cmdRe.firstMatch(s.substring(i));
+    if (m == null) break;
+    final cmdStart = i + m.start;
+    // Grow left over tokens: lone letters, numbers, operators, single spaces.
+    var start = cmdStart;
+    while (start > last) {
+      final c = s[start - 1];
+      if (c == ' ' && start - 2 >= last && s[start - 2] != ' ') {
+        final prev = s[start - 2];
+        if (_isLetter(prev) && start - 3 >= 0 && _isLetter(s[start - 3])) break;
+        if (!_isLetter(prev) && !RegExp(r'[0-9)}\]=+\-/<>^]').hasMatch(prev)) break;
+        start--;
+        continue;
+      }
+      if (RegExp(r'[0-9.=+\-/<>^(]').hasMatch(c) || c == ')') {
+        start--;
+        continue;
+      }
+      if (_isLetter(c) && !(start - 2 >= 0 && _isLetter(s[start - 2]))) {
+        start--;
+        continue;
+      }
+      break;
+    }
+    // Grow right token by token, allowing one space between tokens.
+    var end = cmdStart;
+    while (true) {
+      var p = end;
+      if (p < s.length && s[p] == ' ' && p > cmdStart) p++;
+      final len = _mathToken(s, p);
+      if (len == 0) break;
+      end = p + len;
+    }
+    // A list dash or quote marker at the start of a line is Markdown.
+    final lineStart = start > 0 ? s.lastIndexOf('\n', start - 1) + 1 : 0;
+    if (s.substring(lineStart, start).trim().isEmpty) {
+      while (start < end && RegExp(r'[-+>\s]').hasMatch(s[start])) {
+        start++;
+      }
+    }
+    // Trim spaces and sentence punctuation from the edges.
+    while (start < end && RegExp(r'[\s,.:!)]').hasMatch(s[start])) {
+      if (s[start] == ')' && s.substring(start, end).contains('(')) break;
+      start++;
+    }
+    while (end > start && RegExp(r"[\s,.:!'(]").hasMatch(s[end - 1])) {
+      end--;
+    }
+    if (end <= start) {
+      i = cmdStart + m.end - m.start;
+      continue;
+    }
+    out.write(s.substring(last, start));
+    out.write('\\(${s.substring(start, end)}\\)');
+    last = end;
+    i = end;
+  }
+  out.write(s.substring(last));
+  return out.toString();
+}
+
+final RegExp _powerRe = RegExp(r'(?<![\w\\{}^])([A-Za-z]{1,3}|\d+(?:\.\d+)?)\^(\{[^{}\s]{1,12}\}|-?\d+(?:\.\d+)?|[A-Za-z])(?![\w^])');
+final RegExp _fracRe = RegExp(r'(?<![\w/.\\])(\d{1,4})/(\d{1,4})(?![\w/.])');
+final RegExp _subscriptRe = RegExp(r'(?<![\w\\])([A-Za-z])_(\{[^{}\s]{1,8}\}|\d{1,2})(?![\w])');
+
+/// Prose segment: bare LaTeX, x^2, x_1 and 3/4 become typeset maths.
+String _normalizeProse(String s) {
+  s = _wrapBareMath(s);
+  String outsideMath(String text, String Function(String) f) {
+    final b = StringBuffer();
+    var last = 0;
+    for (final m in mathPattern.allMatches(text)) {
+      b.write(f(text.substring(last, m.start)));
+      b.write(m.group(0));
+      last = m.end;
+    }
+    b.write(f(text.substring(last)));
+    return b.toString();
+  }
+
+  return outsideMath(s, (t) {
+    t = t.replaceAllMapped(_powerRe, (m) => '\\(${m.group(1)}^{${_unbrace(m.group(2)!)}}\\)');
+    t = t.replaceAllMapped(_subscriptRe, (m) => '\\(${m.group(1)}_{${_unbrace(m.group(2)!)}}\\)');
+    t = t.replaceAllMapped(_fracRe, (m) => '\\(\\frac{${m.group(1)}}{${m.group(2)}}\\)');
+    return t;
+  });
+}
+
+String _unbrace(String s) => s.startsWith('{') && s.endsWith('}') ? s.substring(1, s.length - 1) : s;
+
+/// Makes the maths in a reply or note render: wraps bare LaTeX, powers,
+/// subscripts and numeric fractions, and repairs doubled backslashes.
+/// Code is left untouched; already-delimited maths is kept as it is.
+String normalizeMathText(String input) {
+  if (input.isEmpty) return input;
+  // Un-double JSON-escaped delimiters first: \\( x \\) becomes \( x \).
+  final undoubled = StringBuffer();
+  var last = 0;
+  for (final m in _codePattern.allMatches(input)) {
+    undoubled.write(_undoubleDelimiters(input.substring(last, m.start)));
+    undoubled.write(m.group(0));
+    last = m.end;
+  }
+  undoubled.write(_undoubleDelimiters(input.substring(last)));
+  final text = undoubled.toString();
+
+  final out = StringBuffer();
+  last = 0;
+  for (final m in _protectedPattern.allMatches(text)) {
+    out.write(_normalizeProse(text.substring(last, m.start)));
+    out.write(m.group(0));
+    last = m.end;
+  }
+  out.write(_normalizeProse(text.substring(last)));
+  return out.toString();
+}
+
+final RegExp _protectedPattern = RegExp('${_codePattern.pattern}|${mathPattern.pattern}');
+
+String _undoubleDelimiters(String s) =>
+    s.replaceAllMapped(RegExp(r'\\\\([()\[\]])'), (m) => '\\${m.group(1)}');
+
+/// Repairs a formula before typesetting: doubled backslashes from JSON and
+/// commands the renderer does not know.
+String cleanTex(String tex) {
+  var t = tex.replaceAll(RegExp(r'\\\\(?=[a-zA-Z])'), r'\');
+  const swaps = {
+    r'\degree': r'^{\circ}',
+    r'\textdegree': r'^{\circ}',
+    r'\celsius': r'^{\circ}\mathrm{C}',
+    r'\lt': '<',
+    r'\gt': '>',
+    r'\R': r'\mathbb{R}',
+    r'\N': r'\mathbb{N}',
+    r'\Z': r'\mathbb{Z}',
+    r'\Q': r'\mathbb{Q}',
+    r'\C': r'\mathbb{C}',
+    r'\implies': r'\Rightarrow',
+    r'\iff': r'\Leftrightarrow',
+  };
+  swaps.forEach((k, v) => t = t.replaceAll(RegExp('${RegExp.escape(k)}(?![a-zA-Z])'), v));
+  // A degree sign typed as ° or º works in text, but not after ^.
+  t = t.replaceAll(RegExp(r'\^\s*[°º]'), r'^{\circ}');
+  return t;
+}
+
+/// A formula written with Unicode symbols, for when it cannot be typeset.
+String texToSymbols(String tex) {
+  var s = tex;
+  const sup = {'0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '-': '⁻', '+': '⁺', 'n': 'ⁿ'};
+  const sub = {'0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉'};
+  final frac = RegExp(r'\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}');
+  for (var i = 0; i < 4 && frac.hasMatch(s); i++) {
+    s = s.replaceAllMapped(frac, (m) {
+      String wrap(String x) => x.length > 1 ? '($x)' : x;
+      return '${wrap(m.group(1)!)}⁄${wrap(m.group(2)!)}';
+    });
+  }
+  s = s.replaceAllMapped(RegExp(r'\\sqrt\s*\{([^{}]*)\}'), (m) => '√(${m.group(1)})');
+  s = s.replaceAll(RegExp(r'\^\s*\{?\\circ\}?'), '°');
+  const symbols = {
+    r'\cup': '∪', r'\cap': '∩', r'\subseteq': '⊆', r'\subset': '⊂', r'\supseteq': '⊇', r'\supset': '⊃',
+    r'\notin': '∉', r'\in': '∈', r'\emptyset': '∅', r'\varnothing': '∅', r'\setminus': '∖',
+    r'\times': '×', r'\div': '÷', r'\cdot': '·', r'\pm': '±', r'\mp': '∓',
+    r'\leq': '≤', r'\le': '≤', r'\geq': '≥', r'\ge': '≥', r'\neq': '≠', r'\ne': '≠',
+    r'\approx': '≈', r'\equiv': '≡', r'\cong': '≅', r'\sim': '∼', r'\propto': '∝', r'\infty': '∞',
+    r'\sum': '∑', r'\prod': '∏', r'\int': '∫', r'\partial': '∂', r'\nabla': '∇',
+    r'\rightarrow': '→', r'\to': '→', r'\leftarrow': '←', r'\Rightarrow': '⇒', r'\Leftrightarrow': '⇔',
+    r'\forall': '∀', r'\exists': '∃', r'\neg': '¬', r'\angle': '∠', r'\triangle': '△',
+    r'\perp': '⊥', r'\parallel': '∥', r'\circ': '°', r'\ldots': '…', r'\cdots': '⋯', r'\dots': '…',
+    r'\alpha': 'α', r'\beta': 'β', r'\gamma': 'γ', r'\Gamma': 'Γ', r'\delta': 'δ', r'\Delta': 'Δ',
+    r'\epsilon': 'ε', r'\varepsilon': 'ε', r'\theta': 'θ', r'\Theta': 'Θ', r'\lambda': 'λ', r'\Lambda': 'Λ',
+    r'\mu': 'μ', r'\pi': 'π', r'\Pi': 'Π', r'\rho': 'ρ', r'\sigma': 'σ', r'\Sigma': 'Σ', r'\tau': 'τ',
+    r'\phi': 'φ', r'\Phi': 'Φ', r'\omega': 'ω', r'\Omega': 'Ω', r'\%': '%',
+  };
+  symbols.forEach((k, v) => s = s.replaceAll(RegExp('${RegExp.escape(k)}(?![a-zA-Z])'), v));
+  s = s.replaceAllMapped(RegExp(r'\^\{([^{}]*)\}|\^(.)'), (m) {
+    final e = m.group(1) ?? m.group(2)!;
+    return e.split('').every(sup.containsKey) ? e.split('').map((c) => sup[c]).join() : '^($e)';
+  });
+  s = s.replaceAllMapped(RegExp(r'_\{([^{}]*)\}|_(.)'), (m) {
+    final e = m.group(1) ?? m.group(2)!;
+    return e.split('').every(sub.containsKey) ? e.split('').map((c) => sub[c]).join() : '_$e';
+  });
+  s = s.replaceAll(RegExp(r'\\(left|right|mathrm|mathbf|mathbb|text|displaystyle|,|;|!|quad|qquad)(?![a-zA-Z])'), '');
+  s = s.replaceAll(RegExp(r'\\[a-zA-Z]+'), '');
+  s = s.replaceAll(RegExp(r'[{}]'), '');
+  return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
 /// Plain-language version of a reply for text-to-speech: drops Markdown
 /// symbols and turns common LaTeX into words instead of reading "backslash".
 String speakableText(String input) {
-  var s = convertChemInText(input);
+  var s = convertChemInText(normalizeMathText(input));
   s = s.replaceAllMapped(RegExp(r'```\s*([\w-]*)[^\n]*\n[\s\S]*?(```|$)'), (m) {
     final lang = m.group(1)!.toLowerCase();
     if (const {'chart', 'graph', 'plot', 'function', 'functions'}.contains(lang)) return ' (see the chart) ';
@@ -347,8 +624,63 @@ String speakableText(String input) {
 String _texToWords(String tex) {
   // Strip sizing/formatting commands first so e.g. \left is not read as \le.
   var s = tex.replaceAll(
-      RegExp(r'\\(left|right|quad|qquad|text|mathrm|mathbf|operatorname|displaystyle)(?![a-zA-Z])'), ' ');
+      RegExp(r'\\(left|right|big|Big|bigg|Bigg|quad|qquad|text|textbf|mathrm|mathbf|mathit|operatorname|displaystyle|limits)(?![a-zA-Z])'), ' ');
+  s = s.replaceAll(RegExp(r'\^\s*\{?\\circ\}?|\\(text)?degree(?![a-zA-Z])|°'), ' degrees ');
+  s = s.replaceAll(r'\%', ' percent ');
+  // Fractions, innermost first, so \frac{\frac{a}{b}}{c} is read fully.
+  final frac = RegExp(r'\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}');
+  for (var i = 0; i < 4 && frac.hasMatch(s); i++) {
+    s = s.replaceAllMapped(frac, (m) => ' ${m.group(1)} over ${m.group(2)} ');
+  }
+  s = s.replaceAllMapped(RegExp(r'\\[dt]?frac\s*(\w)\s*(\w)'), (m) => ' ${m.group(1)} over ${m.group(2)} ');
+  s = s.replaceAllMapped(RegExp(r'\\sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}'), (m) => ' root ${m.group(1)} of ${m.group(2)} ');
   const words = {
+    r'\cup': ' union ',
+    r'\cap': ' intersection ',
+    r'\subseteq': ' is a subset of ',
+    r'\subset': ' is a subset of ',
+    r'\supseteq': ' is a superset of ',
+    r'\supset': ' is a superset of ',
+    r'\notin': ' is not in ',
+    r'\setminus': ' minus ',
+    r'\emptyset': ' the empty set ',
+    r'\varnothing': ' the empty set ',
+    r'\forall': ' for all ',
+    r'\exists': ' there exists ',
+    r'\cdots': ' and so on ',
+    r'\ldots': ' and so on ',
+    r'\dots': ' and so on ',
+    r'\sum': ' the sum of ',
+    r'\prod': ' the product of ',
+    r'\int': ' the integral of ',
+    r'\lim': ' the limit ',
+    r'\log': ' log ',
+    r'\ln': ' natural log ',
+    r'\sin': ' sine ',
+    r'\cos': ' cosine ',
+    r'\tan': ' tangent ',
+    r'\angle': ' angle ',
+    r'\triangle': ' triangle ',
+    r'\perp': ' is perpendicular to ',
+    r'\parallel': ' is parallel to ',
+    r'\propto': ' is proportional to ',
+    r'\equiv': ' is equivalent to ',
+    r'\sim': ' is similar to ',
+    r'\lt': ' less than ',
+    r'\gt': ' greater than ',
+    r'\mp': ' minus or plus ',
+    r'\Delta': ' delta ',
+    r'\delta': ' delta ',
+    r'\gamma': ' gamma ',
+    r'\lambda': ' lambda ',
+    r'\mu': ' mu ',
+    r'\sigma': ' sigma ',
+    r'\Sigma': ' sigma ',
+    r'\omega': ' omega ',
+    r'\Omega': ' omega ',
+    r'\rho': ' rho ',
+    r'\phi': ' phi ',
+    r'\epsilon': ' epsilon ',
     r'\Longleftrightarrow': ' if and only if ',
     r'\Leftrightarrow': ' if and only if ',
     r'\iff': ' if and only if ',
@@ -383,7 +715,13 @@ String _texToWords(String tex) {
   s = s.replaceAll(RegExp(r'\^\{?2\}?'), ' squared ');
   s = s.replaceAll(RegExp(r'\^\{?3\}?'), ' cubed ');
   s = s.replaceAllMapped(RegExp(r'\^\{([^}]*)\}|\^(\w)'), (m) => ' to the power ${m.group(1) ?? m.group(2)} ');
+  s = s.replaceAllMapped(RegExp(r'_\{([^}]*)\}|_(\w)'), (m) => ' sub ${m.group(1) ?? m.group(2)} ');
+  s = s.replaceAll('<=', ' less than or equal to ').replaceAll('>=', ' greater than or equal to ');
+  s = s.replaceAll('<', ' less than ').replaceAll('>', ' greater than ');
   s = s.replaceAll('=', ' equals ').replaceAll('+', ' plus ');
+  s = s.replaceAll(RegExp(r'(?<=[\w)}\s])-(?=[\s\w(\\{])'), ' minus ').replaceAll('-', ' negative ');
+  s = s.replaceAll('/', ' over ');
+  s = s.replaceAll(RegExp(r'[()\[\]]'), ' ');
   s = s.replaceAll(RegExp(r'\\[,;!]'), ' ');
   s = s.replaceAll(RegExp(r'\\[a-zA-Z]+'), ' ');
   s = s.replaceAll(RegExp(r'[{}_\\]'), ' ');

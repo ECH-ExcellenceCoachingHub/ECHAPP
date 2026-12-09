@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace ECHLabs.Core
 {
@@ -69,17 +70,7 @@ namespace ECHLabs.Core
         {
             Definition = def;
             Rng = new Random(seed == 0 ? Environment.TickCount : seed);
-            foreach (var eq in def.Equipment)
-            {
-                var state = new Dictionary<string, object>();
-                if (eq.Init != null)
-                    foreach (var kv in eq.Init)
-                        state[kv.Key] = kv.Value.Type == Newtonsoft.Json.Linq.JTokenType.String ? (object)kv.Value.ToString()
-                                      : kv.Value.Type == Newtonsoft.Json.Linq.JTokenType.Boolean ? (object)kv.Value.ToObject<bool>()
-                                      : kv.Value.Type == Newtonsoft.Json.Linq.JTokenType.Array ? (object)kv.Value.ToString()
-                                      : kv.Value.ToObject<double>();
-                Equipment[eq.Id] = state;
-            }
+            foreach (var eq in def.Equipment) Equipment[eq.Id] = StateFromInit(eq);
             foreach (var eq in def.Equipment)
             {
                 var logic = EquipmentLogics.Create(eq.Type);
@@ -88,6 +79,62 @@ namespace ECHLabs.Core
             }
             foreach (var kv in def.Variables) Variables[kv.Key] = new Dictionary<string, object>();
             VariableModels.UpdateAll(this);
+        }
+
+        static Dictionary<string, object> StateFromInit(EquipmentSpec eq)
+        {
+            var state = new Dictionary<string, object>();
+            if (eq.Init != null)
+                foreach (var kv in eq.Init)
+                {
+                    if (kv.Value == null || kv.Value.Type == Newtonsoft.Json.Linq.JTokenType.Null) { state[kv.Key] = null; continue; }
+                    state[kv.Key] = kv.Value.Type == Newtonsoft.Json.Linq.JTokenType.String ? (object)kv.Value.ToString()
+                                  : kv.Value.Type == Newtonsoft.Json.Linq.JTokenType.Boolean ? (object)kv.Value.ToObject<bool>()
+                                  : kv.Value.Type == Newtonsoft.Json.Linq.JTokenType.Array || kv.Value.Type == Newtonsoft.Json.Linq.JTokenType.Object ? (object)kv.Value.ToString()
+                                  : kv.Value.ToObject<double>();
+                }
+            return state;
+        }
+
+        // ─── Open lab: equipment taken from / returned to the store ──────────
+
+        /// <summary>A free id for a new item of this type ("beaker", "beaker_2", …).</summary>
+        public string NewId(string type)
+        {
+            string id = type; int n = 1;
+            while (Logic.ContainsKey(id) || Definition.FindEquipment(id) != null) id = $"{type}_{++n}";
+            return id;
+        }
+
+        /// <summary>Adds a piece of equipment while the lab is running (taken from the store cupboard).</summary>
+        public EquipmentSpec AddEquipment(EquipmentSpec spec)
+        {
+            if (spec == null || string.IsNullOrEmpty(spec.Type)) return null;
+            if (string.IsNullOrEmpty(spec.Id)) spec.Id = NewId(spec.Type);
+            if (Logic.ContainsKey(spec.Id)) return Definition.FindEquipment(spec.Id);
+            if (Definition.FindEquipment(spec.Id) == null) Definition.Equipment.Add(spec);
+            Equipment[spec.Id] = StateFromInit(spec);
+            var logic = EquipmentLogics.Create(spec.Type);
+            Logic[spec.Id] = logic;
+            logic.Init(spec, this);
+            VariableModels.UpdateAll(this);
+            Emit("added", spec.Id, $"{Label(spec.Id)} taken from the store.");
+            return spec;
+        }
+
+        /// <summary>Puts an item back (or throws it away): anything resting in or connected to it is let go.</summary>
+        public bool RemoveEquipment(string id)
+        {
+            var spec = Definition.FindEquipment(id);
+            if (spec == null) return false;
+            Definition.Equipment.Remove(spec);
+            Logic.Remove(id); Equipment.Remove(id); Mixtures.Remove(id);
+            foreach (var s in Equipment.Values)
+                foreach (var k in new[] { "placedIn", "in", "from", "to" })
+                    if (s.TryGetValue(k, out var v) && v as string == id) s[k] = null;
+            VariableModels.UpdateAll(this);
+            Emit("removed", id, $"{spec.Label ?? spec.Type.Replace('_', ' ')} put away.");
+            return true;
         }
 
         // ─── State access ────────────────────────────────────────────────────
@@ -161,7 +208,7 @@ namespace ECHLabs.Core
         public void Tick(double dt)
         {
             Time += dt;
-            foreach (var kv in Logic) kv.Value.Tick(dt, this);
+            foreach (var kv in Logic.ToArray()) kv.Value.Tick(dt, this); // a tick may add or remove equipment
             Materials.Tick(this, dt);
             VariableModels.UpdateAll(this);
         }

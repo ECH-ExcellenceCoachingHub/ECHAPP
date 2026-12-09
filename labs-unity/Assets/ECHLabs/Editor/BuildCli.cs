@@ -58,6 +58,12 @@ namespace ECHLabs.EditorTools
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.X86_64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26; // Unity 6.6 minimum (Android 8.0)
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            // Smaller native library inside the app: strip more unused engine/BCL code (our own
+            // assemblies and Json.NET are kept whole by Assets/ECHLabs/link.xml) and let IL2CPP
+            // share generic code instead of copying it per type.
+            PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.Android, ManagedStrippingLevel.Medium);
+            PlayerSettings.SetIl2CppCodeGeneration(UnityEditor.Build.NamedBuildTarget.Android, UnityEditor.Build.Il2CppCodeGeneration.OptimizeSize);
+            PlayerSettings.stripEngineCode = true;
             EditorUserBuildSettings.exportAsGoogleAndroidProject = true;
             string export = "Builds/AndroidExport";
             Build(BuildTarget.Android, export, BuildOptions.None);

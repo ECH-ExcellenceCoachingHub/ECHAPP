@@ -397,6 +397,25 @@ namespace ECHLabs.EditorTools
                     Static(Box(t, "Accent", new Vector3(0.6f, 0.015f, 0.01f), 0.004f, MaterialLibrary.AccentEmerald, new Vector3(0, 1.97f, -0.335f)));
                     Slot(t, slotId, new Vector3(0, 1.15f, 0.0f), 0.5f);
                     break;
+                case "bed":
+                    {
+                        // Bed space: the patient (with their bed) is equipment; the room gives the bedside fittings.
+                        Static(Box(t, "Locker", new Vector3(0.45f, 0.8f, 0.45f), 0.01f, MaterialLibrary.CabinetWhite, new Vector3(0.85f, 0.4f, 0.75f)));
+                        Static(Cyl(t, "MonitorPole", 0.015f, 1.5f, MaterialLibrary.SteelBrushed, new Vector3(-0.75f, 0, 0.95f)));
+                        Static(Box(t, "Monitor", new Vector3(0.32f, 0.24f, 0.06f), 0.01f, MaterialLibrary.PlasticGraphite, new Vector3(-0.75f, 1.55f, 0.95f), new Vector3(0, 30, 0)));
+                        Static(Box(t, "MonitorScreen", new Vector3(0.28f, 0.19f, 0.005f), 0.002f, MaterialLibrary.Screen, new Vector3(-0.75f, 1.55f, 0.918f), new Vector3(0, 30, 0)));
+                        Static(Box(t, "WallPanel", new Vector3(1.2f, 0.18f, 0.06f), 0.01f, MaterialLibrary.PlasticWhite, new Vector3(0, 1.45f, 1.2f)));
+                        Static(Box(t, "O2Outlet", new Vector3(0.06f, 0.06f, 0.03f), 0.006f, MaterialLibrary.PlasticGreen, new Vector3(-0.3f, 1.45f, 1.165f)));
+                        Static(Box(t, "CurtainRail", new Vector3(2.4f, 0.03f, 0.03f), 0.005f, MaterialLibrary.SteelBrushed, new Vector3(0, 2.3f, -1.1f)));
+                        Static(Box(t, "Curtain", new Vector3(0.02f, 1.7f, 2.3f), 0.005f, MaterialLibrary.Named("light"), new Vector3(-1.2f, 1.4f, 0.05f)));
+                        Slot(t, slotId, Vector3.zero, 0.4f);
+                        break;
+                    }
+                case "store":
+                    // Floor place for the store cupboard (the cupboard itself is equipment, so it can be clicked).
+                    Static(Box(t, "Floormat", new Vector3(1.4f, 0.004f, 0.9f), 0.002f, MaterialLibrary.AccentEmerald, new Vector3(0, 0.002f, -0.45f)));
+                    Slot(t, slotId, Vector3.zero, 1.0f);
+                    break;
                 case "wall":
                 case "floor":
                 default:

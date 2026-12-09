@@ -42,6 +42,10 @@ namespace ECHLabs.Core
         public StepSpec Current => index >= 0 && index < Def.Steps.Count ? Def.Steps[index] : null;
         public int StepIndex => index;
         public bool IsComplete { get; private set; }
+        /// <summary>Open lab (free mode): the store cupboard and the notebook. Null in guided labs.</summary>
+        public readonly OpenLab Open;
+        public bool IsFree => Def.IsFree;
+        public event Action<SafetySlip> SafetySlip;
         public ScoreBreakdown LiveScore => Scoring.Score(Def, Progress);
 
         public ScenarioRuntime(ScenarioDefinition def, LabWorld world, string clientId = null)
@@ -50,6 +54,21 @@ namespace ECHLabs.Core
             World = world;
             Progress = new AttemptProgress { ClientId = clientId ?? Guid.NewGuid().ToString(), ScenarioId = def.Id };
             world.OnEvent += e => Log("event", Current?.Id, new Dictionary<string, object> { { "type", e.Type }, { "source", e.Source } });
+            if (def.IsFree)
+            {
+                // Labs made before the cupboard existed get one.
+                if (Inventory.HasStore(def.Environment) && !def.Equipment.Any(e => e.Type == "store_cupboard"))
+                    world.AddEquipment(new EquipmentSpec { Id = world.NewId("store"), Type = "store_cupboard", Slot = "store.cupboard", Label = "Store cupboard" });
+                Open = new OpenLab(world);
+                Progress.Notebook = Open.Notebook;
+                Open.Slip += s =>
+                {
+                    Log("hazard", null, new Dictionary<string, object> { { "id", s.Id } });
+                    SafetySlip?.Invoke(s);
+                    HazardTriggered?.Invoke(new HazardSpec { Id = s.Id, Message = s.Message, Penalty = OpenLab.SlipPenalty });
+                    Say?.Invoke(s.Message);
+                };
+            }
         }
 
         // ─── Lifecycle ───────────────────────────────────────────────────────
@@ -58,6 +77,7 @@ namespace ECHLabs.Core
         {
             if (index >= 0) return;
             Log("start", null, null);
+            if (IsFree) { index = 0; return; } // no steps: the lab is open
             Enter(0);
         }
 
@@ -72,7 +92,18 @@ namespace ECHLabs.Core
             Progress.HintsUsed = World.HintsUsed = saved.HintsUsed;
             Progress.Mistakes = World.Mistakes = saved.Mistakes;
             World.Time = saved.DurationSec;
+            if (IsFree && saved.Notebook != null)
+            {
+                var nb = Open.Notebook;
+                nb.Taken.Clear(); nb.Taken.AddRange(saved.Notebook.Taken);
+                nb.Readings.Clear(); nb.Readings.AddRange(saved.Notebook.Readings);
+                nb.Notes.Clear(); nb.Notes.AddRange(saved.Notebook.Notes);
+                nb.Safety.Clear(); nb.Safety.AddRange(saved.Notebook.Safety);
+                nb.Conclusion = saved.Notebook.Conclusion;
+                Open.Reinstate();
+            }
             World.RestoreEquipment(saved.World);
+            if (IsFree) { Log("resume", null, null); index = 0; if (saved.Complete == true) Finish(); return; }
             int next = Def.Steps.FindIndex(s => !World.Done.Contains(s.Id));
             Log("resume", null, null);
             if (next < 0) Finish(); else Enter(next);
@@ -108,9 +139,11 @@ namespace ECHLabs.Core
             else Finish();
         }
 
-        void Finish()
+        /// <summary>Ends the lab (guided labs finish by themselves; open labs when the student taps Finish).</summary>
+        public void Finish()
         {
             if (IsComplete) return;
+            Open?.CheckOnFinish();
             IsComplete = true;
             index = Def.Steps.Count;
             Progress.CurrentStepId = null;
@@ -128,6 +161,7 @@ namespace ECHLabs.Core
             World.Tick(dt);
             Progress.DurationSec = World.Time;
             CheckHazards();
+            Open?.CheckSafety();
             CheckCompletion();
         }
 

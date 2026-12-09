@@ -52,7 +52,8 @@ class AiActivityCard extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(activity['title']?.toString() ?? '',
+              child: AiText(activity['title']?.toString() ?? '',
+                  isDark: palette.isDark,
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: palette.text)),
             ),
           ]),
@@ -160,7 +161,7 @@ mixin _PlacementState<W extends StatefulWidget> on State<W> {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(Icons.drag_indicator, size: 16, color: palette.muted),
         const SizedBox(width: 4),
-        Flexible(child: Text(c.text, style: TextStyle(fontSize: 13.5, color: palette.text, fontWeight: FontWeight.w500))),
+        Flexible(child: AiText(c.text, isDark: palette.isDark, style: TextStyle(fontSize: 13.5, color: palette.text, fontWeight: FontWeight.w500))),
         if (checked && inTarget) ...[
           const SizedBox(width: 6),
           Icon(isRight(c) ? Icons.check_circle : Icons.cancel, size: 16, color: isRight(c) ? const Color(0xFF16A34A) : const Color(0xFFDC2626)),
@@ -289,7 +290,7 @@ class _MatchActivityState extends State<_MatchActivity> with _PlacementState {
             final label = Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(color: p.accentSoft.withValues(alpha: p.isDark ? 0.5 : 1), borderRadius: BorderRadius.circular(10)),
-              child: Text(t.label, style: TextStyle(fontWeight: FontWeight.w700, color: p.text, fontSize: 13.5)),
+              child: AiText(t.label, isDark: p.isDark, style: TextStyle(fontWeight: FontWeight.w700, color: p.text, fontSize: 13.5)),
             );
             final slot = dropZone(t.id, (hover) {
               final inside = chipsIn(t.id);
@@ -371,7 +372,7 @@ class _CategorizeActivityState extends State<_CategorizeActivity> with _Placemen
                     border: Border.all(color: color.withValues(alpha: hover ? 1 : 0.45), width: hover ? 2 : 1),
                   ),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text(targets[i].label, style: TextStyle(fontWeight: FontWeight.w800, color: color, fontSize: 13.5)),
+                    AiText(targets[i].label, isDark: p.isDark, style: TextStyle(fontWeight: FontWeight.w800, color: color, fontSize: 13.5)),
                     const SizedBox(height: 8),
                     Wrap(spacing: 6, runSpacing: 6, children: chipsIn(targets[i].id).map((ch) => chipView(ch, inTarget: true)).toList()),
                   ]),
@@ -557,7 +558,7 @@ class _OrderActivityState extends State<_OrderActivity> {
               ),
               CircleAvatar(radius: 12, backgroundColor: const Color(0xFF7C3AED), child: Text('${i + 1}', style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w700))),
               const SizedBox(width: 10),
-              Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(_current[i], style: TextStyle(color: p.text, fontSize: 13.5)))),
+              Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: AiText(_current[i], isDark: p.isDark, style: TextStyle(color: p.text, fontSize: 13.5)))),
               IconButton(visualDensity: VisualDensity.compact, tooltip: 'Move up', onPressed: i > 0 ? () => _move(i, i - 1) : null, icon: const Icon(Icons.keyboard_arrow_up)),
               IconButton(visualDensity: VisualDensity.compact, tooltip: 'Move down', onPressed: i < _current.length - 1 ? () => _move(i, i + 1) : null, icon: const Icon(Icons.keyboard_arrow_down)),
             ]),

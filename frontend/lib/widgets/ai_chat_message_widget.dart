@@ -53,9 +53,14 @@ class _AIChatMessageWidgetState extends State<AIChatMessageWidget>
       curve: Curves.easeOutBack,
     ));
 
-    _voice = AssistantVoice(onSpeakingChanged: (speaking) {
-      if (mounted) setState(() => _isSpeaking = speaking);
-    });
+    // stopOnDispose: false so scrolling this bubble out of view does not
+    // cut off the reply it is reading.
+    _voice = AssistantVoice(
+      stopOnDispose: false,
+      onSpeakingChanged: (speaking) {
+        if (mounted) setState(() => _isSpeaking = speaking);
+      },
+    );
 
     // Staggered animation for better visual flow
     Future.delayed(Duration(milliseconds: widget.isCurrentUser ? 100 : 0), () {
@@ -71,7 +76,10 @@ class _AIChatMessageWidgetState extends State<AIChatMessageWidget>
   }
 
   Future<void> _speak() async {
-    if (widget.message.sender == 'ai' && !_isSpeaking) {
+    if (widget.message.sender != 'ai') return;
+    if (_isSpeaking) {
+      await _voice.stop();
+    } else {
       await _voice.speak(widget.message.message);
     }
   }
@@ -79,19 +87,23 @@ class _AIChatMessageWidgetState extends State<AIChatMessageWidget>
   @override
   Widget build(BuildContext context) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-    
+    // On phones give the text the whole width: no avatars, slimmer margins.
+    final compact = MediaQuery.of(context).size.width < 600;
+
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SlideTransition(
         position: _slideAnimation,
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 16, left: 16, right: 16),
+          padding: compact
+              ? const EdgeInsets.only(bottom: 12, left: 8, right: 8)
+              : const EdgeInsets.only(bottom: 16, left: 16, right: 16),
           child: Row(
             mainAxisAlignment:
                 widget.isCurrentUser ? MainAxisAlignment.end : MainAxisAlignment.start,
             children: [
               // Avatar for AI messages
-              if (!widget.isCurrentUser)
+              if (!widget.isCurrentUser && !compact)
                 Container(
                   margin: const EdgeInsets.only(right: 12),
                   child: Container(
@@ -126,7 +138,7 @@ class _AIChatMessageWidgetState extends State<AIChatMessageWidget>
               // Enhanced Message bubble with modern design
               Flexible(
                 child: Container(
-                  padding: const EdgeInsets.all(18),
+                  padding: EdgeInsets.all(compact ? 14 : 18),
                   decoration: BoxDecoration(
                     gradient: widget.isCurrentUser
                         ? LinearGradient(
@@ -261,8 +273,9 @@ class _AIChatMessageWidgetState extends State<AIChatMessageWidget>
                             IconButton(
                               iconSize: 16,
                               onPressed: _speak,
+                              tooltip: _isSpeaking ? 'Stop reading' : 'Read aloud',
                               icon: Icon(
-                                _isSpeaking ? Icons.volume_up : Icons.volume_up_outlined,
+                                _isSpeaking ? Icons.stop_circle_outlined : Icons.volume_up_outlined,
                                 color: widget.isCurrentUser
                                     ? Colors.white70
                                     : AppTheme.primary,
@@ -277,7 +290,7 @@ class _AIChatMessageWidgetState extends State<AIChatMessageWidget>
               ),
 
               // Avatar for user messages
-              if (widget.isCurrentUser)
+              if (widget.isCurrentUser && !compact)
                 Container(
                   margin: const EdgeInsets.only(left: 12),
                   child: Container(

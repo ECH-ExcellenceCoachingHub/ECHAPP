@@ -29,6 +29,7 @@ function gradeResult(actual, expected, tolerancePct) {
  * @param {object} attempt   { completedSteps, records, checkpoints, hazardsTriggered, hintsUsed, mistakes }
  */
 function scoreAttempt(def, attempt) {
+  if (def.mode === 'free') return scoreOpenLab(def, attempt);
   const completed = new Set(attempt.completedSteps || []);
   const records = attempt.records || {};
   const checkpoints = new Map((attempt.checkpoints || []).map((c) => [c.stepId, c]));
@@ -71,6 +72,25 @@ function scoreAttempt(def, attempt) {
   const passed = allStepsDone && !failedSafety && total >= (def.passScore ?? 60);
 
   return { score: { accuracy, procedure, safety, total }, passed, allStepsDone, failedSafety, results: grades, hazards: triggered };
+}
+
+/**
+ * Open lab: no procedure to follow. Accuracy = readings that matched the instrument
+ * (each checked when it was written down), safety = slips the lab noticed, and
+ * the notebook itself (something taken, recorded and concluded) stands for the procedure.
+ */
+function scoreOpenLab(def, attempt) {
+  const nb = attempt.notebook || {};
+  const readings = nb.readings || [];
+  const checked = readings.filter((r) => r.truth != null);
+  const accuracy = checked.length ? Math.round(checked.filter((r) => r.ok).length / checked.length * 100) : 100;
+  const slips = new Set((nb.safety || []).map((h) => h.id)).size;
+  const safety = clamp(100 - slips * 15);
+  const parts = [(nb.taken || []).length > 0, readings.length + (nb.notes || []).length > 0, !!(nb.conclusion && nb.conclusion.length >= 10)];
+  const procedure = clamp(Math.round(parts.filter(Boolean).length / parts.length * 100) - Math.min((attempt.mistakes || 0) * MISTAKE_PENALTY, MISTAKE_PENALTY_MAX));
+  const total = Math.round(accuracy * 0.4 + procedure * 0.4 + safety * 0.2);
+  const results = checked.slice(0, 20).map((r, i) => ({ key: `n${i + 1}`, label: r.label, actual: r.value, expected: r.truth, unit: r.unit, grade: r.ok ? 100 : 0 }));
+  return { score: { accuracy, procedure, safety, total }, passed: total >= (def.passScore ?? 60), allStepsDone: true, failedSafety: false, results, hazards: [...new Set((nb.safety || []).map((h) => h.id))] };
 }
 
 /** Badges earned by this attempt, given the student's history. */

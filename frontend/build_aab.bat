@@ -24,7 +24,11 @@ flutter pub get
 
 echo.
 echo Step 3: Building Android App Bundle (Release)...
-flutter build appbundle --release
+:: --obfuscate + --split-debug-info make the Dart code smaller and harder to
+:: reverse-engineer. Keep release_symbols\ for each release (outside build\, so
+:: "flutter clean" keeps it): it turns crash stack traces back into readable ones
+:: (flutter symbolize -i trace.txt -d release_symbols\app.android-arm64.symbols).
+flutter build appbundle --release --obfuscate --split-debug-info=release_symbols
 
 if %ERRORLEVEL% NEQ 0 (
     echo.

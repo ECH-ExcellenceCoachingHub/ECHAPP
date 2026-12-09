@@ -1,7 +1,7 @@
 name: excellencecoachinghub
 description: ExcellenceCoachingHub e-learning platform
 publish_to: 'none'
-version: 1.7.2+46
+version: 1.7.4+48
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -23,7 +23,11 @@ dependencies:
   go_router: ^17.1.0
   media_kit: any
   media_kit_video: any
-  media_kit_libs_video: any # Essential for Windows/Linux/macOS/Android/iOS
+  # libmpv only for the desktop apps (~5.6 MB per phone ABI saved): Android/iOS
+  # play through video_player/Chewie, see CustomVideoPlayer._usesVideoPlayer.
+  media_kit_libs_windows_video: any
+  media_kit_libs_linux: any
+  media_kit_libs_macos_video: any
   pdf: ^3.11.1
   path_provider: ^2.1.5
   dio: ^5.4.0
@@ -105,8 +109,15 @@ flutter_launcher_icons:
 flutter:
   uses-material-design: true
   generate: true
+  # Listed one by one: everything named here ships inside every install, so
+  # design sources (design_assets/) and the 3D avatars (assets/avatar/) stay out.
   assets:
-    - assets/
+    - assets/logo.png
+    - assets/course_app.webp
+    - assets/onboarding_mobile.webp
+    - assets/onboarding_desktop.webp
+    - assets/24247-45305-cashy-character.riv
+    - assets/rwanda_locations.json
     - assets/sounds/
     - assets/labs/
 
@@ -115,7 +126,7 @@ msix_config:
   publisher_display_name: ECH
   publisher: CN=6B4466E8-E27C-410F-804C-21877F7B22F6
   identity_name: ECH.excellencecoachinghub
-  msix_version: 1.7.2.0
+  msix_version: 1.7.4.0
   logo_path: windows/runner/resources/app_icon.ico
   store: true
   store_id: 9NW5V60BNHNN

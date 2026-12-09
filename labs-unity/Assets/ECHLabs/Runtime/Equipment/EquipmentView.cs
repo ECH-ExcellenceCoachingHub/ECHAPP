@@ -108,6 +108,26 @@ namespace ECHLabs.Runtime.Equipment
         public virtual bool TryGetValueRange(IntentType t, out ValueRange range)
         {
             range = default;
+            // Store items: dials and knobs from the catalog (pump rate, oxygen flow, frequency…), else by archetype.
+            if (t != IntentType.Rotate || !Inventory.TryGet(Type, out var it) || it.Arch == null) return false;
+            if (it.Range != null)
+            {
+                float min = (float)it.RangeNumber("min", 0), max = (float)it.RangeNumber("max", 100);
+                range = new ValueRange
+                {
+                    Min = min, Max = max, Step = (float)it.RangeNumber("step", 1), Default = (float)Num(it.Arch == "optics" ? "angleDeg" : "setting", it.RangeNumber("default", min)),
+                    Unit = (string)it.Range["unit"] ?? "", Label = (string)it.Range["label"] ?? "Setting", Live = true,
+                };
+                return true;
+            }
+            switch (it.Arch)
+            {
+                case "patient": range = new ValueRange { Min = 0, Max = 90, Step = 5, Default = (float)Num("headUpDeg", 30), Unit = "°", Label = "Head of the bed", Live = true }; return true;
+                case "infusion": range = new ValueRange { Min = 0, Max = 999, Step = 1, Default = (float)Num("rateMlH", 125), Unit = "mL/h", Label = "Drip rate", Live = false }; return true;
+                case "component": range = new ValueRange { Min = 5, Max = 100, Step = 1, Default = (float)Num("lengthCm", 50), Unit = "cm", Label = "Length of wire", Live = true }; return true;
+                case "optics": range = new ValueRange { Min = 0, Max = 85, Step = 1, Default = (float)Num("angleDeg", 30), Unit = "°", Label = "Angle", Live = true }; return true;
+                case "syringe": range = new ValueRange { Min = 0, Max = (float)Num("sizeMl", 5), Step = 0.1f, Default = (float)Num("volumeMl"), Unit = "mL", Label = "Expel down to", Live = false }; return true;
+            }
             return false;
         }
 

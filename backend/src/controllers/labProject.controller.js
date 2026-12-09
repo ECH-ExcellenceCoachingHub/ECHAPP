@@ -7,7 +7,7 @@
 const mongoose = require('mongoose');
 const LabScenario = require('../models/LabScenario');
 const LabAttempt = require('../models/LabAttempt');
-const { builderKit, compileProject, specFromScenario, MAX_PROJECTS } = require('../services/labs/project.service');
+const { builderKit, compileProject, specFromScenario, openLab, MAX_PROJECTS } = require('../services/labs/project.service');
 const { generateScenario, SUBJECT_TO_ENV } = require('../services/labs/generator.service');
 const { sendSuccess, sendError, sendNotFound, sendForbidden } = require('../utils/response.utils');
 
@@ -58,7 +58,7 @@ const check = (req, res) => {
 
 const mine = async (req, res) => {
   try {
-    const projects = await LabScenario.find({ createdBy: req.user._id, source: 'student', status: { $ne: 'archived' } }).sort({ updatedAt: -1 }).limit(100);
+    const projects = await LabScenario.find({ createdBy: req.user._id, source: 'student', status: { $ne: 'archived' }, 'project.openLab': { $ne: true } }).sort({ updatedAt: -1 }).limit(100);
     const best = await LabAttempt.aggregate([
       { $match: { userId: req.user._id, scenarioId: { $in: projects.map((p) => p._id) }, status: 'completed' } },
       { $group: { _id: '$scenarioId', best: { $max: '$score.total' }, passed: { $max: { $cond: ['$passed', 1, 0] } }, attempts: { $sum: 1 } } },
@@ -83,7 +83,7 @@ const getOne = async (req, res) => {
 
 const create = async (req, res) => {
   try {
-    const count = await LabScenario.countDocuments({ createdBy: req.user._id, source: 'student', status: { $ne: 'archived' } });
+    const count = await LabScenario.countDocuments({ createdBy: req.user._id, source: 'student', status: { $ne: 'archived' }, 'project.openLab': { $ne: true } });
     if (count >= MAX_PROJECTS) return sendError(res, `You can keep up to ${MAX_PROJECTS} experiments. Delete one to make room.`, 409);
     const spec = req.body.spec || {};
     const out = compileProject(spec);
@@ -209,4 +209,35 @@ const fromIdea = async (req, res) => {
   }
 };
 
-module.exports = { kit, check, mine, getOne, create, update, saveConclusion, remove, share, remixSpec, fromIdea };
+/**
+ * POST /projects/open { environment } — walk straight into a lab: an empty room with
+ * its store cupboard. One open lab per student per room, reused (and refreshed when
+ * the catalog changes), so it never fills the experiment list.
+ */
+const open = async (req, res) => {
+  try {
+    const environment = String(req.body.environment || '');
+    const out = openLab(environment);
+    if (!out.ok) return sendError(res, out.errors[0], 400, out.errors);
+    const base = `${out.scenario.id}-${String(req.user._id).slice(-8)}`;
+    let s = await LabScenario.findOne({ createdBy: req.user._id, source: 'student', 'project.openLab': true, environment });
+    if (s) {
+      s.definition = { ...out.scenario, id: s.slug };
+      Object.assign(s, cardFields(s.definition));
+      s.markModified('definition');
+      await s.save();
+    } else {
+      const slug = await uniqueSlug(base);
+      s = await LabScenario.create({
+        slug, ...cardFields(out.scenario), definition: { ...out.scenario, id: slug }, version: 1,
+        status: 'draft', source: 'student', createdBy: req.user._id,
+        project: { ...meta({}, { aim: out.scenario.objectives[0], mode: 'free', environment, equipment: [], steps: [] }), openLab: true },
+      });
+    }
+    return sendSuccess(res, projectCard(s), 'Open lab ready');
+  } catch (err) {
+    return sendError(res, 'Could not open the lab', 500, err.message);
+  }
+};
+
+module.exports = { kit, check, mine, getOne, create, update, saveConclusion, remove, share, remixSpec, fromIdea, open };

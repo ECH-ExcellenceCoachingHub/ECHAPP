@@ -1,2 +1,8 @@
-Demonstrator.glb — "Animated Woman" by Quaternius (https://quaternius.com), via https://poly.pizza/m/qJ2gsTUBHL
-Licence: CC0 1.0 (public domain). Recoloured and given a lab coat, goggles and badge at runtime by ECHLabs.Runtime.Demo.Demonstrator.
+Instructor.glb (Resources/Characters) and Patient.glb (Art/Characters) — "Ineza" and "Mugisha", made by ECH
+with MakeHuman / MPFB (exported assets CC0 1.0). Built for the labs by tools/avatars/build_avatars.py
+(Blender, headless): clothes recoloured (white lab top; hospital pyjamas and socks), decimated, textures
+resized, only the facial blendshapes the labs use kept.
+
+Instructor animations (Idle_Neutral, Walk, Wave, Interact) are retargeted from "Animated Woman" by
+Quaternius (https://quaternius.com, via https://poly.pizza/m/qJ2gsTUBHL), Licence: CC0 1.0. The source
+file is kept at Art/Characters/Source/Demonstrator.glb (not shipped in builds).

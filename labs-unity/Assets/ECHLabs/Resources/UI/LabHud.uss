@@ -1,146 +1,289 @@
-/* ECH Labs HUD — clean, modern "glass" style in ECH colours (emerald #10B981, blue #3B82F6). */
+/* ECH Labs HUD: frosted "glass" panels, Inter type, ECH emerald #10B981 and blue #3B82F6.
+   Sizes are in panel units: the panel is 720–1080 units tall whatever the screen (LabHud.Responsive),
+   and .compact / .narrow are set on .root when the screen is not wide enough for the full layout. */
 
-.root { flex-grow: 1; -unity-font-style: normal; color: rgb(241, 245, 249); font-size: 22px; }
+.root { flex-grow: 1; color: rgb(241, 245, 249); font-size: 20px; -unity-font-style: normal; }
+/* Text wraps by default (Unity's theme keeps labels on one line); single-line pieces opt out below with .root .x */
+.root .unity-label { white-space: normal; }
 
+/* ── Surfaces ─────────────────────────────────────────────────── */
 .glass {
-    background-color: rgba(13, 18, 24, 0.78);
-    border-radius: 20px;
+    background-color: rgba(11, 16, 24, 0.78);
+    border-radius: 18px;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.09);
-    padding: 18px 22px;
+    border-color: rgba(255, 255, 255, 0.08);
+    border-top-color: rgba(255, 255, 255, 0.16);
+    padding: 16px 20px;
 }
-.glass-strong { background-color: rgba(10, 14, 19, 0.92); }
+.glass-strong { background-color: rgba(9, 13, 20, 0.95); }
 
 .row { flex-direction: row; align-items: center; }
 .col { flex-direction: column; }
-.grow { flex-grow: 1; }
+.grow { flex-grow: 1; flex-shrink: 1; }
 .hidden { display: none; }
-.muted { color: rgb(148, 163, 184); }
-.small { font-size: 17px; }
-.tiny { font-size: 14px; letter-spacing: 1px; }
+.muted { color: rgb(156, 168, 186); }
+.small { font-size: 16px; }
+.tiny { font-size: 13px; letter-spacing: 1.4px; -unity-font-style: bold; }
 .bold { -unity-font-style: bold; }
-.emerald { color: rgb(16, 185, 129); }
-.danger { color: rgb(248, 113, 113); }
+.emerald { color: rgb(52, 211, 153); }
+.danger { color: rgb(252, 129, 129); }
+.wrap { white-space: normal; }
 
-/* ── Top bar ─────────────────────────────────────────────────── */
-.topbar { position: absolute; left: 24px; right: 24px; top: 20px; flex-direction: row; align-items: center; }
-.brand { background-color: rgb(16, 185, 129); color: rgb(4, 47, 34); border-radius: 12px; padding: 6px 12px; font-size: 16px; -unity-font-style: bold; letter-spacing: 2px; margin-right: 14px; }
-.lab-title { font-size: 22px; -unity-font-style: bold; }
-.chip { background-color: rgba(255, 255, 255, 0.07); border-radius: 14px; padding: 8px 14px; margin-left: 10px; font-size: 18px; flex-direction: row; align-items: center; }
+/* ── Top bar ──────────────────────────────────────────────────── */
+.topbar {
+    position: absolute; left: 20px; right: 20px; top: 16px;
+    flex-direction: row; align-items: center;
+    background-color: rgba(11, 16, 24, 0.7);
+    border-radius: 16px; border-width: 1px; border-color: rgba(255, 255, 255, 0.07); border-top-color: rgba(255, 255, 255, 0.14);
+    padding: 7px 8px 7px 10px;
+}
+.root .brand {
+    background-color: rgb(16, 185, 129); color: rgb(3, 40, 29);
+    border-radius: 9px; padding: 5px 10px; margin-right: 12px;
+    font-size: 13px; -unity-font-style: bold; letter-spacing: 2px; white-space: nowrap;
+    flex-shrink: 0; align-self: center;
+}
+.root .lab-title {
+    font-size: 18px; -unity-font-style: bold;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    flex-shrink: 1; min-width: 60px; max-width: 34%;
+}
+.root .chip {
+    background-color: rgba(255, 255, 255, 0.06); border-radius: 10px;
+    padding: 6px 12px; margin-left: 8px; font-size: 16px; -unity-font-style: bold;
+    flex-direction: row; align-items: center; flex-shrink: 0; white-space: nowrap;
+}
 .chip-ok { color: rgb(110, 231, 183); }
 .chip-warn { color: rgb(252, 211, 77); }
 .chip-bad { color: rgb(252, 165, 165); }
 
-.progress { flex-direction: row; margin: 0 18px; flex-grow: 1; justify-content: center; }
-.dot { width: 22px; height: 6px; border-radius: 3px; margin: 0 3px; background-color: rgba(255, 255, 255, 0.14); transition-duration: 0.35s; }
+.progress { flex-direction: row; margin: 0 14px; flex-grow: 1; flex-shrink: 1; justify-content: center; align-items: center; overflow: hidden; min-width: 0; }
+.dot { width: 18px; height: 6px; border-radius: 3px; margin: 0 2px; background-color: rgba(255, 255, 255, 0.13); flex-shrink: 1; transition-duration: 0.35s; transition-property: width, background-color; }
 .dot-done { background-color: rgb(16, 185, 129); }
-.dot-current { background-color: rgb(59, 130, 246); width: 40px; }
+.dot-current { background-color: rgb(96, 165, 250); width: 36px; }
 
-/* ── Buttons ─────────────────────────────────────────────────── */
+/* menu icon: three bars */
+.menu-icon { width: 20px; height: 14px; justify-content: space-between; }
+.menu-bar { height: 2px; border-radius: 1px; background-color: rgb(226, 232, 240); }
+
+/* ── Buttons ──────────────────────────────────────────────────── */
 .btn {
-    background-color: rgba(255, 255, 255, 0.08);
-    border-radius: 14px; border-width: 1px; border-color: rgba(255, 255, 255, 0.1);
-    color: rgb(241, 245, 249); font-size: 20px; padding: 12px 20px; margin: 5px;
-    -unity-text-align: middle-center;
+    background-color: rgba(255, 255, 255, 0.07);
+    border-radius: 12px; border-width: 1px; border-color: rgba(255, 255, 255, 0.1);
+    color: rgb(241, 245, 249); font-size: 17px; -unity-font-style: bold;
+    padding: 10px 18px; margin: 4px;
+    -unity-text-align: middle-center; white-space: nowrap;
     transition-duration: 0.15s; transition-property: background-color, scale, border-color;
 }
-.btn:hover { background-color: rgba(255, 255, 255, 0.16); scale: 1.03 1.03; }
+.btn:hover { background-color: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.2); }
 .btn:active { scale: 0.97 0.97; }
-.btn-primary { background-color: rgb(16, 185, 129); color: rgb(3, 34, 25); border-color: rgb(52, 211, 153); -unity-font-style: bold; }
-.btn-primary:hover { background-color: rgb(52, 211, 153); }
-.btn-blue { background-color: rgb(59, 130, 246); color: rgb(255, 255, 255); -unity-font-style: bold; }
-.btn-ghost { background-color: rgba(0, 0, 0, 0); }
-.btn-suggested { border-color: rgb(16, 185, 129); border-width: 2px; background-color: rgba(16, 185, 129, 0.22); }
-.btn-icon { width: 52px; height: 52px; padding: 0; font-size: 24px; border-radius: 26px; }
+.btn:disabled { opacity: 0.4; }
+.btn-primary { background-color: rgb(16, 185, 129); color: rgb(2, 36, 26); border-color: rgb(52, 211, 153); }
+.btn-primary:hover { background-color: rgb(52, 211, 153); border-color: rgb(110, 231, 183); }
+.btn-blue { background-color: rgba(59, 130, 246, 0.9); color: rgb(255, 255, 255); border-color: rgb(96, 165, 250); }
+.btn-blue:hover { background-color: rgb(96, 165, 250); }
+.btn-ghost { background-color: rgba(0, 0, 0, 0); border-color: rgba(0, 0, 0, 0); color: rgb(176, 188, 205); }
+.btn-suggested { border-color: rgb(16, 185, 129); border-width: 2px; background-color: rgba(16, 185, 129, 0.2); }
+.btn-icon { width: 44px; height: 44px; padding: 0; font-size: 20px; border-radius: 12px; align-items: center; justify-content: center; flex-shrink: 0; }
 .btn-gaze-hover { background-color: rgba(16, 185, 129, 0.35); }
+.topbar > .btn { margin: 0 0 0 8px; padding: 9px 16px; flex-shrink: 0; }
+.topbar > .btn-icon { padding: 0; }
 
-/* ── Step card ───────────────────────────────────────────────── */
-.step-card { position: absolute; left: 24px; top: 96px; width: 500px; }
-.step-badge { background-color: rgba(59, 130, 246, 0.22); color: rgb(147, 197, 253); border-radius: 10px; padding: 4px 10px; font-size: 15px; -unity-font-style: bold; letter-spacing: 1px; align-self: flex-start; margin-bottom: 8px; }
-.step-title { font-size: 26px; -unity-font-style: bold; margin-bottom: 6px; }
-.step-text { font-size: 21px; white-space: normal; color: rgb(203, 213, 225); }
-.ppe-row { flex-direction: row; margin-top: 12px; }
-.ppe { font-size: 15px; border-radius: 10px; padding: 4px 10px; margin-right: 6px; background-color: rgba(255, 255, 255, 0.06); color: rgb(148, 163, 184); }
+/* ── Step card ────────────────────────────────────────────────── */
+.step-card { position: absolute; left: 20px; top: 90px; width: 30%; min-width: 340px; max-width: 500px; padding: 18px 20px 14px 20px; }
+.root .step-badge {
+    background-color: rgba(59, 130, 246, 0.18); color: rgb(147, 197, 253);
+    border-radius: 8px; padding: 4px 9px; font-size: 12px; -unity-font-style: bold; letter-spacing: 1.4px;
+    align-self: flex-start; margin-bottom: 10px;
+}
+.step-title { font-size: 24px; -unity-font-style: bold; margin-bottom: 6px; color: rgb(248, 250, 252); }
+.step-text { font-size: 18px; color: rgb(203, 213, 225); }
+.step-card > .row { flex-wrap: wrap; margin: 10px -4px 0 -4px; }
+.ppe-row { flex-direction: row; flex-wrap: wrap; margin-top: 12px; }
+.root .ppe { font-size: 13px; -unity-font-style: bold; border-radius: 8px; padding: 4px 9px; margin: 0 6px 4px 0; background-color: rgba(255, 255, 255, 0.06); color: rgb(148, 163, 184); white-space: nowrap; }
 .ppe-on { background-color: rgba(16, 185, 129, 0.2); color: rgb(110, 231, 183); }
 
-/* ── Assistant ───────────────────────────────────────────────── */
-.assistant { position: absolute; left: 24px; bottom: 24px; width: 640px; flex-direction: row; align-items: flex-start; }
-.avatar { width: 64px; height: 64px; border-radius: 32px; background-color: rgb(16, 185, 129); border-width: 3px; border-color: rgba(147, 197, 253, 0.8); margin-right: 16px; -unity-text-align: middle-center; font-size: 26px; -unity-font-style: bold; color: rgb(3, 34, 25); }
-.assistant-name { font-size: 15px; color: rgb(110, 231, 183); -unity-font-style: bold; letter-spacing: 1px; margin-bottom: 4px; }
-.assistant-text { font-size: 20px; white-space: normal; }
+/* ── Bottom dock: assistant · stations / demo controls · controls help ── */
+.dock { position: absolute; left: 20px; right: 20px; bottom: 18px; flex-direction: row; align-items: flex-end; }
+.dock-joy { padding-right: 250px; }
+.dock-center { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; justify-content: flex-end; margin: 0 14px; }
 
-/* ── Toasts & hazard ─────────────────────────────────────────── */
-.toasts { position: absolute; top: 96px; left: 0; right: 0; align-items: center; }
-.toast { padding: 12px 20px; border-radius: 14px; margin-bottom: 8px; font-size: 20px; background-color: rgba(13, 18, 24, 0.9); border-width: 1px; border-color: rgba(255, 255, 255, 0.1); transition-duration: 0.3s; transition-property: opacity, translate; }
-.toast-good { border-color: rgb(16, 185, 129); }
-.toast-bad { border-color: rgb(248, 113, 113); }
-.hazard { position: absolute; top: 20px; left: 30%; right: 30%; background-color: rgba(127, 29, 29, 0.92); border-color: rgb(248, 113, 113); border-width: 2px; border-radius: 16px; padding: 14px 20px; flex-direction: row; align-items: center; }
-.hazard-icon { font-size: 30px; margin-right: 12px; }
+.assistant { width: 34%; min-width: 340px; max-width: 600px; flex-shrink: 0; flex-direction: row; align-items: flex-start; padding: 14px 18px; }
+.avatar {
+    width: 48px; height: 48px; border-radius: 24px; flex-shrink: 0;
+    background-color: rgb(16, 185, 129); border-width: 2px; border-color: rgba(167, 243, 208, 0.9);
+    margin-right: 14px; -unity-text-align: middle-center; font-size: 20px; -unity-font-style: bold; color: rgb(3, 40, 29);
+}
+.assistant-head { flex-direction: row; align-items: center; margin-bottom: 3px; }
+.root .assistant-name { font-size: 12px; color: rgb(110, 231, 183); -unity-font-style: bold; letter-spacing: 1.4px; }
+.assistant-text { font-size: 18px; color: rgb(236, 241, 247); }
+.voice { flex-direction: row; align-items: center; height: 14px; margin-left: 10px; }
+.voice-bar { width: 3px; height: 4px; border-radius: 2px; margin-right: 2px; background-color: rgb(52, 211, 153); }
 
-/* ── Tooltip / prompt ────────────────────────────────────────── */
-.tooltip { position: absolute; bottom: 140px; left: 0; right: 0; align-items: center; }
-.tooltip-label { background-color: rgba(13, 18, 24, 0.85); border-radius: 12px; padding: 8px 16px; font-size: 19px; }
-.prompt { position: absolute; bottom: 24px; left: 30%; right: 30%; flex-direction: row; align-items: center; justify-content: space-between; }
+.controls-hint { width: 250px; flex-shrink: 0; padding: 10px 14px; border-radius: 14px; }
+.controls-hint > Label { font-size: 14px; }
 
-/* ── Action menu ─────────────────────────────────────────────── */
-.actions { position: absolute; width: 300px; }
-.actions-title { font-size: 18px; color: rgb(148, 163, 184); margin-bottom: 6px; -unity-font-style: bold; }
+/* ── Toasts & hazard ──────────────────────────────────────────── */
+.toasts { position: absolute; top: 92px; left: 32%; right: 32%; align-items: center; }
+.toast {
+    padding: 10px 18px 10px 14px; border-radius: 12px; margin-bottom: 8px; font-size: 17px;
+    background-color: rgba(9, 13, 20, 0.92); border-width: 1px; border-color: rgba(255, 255, 255, 0.1);
+    border-left-width: 4px; transition-duration: 0.3s; transition-property: opacity, translate;
+}
+.toast-good { border-left-color: rgb(16, 185, 129); }
+.toast-bad { border-left-color: rgb(248, 113, 113); }
+.hazard {
+    position: absolute; top: 16px; left: 26%; right: 26%;
+    background-color: rgba(120, 22, 22, 0.94); border-color: rgb(248, 113, 113); border-width: 1px;
+    border-radius: 16px; padding: 12px 18px; flex-direction: row; align-items: center;
+}
+.hazard-icon {
+    width: 34px; height: 34px; border-radius: 17px; flex-shrink: 0; margin-right: 14px;
+    background-color: rgb(254, 202, 202); color: rgb(127, 29, 29);
+    font-size: 22px; -unity-font-style: bold; -unity-text-align: middle-center;
+}
 
-/* ── Value dialog (custom slider works for mouse, touch and gaze) ─ */
-.value { position: absolute; bottom: 24px; left: 28%; right: 28%; }
-.value-number { font-size: 44px; -unity-font-style: bold; -unity-text-align: middle-center; margin: 4px 0 10px 0; }
-.track { height: 16px; border-radius: 8px; background-color: rgba(255, 255, 255, 0.1); flex-grow: 1; margin: 0 12px; }
-.track-fill { height: 16px; border-radius: 8px; background-color: rgb(16, 185, 129); position: absolute; left: 0; top: 0; }
-.track-handle { width: 34px; height: 34px; border-radius: 17px; background-color: rgb(255, 255, 255); position: absolute; top: -9px; margin-left: -17px; border-width: 3px; border-color: rgb(16, 185, 129); }
+/* ── Tooltip / prompt ─────────────────────────────────────────── */
+.tooltip { position: absolute; bottom: 200px; left: 0; right: 0; align-items: center; }
+.root .tooltip-label { background-color: rgba(9, 13, 20, 0.88); border-radius: 10px; padding: 7px 14px; font-size: 16px; -unity-font-style: bold; white-space: nowrap; }
+.prompt { position: absolute; top: 90px; left: 34%; right: 22%; flex-direction: row; align-items: center; justify-content: space-between; border-color: rgba(96, 165, 250, 0.55); }
+.prompt > Label { font-size: 17px; }
 
-/* ── Reading pad ─────────────────────────────────────────────── */
-.reading { position: absolute; right: 24px; top: 96px; width: 420px; }
-.reading-display { font-size: 46px; -unity-font-style: bold; -unity-text-align: middle-right; background-color: rgba(0, 0, 0, 0.35); border-radius: 12px; padding: 10px 16px; margin: 10px 0; }
+/* ── Action menu ──────────────────────────────────────────────── */
+.actions { position: absolute; width: 300px; padding: 12px; }
+.actions > .btn { -unity-text-align: middle-left; white-space: normal; }
+.actions-title { font-size: 15px; color: rgb(156, 168, 186); margin: 2px 6px 6px 6px; -unity-font-style: bold; }
+
+/* ── Value dialog ─────────────────────────────────────────────── */
+.value { position: absolute; bottom: 190px; left: 27%; right: 27%; }
+.value-number { font-size: 40px; -unity-font-style: bold; -unity-text-align: middle-center; margin: 2px 0 10px 0; }
+.track { height: 12px; border-radius: 6px; background-color: rgba(255, 255, 255, 0.1); flex-grow: 1; margin: 0 12px; }
+.track-fill { height: 12px; border-radius: 6px; background-color: rgb(16, 185, 129); position: absolute; left: 0; top: 0; }
+.track-handle { width: 30px; height: 30px; border-radius: 15px; background-color: rgb(255, 255, 255); position: absolute; top: -9px; margin-left: -15px; border-width: 3px; border-color: rgb(16, 185, 129); }
+
+/* ── Reading pad ──────────────────────────────────────────────── */
+.reading { position: absolute; right: 20px; top: 90px; width: 26%; min-width: 340px; max-width: 420px; }
+.root .reading-display {
+    font-size: 42px; -unity-font-style: bold; -unity-text-align: middle-right; white-space: nowrap;
+    background-color: rgba(0, 0, 0, 0.35); border-radius: 12px; border-width: 1px; border-color: rgba(255, 255, 255, 0.06);
+    padding: 8px 16px; margin: 8px 0;
+}
 .keypad { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
-.key { width: 104px; height: 60px; font-size: 26px; margin: 4px; }
+.key { width: 30%; height: 54px; font-size: 24px; margin: 4px 0; }
 
-/* ── Quiz ────────────────────────────────────────────────────── */
-.quiz { position: absolute; left: 22%; right: 22%; top: 18%; }
-.quiz-prompt { font-size: 28px; -unity-font-style: bold; white-space: normal; margin-bottom: 14px; }
-.choice { -unity-text-align: middle-left; white-space: normal; padding: 16px 20px; }
-.choice-right { background-color: rgba(16, 185, 129, 0.35); border-color: rgb(16, 185, 129); }
-.choice-wrong { background-color: rgba(239, 68, 68, 0.3); border-color: rgb(248, 113, 113); }
+/* ── Quiz ─────────────────────────────────────────────────────── */
+.quiz { position: absolute; left: 22%; right: 22%; top: 16%; padding: 22px 24px; }
+.quiz-prompt { font-size: 24px; -unity-font-style: bold; margin: 4px 0 14px 0; }
+.choice { -unity-text-align: middle-left; white-space: normal; padding: 14px 18px; -unity-font-style: normal; font-size: 18px; }
+.choice-right { background-color: rgba(16, 185, 129, 0.3); border-color: rgb(16, 185, 129); }
+.choice-wrong { background-color: rgba(239, 68, 68, 0.26); border-color: rgb(248, 113, 113); }
 
 /* ── Overlays (loading, results, menu, pairing) ───────────────── */
-.overlay { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-color: rgba(5, 8, 12, 0.86); align-items: center; justify-content: center; }
-.panel { width: 860px; align-items: stretch; }
-.big-title { font-size: 40px; -unity-font-style: bold; margin-bottom: 6px; white-space: normal; }
-.bar { height: 10px; border-radius: 5px; background-color: rgba(255, 255, 255, 0.1); margin: 6px 0 14px 0; }
-.bar-fill { height: 10px; border-radius: 5px; background-color: rgb(16, 185, 129); }
-.score-ring { width: 190px; height: 190px; border-radius: 95px; border-width: 12px; border-color: rgb(16, 185, 129); align-items: center; justify-content: center; margin-right: 30px; }
-.score-number { font-size: 64px; -unity-font-style: bold; }
-.badge { background-color: rgba(59, 130, 246, 0.22); color: rgb(191, 219, 254); border-radius: 12px; padding: 6px 12px; margin: 4px; font-size: 17px; }
-.pair-code { font-size: 96px; -unity-font-style: bold; letter-spacing: 18px; color: rgb(110, 231, 183); -unity-text-align: middle-center; margin: 20px 0; }
-.result-row { flex-direction: row; justify-content: space-between; padding: 8px 0; border-bottom-width: 1px; border-color: rgba(255, 255, 255, 0.06); }
+.overlay { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-color: rgba(4, 7, 11, 0.82); align-items: center; justify-content: center; }
+.panel { width: 60%; min-width: 520px; max-width: 880px; max-height: 92%; align-items: stretch; padding: 26px 30px; border-radius: 22px; }
+.panel > .row { flex-wrap: wrap; }
+.panel > .brand { align-self: flex-start; margin-bottom: 14px; }
+.big-title { font-size: 34px; -unity-font-style: bold; margin: 4px 0 8px 0; color: rgb(248, 250, 252); }
+.bar { height: 8px; border-radius: 4px; background-color: rgba(255, 255, 255, 0.1); margin: 6px 0 14px 0; overflow: hidden; }
+.bar-fill { height: 8px; border-radius: 4px; background-color: rgb(16, 185, 129); }
+.score-ring { width: 170px; height: 170px; border-radius: 85px; border-width: 10px; border-color: rgb(16, 185, 129); align-items: center; justify-content: center; margin-right: 28px; flex-shrink: 0; }
+.score-number { font-size: 56px; -unity-font-style: bold; }
+.root .badge { background-color: rgba(59, 130, 246, 0.2); color: rgb(191, 219, 254); border-radius: 10px; padding: 5px 11px; margin: 4px; font-size: 15px; -unity-font-style: bold; white-space: nowrap; }
+.root .pair-code { font-size: 88px; -unity-font-style: bold; letter-spacing: 16px; color: rgb(110, 231, 183); -unity-text-align: middle-center; margin: 18px 0; white-space: nowrap; }
+.result-row { flex-direction: row; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom-width: 1px; border-color: rgba(255, 255, 255, 0.06); }
+.section { margin-top: 14px; margin-bottom: 2px; }
 
-/* ── Navigation: GO TO stations, joystick, controls hint ─────── */
-.stations { position: absolute; bottom: 24px; left: 680px; right: 330px; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; }
+/* ── Navigation: GO TO stations, joystick ─────────────────────── */
+.stations { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; }
 .stations-title { margin-right: 6px; }
-.station { font-size: 17px; padding: 9px 16px; margin: 4px; background-color: rgba(13, 18, 24, 0.82); border-radius: 18px; }
-.joystick { position: absolute; right: 48px; bottom: 48px; width: 210px; height: 210px; border-radius: 105px; background-color: rgba(13, 18, 24, 0.45); border-width: 2px; border-color: rgba(255, 255, 255, 0.18); align-items: center; justify-content: center; }
-.joy-knob { width: 92px; height: 92px; border-radius: 46px; background-color: rgba(16, 185, 129, 0.75); border-width: 3px; border-color: rgba(255, 255, 255, 0.7); }
-.joy-label { position: absolute; bottom: 14px; font-size: 13px; letter-spacing: 2px; color: rgba(255, 255, 255, 0.55); -unity-font-style: bold; }
-.controls-hint { position: absolute; right: 24px; bottom: 24px; width: 290px; padding: 8px 14px; border-radius: 14px; }
-.controls-hint > Label { white-space: normal; font-size: 15px; }
+.station { font-size: 15px; padding: 8px 14px; margin: 3px; background-color: rgba(11, 16, 24, 0.82); border-radius: 18px; }
+.joystick { position: absolute; right: 40px; bottom: 40px; width: 200px; height: 200px; border-radius: 100px; background-color: rgba(11, 16, 24, 0.45); border-width: 2px; border-color: rgba(255, 255, 255, 0.18); align-items: center; justify-content: center; }
+.joy-knob { width: 86px; height: 86px; border-radius: 43px; background-color: rgba(16, 185, 129, 0.75); border-width: 3px; border-color: rgba(255, 255, 255, 0.7); }
+.root .joy-label { position: absolute; bottom: 14px; font-size: 12px; letter-spacing: 2px; color: rgba(255, 255, 255, 0.55); -unity-font-style: bold; }
 
-/* ── Live graph ──────────────────────────────────────────────── */
-.graph { position: absolute; right: 24px; bottom: 150px; width: 480px; padding: 12px 14px; }
-.graph-high { bottom: 290px; }
-.graph-canvas { height: 250px; margin-top: 4px; }
-.graph-tick { font-size: 13px; color: rgb(148, 163, 184); }
-.graph-axis { font-size: 14px; color: rgb(203, 213, 225); -unity-font-style: bold; }
-.graph-ref { font-size: 13px; color: rgb(249, 168, 212); }
-.graph-fit { font-size: 14px; color: rgb(147, 197, 253); -unity-font-style: bold; }
-.graph-empty { font-size: 15px; color: rgb(100, 116, 139); }
-.btn-mini { width: 36px; height: 36px; border-radius: 18px; font-size: 20px; margin: 0; }
+/* ── Live graph ───────────────────────────────────────────────── */
+.graph { position: absolute; right: 20px; bottom: 180px; width: 30%; min-width: 340px; max-width: 480px; padding: 12px 14px; }
+.graph-high { bottom: 260px; }
+.graph-canvas { height: 230px; margin-top: 4px; }
+.root .graph-tick { font-size: 12px; color: rgb(148, 163, 184); white-space: nowrap; }
+.root .graph-axis { font-size: 13px; color: rgb(203, 213, 225); -unity-font-style: bold; white-space: nowrap; }
+.root .graph-ref { font-size: 12px; color: rgb(249, 168, 212); white-space: nowrap; }
+.graph-fit { font-size: 13px; color: rgb(147, 197, 253); -unity-font-style: bold; }
+.graph-empty { font-size: 14px; color: rgb(100, 116, 139); }
+.btn-mini { width: 32px; height: 32px; border-radius: 10px; font-size: 18px; margin: 0; }
 
-/* ── Demo ────────────────────────────────────────────────────── */
-.demo-bar { position: absolute; bottom: 24px; left: 690px; right: 330px; padding: 12px 16px; border-color: rgba(59, 130, 246, 0.6); border-width: 2px; }
-.demo-badge { background-color: rgb(59, 130, 246); color: rgb(255, 255, 255); border-radius: 10px; padding: 4px 10px; font-size: 14px; -unity-font-style: bold; letter-spacing: 2px; margin-right: 10px; }
-.demo-step { white-space: normal; }
-.wrap { white-space: normal; }
+/* ── Demo ─────────────────────────────────────────────────────── */
+.demo-bar { width: 100%; max-width: 760px; padding: 12px 14px 8px 14px; border-color: rgba(96, 165, 250, 0.5); border-top-color: rgba(147, 197, 253, 0.7); }
+.demo-bar > .row { flex-wrap: wrap; }
+.root .demo-badge {
+    background-color: rgb(59, 130, 246); color: rgb(255, 255, 255);
+    border-radius: 7px; padding: 3px 8px; font-size: 12px; -unity-font-style: bold; letter-spacing: 1.6px;
+    margin-right: 10px; white-space: nowrap; flex-shrink: 0;
+}
+.demo-step { font-size: 16px; }
+.demo-bar .btn { font-size: 15px; padding: 8px 14px; margin: 6px 6px 2px 0; }
+
+/* ── Open lab: store cupboard ─────────────────────────────────── */
+.store { position: absolute; left: 4%; right: 4%; top: 7%; bottom: 7%; flex-direction: column; }
+.store-body { margin-top: 10px; min-height: 0; }
+.store-nav { width: 300px; margin-right: 14px; border-right-width: 1px; border-color: rgba(255, 255, 255, 0.08); }
+.store-tab { -unity-text-align: middle-left; font-size: 16px; padding: 9px 14px; margin: 2px 6px 2px 0; white-space: normal; }
+.store-list { flex-grow: 1; }
+.store-grid { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+.store-card { width: 31%; min-width: 260px; margin: 6px; padding: 12px 14px; border-radius: 14px; background-color: rgba(255, 255, 255, 0.05); border-width: 1px; border-color: rgba(255, 255, 255, 0.08); }
+.store-card > .row { margin-top: 6px; justify-content: flex-end; }
+.store-search { width: 320px; font-size: 17px; margin-right: 8px; }
+.store-search > .unity-text-field__input { background-color: rgba(255, 255, 255, 0.08); color: rgb(241, 245, 249); border-radius: 12px; padding: 8px 12px; border-color: rgba(255, 255, 255, 0.15); }
+.store-param { margin: 10px 0; padding: 10px 12px; border-radius: 14px; background-color: rgba(255, 255, 255, 0.04); }
+.store-options { max-height: 260px; }
+.store-options > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container { flex-direction: row; flex-wrap: wrap; }
+.store-option { font-size: 15px; padding: 8px 12px; margin: 3px; }
+
+/* ── Open lab: notebook ───────────────────────────────────────── */
+.notebook { position: absolute; right: 20px; top: 90px; bottom: 180px; width: 38%; min-width: 420px; max-width: 640px; flex-direction: column; }
+.notebook-body { flex-grow: 1; margin-top: 8px; }
+.notebook-text { min-height: 110px; font-size: 17px; white-space: normal; }
+.notebook-text > .unity-text-field__input { background-color: rgba(255, 255, 255, 0.07); color: rgb(241, 245, 249); border-radius: 12px; padding: 10px; -unity-text-align: upper-left; white-space: normal; }
+.notebook-conclusion { min-height: 200px; }
+
+/* ── Compact screens (small windows, small tablets) ───────────── */
+.compact .progress { margin: 0 8px; }
+.compact .dot { width: 10px; margin: 0 1px; }
+.compact .dot-current { width: 22px; }
+.root.compact .lab-title { max-width: 26%; font-size: 16px; }
+.root.compact .chip { font-size: 14px; padding: 5px 9px; margin-left: 6px; }
+.compact .topbar > .btn { padding: 8px 12px; font-size: 15px; }
+.compact .step-card { width: 36%; min-width: 300px; padding: 14px 16px 10px 16px; }
+.compact .step-title { font-size: 20px; }
+.compact .step-text { font-size: 16px; }
+.compact .assistant { width: 40%; min-width: 300px; padding: 12px 14px; }
+.compact .assistant-text { font-size: 16px; }
+.compact .avatar { width: 40px; height: 40px; border-radius: 20px; font-size: 17px; margin-right: 10px; }
+.compact .controls-hint { display: none; }
+.compact .dock-joy { padding-right: 220px; }
+.compact .value { left: 14%; right: 14%; }
+.compact .quiz { left: 10%; right: 10%; top: 12%; }
+.compact .hazard { left: 12%; right: 12%; }
+.compact .prompt { left: 40%; right: 2%; }
+.compact .toasts { left: 40%; right: 4%; }
+.compact .panel { width: 78%; min-width: 0; padding: 20px 22px; }
+.compact .big-title { font-size: 28px; }
+.compact .reading { width: 34%; min-width: 300px; }
+.compact .graph { width: 36%; min-width: 300px; }
+.compact .notebook { width: 50%; min-width: 360px; }
+.compact .demo-bar .btn { font-size: 14px; padding: 7px 11px; }
+.compact .store-nav { width: 230px; }
+
+/* ── Narrow screens (portrait / very small windows) ───────────── */
+.narrow .progress { display: none; }
+.root.narrow .lab-title { max-width: none; flex-grow: 1; }
+.narrow .step-card { left: 12px; width: 52%; min-width: 0; }
+.narrow .dock { left: 12px; right: 12px; flex-wrap: wrap; }
+.narrow .assistant { width: 100%; max-width: none; min-width: 0; margin-bottom: 8px; }
+.narrow .dock-center { width: 100%; margin: 0; }
+.narrow .panel { width: 94%; }
+.narrow .quiz { left: 4%; right: 4%; }
+.narrow .reading, .narrow .graph, .narrow .notebook { width: 44%; min-width: 0; }
+.narrow .store { left: 2%; right: 2%; }
+.narrow .store-nav { width: 170px; }
+.narrow .store-card { width: 100%; min-width: 0; }

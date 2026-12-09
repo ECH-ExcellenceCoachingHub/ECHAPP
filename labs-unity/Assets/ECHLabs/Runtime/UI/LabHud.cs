@@ -4,6 +4,7 @@ using System.Globalization;
 using ECHLabs.Core;
 using ECHLabs.Runtime.Equipment;
 using UnityEngine;
+using UnityEngine.TextCore.Text;
 using UnityEngine.UIElements;
 
 namespace ECHLabs.Runtime.UI
@@ -15,7 +16,7 @@ namespace ECHLabs.Runtime.UI
     /// gaze/laser clicks are routed with Pick() to the same buttons.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
-    public sealed class LabHud : MonoBehaviour
+    public sealed partial class LabHud : MonoBehaviour
     {
         public struct ActionItem { public IntentType Intent; public string Label; public bool Suggested; }
 
@@ -48,7 +49,10 @@ namespace ECHLabs.Runtime.UI
         bool worldSpace;
 
         // Elements
-        Label titleLabel, timerLabel, safetyChip, stepBadge, stepTitle, stepText, assistantText, tooltipLabel, promptLabel, hazardLabel;
+        Label titleLabel, timerLabel, safetyChip, stepBadge, stepTitle, stepText, assistantText, tooltipLabel, promptLabel, hazardLabel, avatarLabel, speakerLabel;
+        VisualElement dock, dockCenter, voiceMeter;
+        readonly List<VisualElement> voiceBars = new List<VisualElement>();
+        Vector2Int lastScreen;
         VisualElement progress, stepCard, assistant, toasts, hazard, tooltip, prompt, actions, ppeRow, valuePanel, readingPanel, quizPanel, overlay, continueBtn;
         Button hintBtn, demoPauseBtn, demoSpeedBtn, graphToggle;
         VisualElement stationsBar, joystick, joyKnob, controlsHint, graphPanel, demoBar;
@@ -66,7 +70,7 @@ namespace ECHLabs.Runtime.UI
         void Awake()
         {
             doc = GetComponent<UIDocument>();
-            panelSettings = doc.panelSettings ? doc.panelSettings : CreatePanelSettings();
+            panelSettings = doc.panelSettings ? Instantiate(doc.panelSettings) : CreatePanelSettings(); // a copy: Responsive() changes it
             doc.panelSettings = panelSettings;
             Build();
         }
@@ -90,6 +94,8 @@ namespace ECHLabs.Runtime.UI
             if (uss) root.styleSheets.Add(uss);
             root.AddToClassList("root");
             root.pickingMode = PickingMode.Ignore;
+            var font = HudFont();
+            if (font != null) root.style.unityFontDefinition = FontDefinition.FromSDFFont(font);
 
             // Top bar
             var top = El("topbar", root);
@@ -99,7 +105,9 @@ namespace ECHLabs.Runtime.UI
             timerLabel = new Label("00:00").With("chip"); top.Add(timerLabel);
             safetyChip = new Label("Safety 100").With("chip", "chip-ok"); top.Add(safetyChip);
             hintBtn = Btn("Hint", () => HintRequested?.Invoke(), top, "btn");
-            Btn("☰", ShowMenu, top, "btn", "btn-icon");
+            var menu = Btn("", ShowMenu, top, "btn", "btn-icon");
+            var bars = El("menu-icon", menu);
+            for (int i = 0; i < 3; i++) El("menu-bar", bars);
 
             // Step card
             stepCard = El("step-card", root, "glass");
@@ -112,12 +120,17 @@ namespace ECHLabs.Runtime.UI
             continueBtn = Btn("Continue", () => ContinueRequested?.Invoke(), stepActions, "btn", "btn-primary");
             continueBtn.AddToClassList("hidden");
 
-            // Assistant
-            assistant = El("assistant", root, "glass");
-            assistant.Add(new Label("E").With("avatar"));
+            // Bottom dock: assistant · stations / demo controls · controls help
+            dock = El("dock", root);
+            assistant = El("assistant", dock, "glass");
+            avatarLabel = new Label("E").With("avatar"); assistant.Add(avatarLabel);
             var aCol = El("col", assistant, "grow");
-            aCol.Add(new Label("DR. ECH · LAB ASSISTANT").With("assistant-name"));
+            var aHead = El("assistant-head", aCol);
+            speakerLabel = new Label("DR. ECH · LAB ASSISTANT").With("assistant-name"); aHead.Add(speakerLabel);
+            voiceMeter = El("voice", aHead, "hidden");
+            for (int i = 0; i < 5; i++) voiceBars.Add(El("voice-bar", voiceMeter));
             assistantText = new Label("").With("assistant-text"); aCol.Add(assistantText);
+            dockCenter = El("dock-center", dock);
 
             BuildNavigation();
             BuildGraphPanel();
@@ -125,7 +138,7 @@ namespace ECHLabs.Runtime.UI
 
             toasts = El("toasts", root); toasts.pickingMode = PickingMode.Ignore;
             hazard = El("hazard", root, "hidden");
-            hazard.Add(new Label("⚠").With("hazard-icon"));
+            hazard.Add(new Label("!").With("hazard-icon"));
             hazardLabel = new Label("").With("grow", "assistant-text"); hazard.Add(hazardLabel);
 
             tooltip = El("tooltip", root, "hidden"); tooltip.pickingMode = PickingMode.Ignore;
@@ -139,6 +152,7 @@ namespace ECHLabs.Runtime.UI
             valuePanel = El("value", root, "glass", "hidden");
             readingPanel = El("reading", root, "glass", "hidden");
             quizPanel = El("quiz", root, "glass", "glass-strong", "hidden");
+            BuildOpenLab();
             overlay = El("overlay", root, "hidden");
 
             foreach (var e in new[] { stepCard, assistant, prompt, actions, valuePanel, readingPanel, quizPanel, overlay, hazard }) e.pickingMode = PickingMode.Position;
@@ -148,7 +162,7 @@ namespace ECHLabs.Runtime.UI
 
         void BuildNavigation()
         {
-            stationsBar = El("stations", root, "hidden");
+            stationsBar = El("stations", dockCenter, "hidden");
             joystick = El("joystick", root, "hidden");
             joystick.pickingMode = PickingMode.Position;
             joyKnob = El("joy-knob", joystick);
@@ -160,7 +174,7 @@ namespace ECHLabs.Runtime.UI
             joystick.RegisterCallback<PointerUpEvent>(e => { joystick.ReleasePointer(e.pointerId); ResetJoystick(); });
             joystick.RegisterCallback<PointerCaptureOutEvent>(_ => ResetJoystick());
 
-            controlsHint = El("controls-hint", root, "glass");
+            controlsHint = El("controls-hint", dock, "glass");
             controlsHintLabel = new Label("").With("small", "muted");
             controlsHint.Add(controlsHintLabel);
         }
@@ -201,8 +215,9 @@ namespace ECHLabs.Runtime.UI
         {
             controlsMode = mode;
             joystick.EnableInClassList("hidden", mode != "touch" || DemoActive);
+            dock.EnableInClassList("dock-joy", mode == "touch" && !DemoActive);
             controlsHint.EnableInClassList("hidden", mode != "desktop" || DemoActive);
-            controlsHintLabel.text = "W A S D walk · Right-drag look\nWheel lean in · Double-click zoom";
+            controlsHintLabel.text = "WASD to walk · right-drag to look\nScroll to lean in · double-click to zoom";
             graphPanel.EnableInClassList("graph-high", mode == "touch");
         }
 
@@ -249,7 +264,7 @@ namespace ECHLabs.Runtime.UI
 
         void BuildDemoBar()
         {
-            demoBar = El("demo-bar", root, "glass", "hidden");
+            demoBar = El("demo-bar", dockCenter, "glass", "hidden");
             demoBar.pickingMode = PickingMode.Position;
             var top = El("row", demoBar);
             top.Add(new Label("DEMO").With("demo-badge"));
@@ -282,6 +297,7 @@ namespace ECHLabs.Runtime.UI
         public void SetDemoActive(bool on)
         {
             DemoActive = on;
+            SetSpeaker(on ? Demo.Demonstrator.Name : null);
             demoBar.EnableInClassList("hidden", !on);
             stationsBar.EnableInClassList("hidden", on || stationsBar.childCount < 2);
             hintBtn.SetEnabled(!on);
@@ -330,8 +346,13 @@ namespace ECHLabs.Runtime.UI
         {
             worldSpace = on;
             worldCamera = cam;
+            lastScreen = default;
             if (on)
             {
+                panelSettings.referenceResolution = new Vector2Int(1920, 1080);
+                panelSettings.match = 0.5f;
+                root.RemoveFromClassList("compact");
+                root.RemoveFromClassList("narrow");
                 if (!surfaceTexture) surfaceTexture = new RenderTexture(1920, 1080, 0, RenderTextureFormat.ARGB32) { name = "ECH HUD", useMipMap = true, autoGenerateMips = true };
                 panelSettings.targetTexture = surfaceTexture;
                 if (!surface) CreateSurface();
@@ -409,6 +430,8 @@ namespace ECHLabs.Runtime.UI
         void Update()
         {
             if (worldSpace) PlaceSurface(false);
+            else Responsive();
+            VoiceMeter();
             float now = Time.unscaledTime;
             for (int i = liveToasts.Count - 1; i >= 0; i--)
                 if (now > liveToasts[i].until) { liveToasts[i].el.RemoveFromHierarchy(); liveToasts.RemoveAt(i); }
@@ -755,7 +778,7 @@ namespace ECHLabs.Runtime.UI
             else
             {
                 if (xp.HasValue && xp.Value > 0) info.Add(new Label($"+{xp} XP").With("badge"));
-                if (badges != null) foreach (var b in badges) info.Add(new Label("🏅 " + BadgeTitle(b)).With("badge"));
+                if (badges != null) foreach (var b in badges) info.Add(new Label("BADGE · " + BadgeTitle(b)).With("badge"));
             }
             var buttons = El("row", p);
             buttons.style.justifyContent = Justify.FlexEnd;
@@ -792,22 +815,22 @@ namespace ECHLabs.Runtime.UI
             overlay.Clear();
             var p = El("panel", overlay, "glass", "glass-strong");
             p.Add(new Label("Lab settings").With("big-title"));
-            p.Add(new Label("VIEW MODE").With("tiny", "muted", "bold"));
+            p.Add(new Label("VIEW MODE").With("tiny", "muted", "bold", "section"));
             var modes = El("row", p);
             modes.style.flexWrap = Wrap.Wrap;
             foreach (var (key, label) in new[] { ("desktop", "Screen"), ("touch", "Touch"), ("cardboard", "Phone VR viewer"), ("xr", "VR headset") })
                 Btn(label, () => { HideOverlay(); ModeRequested?.Invoke(key); }, modes, "btn");
-            p.Add(new Label("GRAPHICS").With("tiny", "muted", "bold"));
+            p.Add(new Label("GRAPHICS").With("tiny", "muted", "bold", "section"));
             var q = El("row", p);
             foreach (var (key, label) in new[] { ("low", "Battery saver"), ("medium", "Balanced"), ("ultra", "Ultra") })
                 Btn(label, () => { HideOverlay(); QualityRequested?.Invoke(key); }, q, "btn");
-            p.Add(new Label("HELP").With("tiny", "muted", "bold"));
+            p.Add(new Label("HELP").With("tiny", "muted", "bold", "section"));
             var h = El("row", p);
             Btn("Guided mode on", () => { HideOverlay(); GuidedChanged?.Invoke(true); }, h, "btn");
             Btn("Exam mode (no tips)", () => { HideOverlay(); GuidedChanged?.Invoke(false); }, h, "btn");
             Btn("Re-centre view", () => { HideOverlay(); RecenterRequested?.Invoke(); }, h, "btn");
             if (DemoRequested != null && !DemoActive) Btn("Watch the demo", () => { HideOverlay(); DemoRequested?.Invoke(); }, h, "btn");
-            p.Add(new Label("SOUND & FEEL").With("tiny", "muted", "bold"));
+            p.Add(new Label("SOUND & FEEL").With("tiny", "muted", "bold", "section"));
             var fx = El("row", p);
             fx.style.flexWrap = Wrap.Wrap;
             Toggle(fx, "Sound", FX.LabFx.SoundOn, v => SoundToggled?.Invoke(v));
@@ -830,6 +853,82 @@ namespace ECHLabs.Runtime.UI
             b = Btn("", () => { value = !value; b.text = $"{label}: {(value ? "On" : "Off")}"; b.EnableInClassList("btn-suggested", value); changed(value); }, parent, "btn");
             b.text = $"{label}: {(value ? "On" : "Off")}";
             b.EnableInClassList("btn-suggested", value);
+        }
+
+        // ─── Speaker, voice meter, responsive layout, font ──────────────────
+
+        /// <summary>Who is talking in the assistant panel: a demonstrator's name, or null for Dr. ECH.</summary>
+        public void SetSpeaker(string name)
+        {
+            if (speakerLabel == null) return;
+            bool ech = string.IsNullOrEmpty(name);
+            speakerLabel.text = ech ? "DR. ECH · LAB ASSISTANT" : name.ToUpperInvariant() + " · YOUR DEMONSTRATOR";
+            avatarLabel.text = ech ? "E" : name.Substring(0, 1).ToUpperInvariant();
+        }
+
+        void VoiceMeter()
+        {
+            bool on = Speech.IsSpeaking;
+            if (voiceMeter.ClassListContains("hidden") == on) voiceMeter.EnableInClassList("hidden", !on);
+            if (!on) return;
+            float level = Speech.Level, t = Time.unscaledTime;
+            for (int i = 0; i < voiceBars.Count; i++)
+            {
+                float wobble = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(t * (7f + i * 1.7f) + i));
+                voiceBars[i].style.height = 3f + 11f * Mathf.Clamp01(0.15f + level * 1.4f) * wobble;
+            }
+        }
+
+        /// <summary>
+        /// Keeps text a readable size on any screen: the panel is 720–1080 units tall (smaller on phones so
+        /// touch targets stay big), and .compact / .narrow switch to tighter layouts when it isn't wide enough.
+        /// </summary>
+        void Responsive()
+        {
+            var size = new Vector2Int(Screen.width, Screen.height);
+            if (size == lastScreen || size.x <= 0 || size.y <= 0) return;
+            lastScreen = size;
+            float inches = Screen.dpi > 0 ? size.y / Screen.dpi : 10f;
+            float units = Mathf.Clamp(size.y, 720f, 1080f);
+            if (inches < 4.5f) units = Mathf.Min(units, 820f);   // phones: bigger UI
+            panelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            panelSettings.match = 1f;
+            panelSettings.referenceResolution = new Vector2Int(Mathf.RoundToInt(units * 16f / 9f), Mathf.RoundToInt(units));
+            float width = size.x * units / size.y;
+            root.EnableInClassList("compact", width < 1500f);
+            root.EnableInClassList("narrow", width < 1100f);
+        }
+
+        static FontAsset hudFont;
+
+        /// <summary>Inter (SIL OFL, Resources/UI/Fonts), SemiBold for bold text, Unity's font as a fallback for other glyphs.</summary>
+        static FontAsset HudFont()
+        {
+            if (hudFont != null) return hudFont;
+            try
+            {
+                var regular = Resources.Load<Font>("UI/Fonts/Inter-Regular");
+                if (!regular) return null;
+                hudFont = FontAsset.CreateFontAsset(regular);
+                if (hudFont == null) return null;
+                var semi = Resources.Load<Font>("UI/Fonts/Inter-SemiBold");
+                var bold = semi ? FontAsset.CreateFontAsset(semi) : null;
+                if (bold != null && hudFont.fontWeightTable != null && hudFont.fontWeightTable.Length > 7)
+                {
+                    hudFont.fontWeightTable[6].regularTypeface = bold;
+                    hudFont.fontWeightTable[7].regularTypeface = bold;
+                }
+                var builtin = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                var fallback = builtin ? FontAsset.CreateFontAsset(builtin) : null;
+                if (fallback != null)
+                {
+                    hudFont.fallbackFontAssetTable ??= new List<FontAsset>();
+                    hudFont.fallbackFontAssetTable.Add(fallback);
+                    if (bold != null) { bold.fallbackFontAssetTable ??= new List<FontAsset>(); bold.fallbackFontAssetTable.Add(fallback); }
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[ECHLabs] HUD font unavailable: " + e.Message); hudFont = null; }
+            return hudFont;
         }
 
         // ─── Helpers ─────────────────────────────────────────────────────────

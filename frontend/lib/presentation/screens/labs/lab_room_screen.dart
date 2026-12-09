@@ -75,6 +75,18 @@ class _LabRoomScreenState extends ConsumerState<LabRoomScreen> {
                 ),
               ),
             ),
+            if (room.hasStore)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: room.gradient.first, padding: const EdgeInsets.symmetric(vertical: 14)),
+                    onPressed: () => enterOpenLab(context, ref, widget.environment),
+                    icon: const Icon(Icons.meeting_room_rounded),
+                    label: Text('Enter the ${room.title} — take what you need from the store'),
+                  ),
+                ),
+              ),
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),

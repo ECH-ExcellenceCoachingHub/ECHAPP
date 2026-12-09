@@ -1,0 +1,12 @@
+<!--
+  Code the IL2CPP linker must keep even when nothing references it directly.
+  The phone build strips unused code to stay small (BuildCli.AndroidLibrary);
+  scenarios, the catalog and API replies are read with Newtonsoft.Json, which
+  creates our types by reflection, so our assemblies and Json.NET stay whole.
+-->
+<linker>
+  <assembly fullname="ECHLabs.Core" preserve="all"/>
+  <assembly fullname="ECHLabs.Sim" preserve="all"/>
+  <assembly fullname="ECHLabs.Runtime" preserve="all"/>
+  <assembly fullname="Newtonsoft.Json" preserve="all"/>
+</linker>

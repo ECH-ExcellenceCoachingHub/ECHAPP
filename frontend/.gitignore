@@ -45,3 +45,6 @@ app.*.map.json
 # Android build intermediates that cause line ending warnings
 /build/*
 !/build/web/
+
+# Dart debug symbols from obfuscated release builds (needed to read crash traces)
+/release_symbols/

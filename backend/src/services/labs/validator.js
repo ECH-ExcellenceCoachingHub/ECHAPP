@@ -14,7 +14,9 @@ const SLUG = Joi.string().pattern(/^[a-z0-9][a-z0-9-]{2,79}$/);
 const TEXT = (max) => Joi.string().trim().min(1).max(max);
 const EXPR = Joi.string().trim().min(1).max(400);
 
-const SUBJECTS = ['chemistry', 'physics', 'biology', 'cybersecurity', 'networking', 'coding'];
+const SUBJECTS = ['chemistry', 'physics', 'biology', 'cybersecurity', 'networking', 'coding', 'nursing'];
+// guided: a procedure to follow · free: an open lab (store cupboard, notebook, no fixed steps)
+const MODES = ['guided', 'free'];
 const LEVELS = ['primary', 'secondary', 'university', 'professional'];
 const BUILTINS = ['time', 'mistakes', 'hintsUsed']; // provided by the runtime
 const SMALL_PER_SLOT = 4;
@@ -67,6 +69,7 @@ const scenarioSchema = Joi.object({
   difficulty: Joi.number().integer().min(1).max(5).default(2),
   tags: Joi.array().items(Joi.string().trim().max(30)).max(8).default([]),
   environment: Joi.string().valid(...Object.keys(catalog.environments)).required(),
+  mode: Joi.string().valid(...MODES).default('guided'),
   durationMin: Joi.number().integer().min(1).max(180).default(20),
   objectives: Joi.array().items(TEXT(200)).min(1).max(8).required(),
   equipment: Joi.array().items(Joi.object({
@@ -82,7 +85,7 @@ const scenarioSchema = Joi.object({
     inputs: Joi.object().pattern(Joi.string(), ID).required(),
     params: Joi.object().default({}),
   })).default({}),
-  steps: Joi.array().items(stepSchema).min(1).max(60).required(),
+  steps: Joi.array().items(stepSchema).min(0).max(60).required(),
   hazards: Joi.array().items(Joi.object({
     id: ID.required(),
     when: EXPR.required(),
@@ -171,6 +174,8 @@ function validateScenario(input) {
 
   const errors = [];
   const env = catalog.environments[value.environment];
+  if (value.mode !== 'free' && value.steps.length === 0) errors.push("'steps' must contain at least 1 items");
+  if (value.mode === 'free' && !env.store) errors.push(`${value.environment} has no store cupboard for an open lab`);
   const { known, prefixes } = scopeFor(value);
 
   // Equipment: unique ids, valid slots, no slot used twice, subject fits the room.
@@ -274,4 +279,4 @@ function validateScenario(input) {
   return errors.length ? { ok: false, errors } : { ok: true, value, errors: [] };
 }
 
-module.exports = { validateScenario, scenarioSchema, SUBJECTS, LEVELS, BUILTINS };
+module.exports = { validateScenario, scenarioSchema, SUBJECTS, LEVELS, MODES, BUILTINS };

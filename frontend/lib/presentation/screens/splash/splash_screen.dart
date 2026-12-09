@@ -266,7 +266,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     return Container(
       decoration: BoxDecoration(
         image: DecorationImage(
-          image: const AssetImage('assets/onboading desktop.png'),
+          image: const AssetImage('assets/onboarding_desktop.webp'),
           fit: BoxFit.cover,
           alignment: Alignment.center,
         ),
@@ -893,7 +893,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Image.asset(
-                'assets/Course app-bro.png',
+                'assets/course_app.webp',
                 fit: BoxFit.contain,
                 alignment: Alignment.bottomCenter,
                 errorBuilder: (c, e, s) => const SizedBox.shrink(),

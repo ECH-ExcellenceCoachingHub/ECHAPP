@@ -7,16 +7,18 @@ using UnityEngine.Rendering;
 namespace ECHLabs.Runtime.Demo
 {
     /// <summary>
-    /// The full-body lab demonstrator ("Amani") who introduces each activity in the real lab: walks in,
+    /// The full-body lab demonstrator ("Ineza") who introduces each activity in the real lab: walks in,
     /// waves, explains, then turns and points at each piece of equipment (arm and head aimed by IK)
-    /// before the first-person demo. Model: Quaternius "Animated Woman" (CC0), dressed at runtime in a
-    /// lab coat, safety goggles and an ECH badge. Animations are played through the Playables API, so
-    /// no Animator Controller asset is needed.
+    /// before the first-person demo. Model: Resources/Characters/Instructor.glb, a MakeHuman (CC0)
+    /// person in a white lab top, wraparound safety spectacles and a name badge, all built by
+    /// tools/avatars/build_avatars.py, with the old Quaternius demonstrator's animations retargeted onto
+    /// her Mixamo skeleton. She blinks and moves her lips while she talks (ARKit blendshapes). Animations
+    /// are played through the Playables API, so no Animator Controller asset is needed.
     /// </summary>
     [DefaultExecutionOrder(150)] // IK after the animation pass
     public sealed class Demonstrator : MonoBehaviour
     {
-        public const string Name = "Amani";
+        public const string Name = "Ineza";
         const float Height = 1.66f;
 
         Animator animator;
@@ -36,14 +38,16 @@ namespace ECHLabs.Runtime.Demo
         Vector3 pointTarget, lookTarget;
         bool pointing, looking;
         Renderer[] renderers;
+        readonly Dictionary<string, List<(SkinnedMeshRenderer r, int i, float full)>> shapes = new Dictionary<string, List<(SkinnedMeshRenderer, int, float)>>();
+        float talking, talkLeft, talkPhase, blinkLeft, nextBlink = 1.5f;
 
         public Transform Head => head;
 
         /// <summary>Returns null when the character asset is not in this build (the intro is then skipped).</summary>
         public static Demonstrator Spawn()
         {
-            var prefab = Resources.Load<GameObject>("Characters/Demonstrator");
-            var clips = Resources.LoadAll<AnimationClip>("Characters/Demonstrator");
+            var prefab = Resources.Load<GameObject>("Characters/Instructor");
+            var clips = Resources.LoadAll<AnimationClip>("Characters/Instructor");
             if (!prefab || clips == null || clips.Length == 0) return null;
             var root = new GameObject("Demonstrator " + Name);
             var model = Instantiate(prefab, root.transform);
@@ -58,8 +62,8 @@ namespace ECHLabs.Runtime.Demo
             model = m;
             animator = m.GetComponentInChildren<Animator>() ?? m.gameObject.AddComponent<Animator>();
             animator.applyRootMotion = false;
-            head = Find("Head"); upperR = Find("UpperArm.R"); lowerR = Find("LowerArm.R"); wristR = Find("Wrist.R");
-            footL = Find("Foot.L"); footLEnd = Find("Foot.L_end"); hips = Find("Hips"); chest = Find("Chest") ?? Find("Torso");
+            head = Find("Head"); upperR = Find("RightArm"); lowerR = Find("RightForeArm"); wristR = Find("RightHand");
+            footL = Find("LeftFoot"); footLEnd = Find("LeftToeBase"); hips = Find("Hips"); chest = Find("Spine2");
 
             // Real-world size and facing (+Z forward on the root).
             renderers = m.GetComponentsInChildren<Renderer>();
@@ -99,8 +103,15 @@ namespace ECHLabs.Runtime.Demo
             // (the clip's skeleton differs from the file's rest pose, so measuring at rest misplaces it).
             graph.Evaluate(0f);
             for (int i = 0; i < 4; i++) { CorrectYaw(1f); graph.Evaluate(0f); }
-            Dress();
             foreach (var r in renderers) { r.shadowCastingMode = ShadowCastingMode.On; if (r is SkinnedMeshRenderer s) s.updateWhenOffscreen = true; }
+            foreach (var r in m.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (r.sharedMesh)
+                    for (int i = 0; i < r.sharedMesh.blendShapeCount; i++)
+                    {
+                        string n = r.sharedMesh.GetBlendShapeName(i);
+                        if (!shapes.TryGetValue(n, out var list)) shapes[n] = list = new List<(SkinnedMeshRenderer, int, float)>();
+                        list.Add((r, i, FullWeight(r.sharedMesh, i)));
+                    }
             graph.Play();
         }
 
@@ -120,138 +131,57 @@ namespace ECHLabs.Runtime.Demo
             return b;
         }
 
-        // ─── Wardrobe: recolour + lab coat, goggles and badge attached to the bones ──
+        // ─── Face: blinking and talking ──────────────────────────────────────
 
-        void Dress()
+        /// <summary>She moves her lips for about as long as the line takes to say.</summary>
+        public void Talk(string text) => talkLeft = Mathf.Clamp((text?.Length ?? 0) * 0.062f, 0.6f, 14f);
+
+        /// <summary>The weight at which a blendshape is fully applied: 100 in Unity's own imports, but 1 in
+        /// glTFast's. Shape weights here are given in percent and scaled to it.</summary>
+        static float FullWeight(Mesh mesh, int shape)
         {
-            var skin = Mat("FX/CharSkin", new Color(0.36f, 0.23f, 0.16f));
-            var hair = Mat("FX/CharHair", new Color(0.06f, 0.05f, 0.05f));
-            var top = Mat("FX/CharTop", new Color(0.55f, 0.75f, 0.9f));
-            var trousers = Mat("FX/CharTrousers", new Color(0.12f, 0.15f, 0.25f));
-            var shoes = Mat("FX/CharShoes", new Color(0.08f, 0.08f, 0.09f));
-            var coat = Mat("FX/CharCoat", new Color(0.96f, 0.96f, 0.97f));
-            var goggles = Mat("FX/CharGoggles", new Color(0.25f, 0.5f, 0.9f));
-            var badge = Mat("FX/GuideGlow", new Color(0.1f, 0.8f, 0.55f));
-            foreach (var r in renderers)
+            int frames = mesh.GetBlendShapeFrameCount(shape);
+            return frames > 0 ? mesh.GetBlendShapeFrameWeight(shape, frames - 1) : 100f;
+        }
+
+        void Shape(string name, float weight)
+        {
+            if (shapes.TryGetValue(name, out var list))
+                foreach (var (r, i, full) in list) r.SetBlendShapeWeight(i, Mathf.Clamp(weight, 0f, 100f) * 0.01f * full);
+        }
+
+        void Face(float dt)
+        {
+            nextBlink -= dt;
+            if (nextBlink <= 0f) { blinkLeft = 0.15f; nextBlink = Random.Range(2f, 5.5f); }
+            float blink = 0f;
+            if (blinkLeft > 0f) { blinkLeft -= dt; blink = Mathf.Sin(Mathf.Clamp01(1f - blinkLeft / 0.15f) * Mathf.PI) * 100f; }
+            Shape("eyeBlinkLeft", blink); Shape("eyeBlinkRight", blink);
+
+            // Syllable-like jaw and lip movement (two mixed rates so it doesn't look mechanical), easing out at the end.
+            float jaw = 0f, round = 0f;
+            talking = Mathf.MoveTowards(talking, UI.Speech.IsSpeaking ? 1f : 0f, dt * 6f);
+            if (UI.Speech.IsSpeaking || talking > 0f)
             {
-                var mats = r.sharedMaterials;
-                for (int i = 0; i < mats.Length; i++)
-                {
-                    string n = mats[i] ? mats[i].name : "";
-                    if (n.StartsWith("Skin")) mats[i] = skin;
-                    else if (n.StartsWith("Hair") || n.StartsWith("Brown")) mats[i] = hair;
-                    else if (n.StartsWith("White")) mats[i] = top;
-                    else if (n.StartsWith("Orange")) mats[i] = trousers;
-                    else if (n.StartsWith("Grey")) mats[i] = shoes;
-                }
-                r.sharedMaterials = mats;
+                // Follow the voice itself: the jaw opens with its loudness, the lips round on a slower rhythm.
+                talkLeft = 0f;
+                talkPhase += dt;
+                float level = UI.Speech.Level;
+                jaw = (4f + 30f * level) * talking;
+                round = Mathf.Max(0f, Mathf.Sin(talkPhase * 3.7f)) * 18f * level * talking;
             }
-
-            // Measurements from the skeleton in its rest pose.
-            var upperL = Find("UpperArm.L"); var lowerL = Find("LowerArm.L"); var wristL = Find("Wrist.L");
-            var kneeL = Find("LowerLeg.L"); var neck = Find("Neck");
-            if (!hips || !chest || !upperR || !upperL) return;
-            float shoulderW = Vector3.Distance(upperL.position, upperR.position);
-            float hipY = hips.position.y, kneeY = kneeL ? kneeL.position.y : hipY - 0.42f;
-            float neckY = neck ? neck.position.y : upperR.position.y + 0.05f;
-            var fwd = transform.forward; var right = transform.right;
-            var c = hips.position;
-
-            // Coat body (chest → hips) and skirt (hips → just below the knee), slightly flared.
-            Part("CoatBody", Tube(0.5f, 0.56f, 1f, 18), coat, chest,
-                new Vector3(c.x, (hipY + neckY) * 0.5f - 0.02f, c.z), Quaternion.LookRotation(fwd), new Vector3(shoulderW * 1.22f, neckY - hipY + 0.06f, shoulderW * 0.95f));
-            Part("CoatSkirt", Tube(0.66f, 0.74f, 1f, 18), coat, hips,
-                new Vector3(c.x, (hipY + kneeY) * 0.5f - 0.04f, c.z), Quaternion.LookRotation(fwd), new Vector3(shoulderW * 1.3f, hipY - kneeY + 0.16f, shoulderW * 1.2f));
-            Part("Collar", Tube(0.42f, 0.5f, 1f, 18), coat, chest,
-                new Vector3(c.x, neckY - 0.02f, c.z) + fwd * 0.005f, Quaternion.LookRotation(fwd), new Vector3(shoulderW * 0.75f, 0.06f, shoulderW * 0.6f));
-            // Sleeves follow the arms.
-            Sleeve(upperR, lowerR, coat, 0.052f); Sleeve(lowerR, wristR, coat, 0.045f, 0.85f);
-            Sleeve(upperL, lowerL, coat, 0.052f); Sleeve(lowerL, wristL, coat, 0.045f, 0.85f);
-            // ECH badge on the chest pocket.
-            var chestFront = new Vector3(c.x, neckY - 0.13f, c.z) + fwd * (shoulderW * 0.45f) + right * (-shoulderW * 0.22f);
-            Part("Badge", PrimitiveMesh(PrimitiveType.Cube), badge, chest, chestFront, Quaternion.LookRotation(fwd), new Vector3(0.06f, 0.035f, 0.006f));
-            // Safety goggles.
-            if (head)
+            else if (talkLeft > 0f)
             {
-                float headY = head.position.y + 0.11f;
-                var gp = new Vector3(head.position.x, headY, head.position.z) + fwd * 0.085f;
-                Part("Goggles", PrimitiveMesh(PrimitiveType.Cube), goggles, head, gp, Quaternion.LookRotation(fwd), new Vector3(0.15f, 0.045f, 0.03f));
-                Part("GoggleStrap", Tube(0.5f, 0.5f, 1f, 18), Mat("FX/CharHair", Color.black), head,
-                    new Vector3(head.position.x, headY, head.position.z), Quaternion.LookRotation(fwd), new Vector3(0.165f, 0.022f, 0.19f));
+                talkLeft -= dt;
+                talkPhase += dt;
+                float env = Mathf.Clamp01(talkLeft * 3f);
+                float syl = Mathf.Abs(Mathf.Sin(talkPhase * 11f)) * 0.7f + Mathf.Abs(Mathf.Sin(talkPhase * 6.3f + 1.1f)) * 0.3f;
+                jaw = (6f + 22f * syl) * env;
+                round = Mathf.Max(0f, Mathf.Sin(talkPhase * 3.7f)) * 22f * env;
             }
-        }
-
-        void Sleeve(Transform from, Transform to, Material mat, float radius, float length = 1f)
-        {
-            if (!from || !to) return;
-            var a = from.position; var b = Vector3.Lerp(from.position, to.position, length);
-            var d = b - a;
-            var t = Part("Sleeve_" + from.name, PrimitiveMesh(PrimitiveType.Capsule), mat, from, (a + b) * 0.5f, Quaternion.FromToRotation(Vector3.up, d), Vector3.one);
-            t.localScale = Vector3.one;
-            var world = new Vector3(radius * 2, d.magnitude * 0.5f + radius, radius * 2);
-            var ls = from.lossyScale;
-            // Undo the bone's (possibly 100×) scale so the sleeve has its real size.
-            t.localScale = new Vector3(world.x / Mathf.Max(ls.x, 1e-5f), world.y / Mathf.Max(ls.y, 1e-5f), world.z / Mathf.Max(ls.z, 1e-5f));
-        }
-
-        Transform Part(string name, Mesh mesh, Material mat, Transform bone, Vector3 pos, Quaternion rot, Vector3 worldSize)
-        {
-            var go = new GameObject(name);
-            go.transform.SetPositionAndRotation(pos, rot);
-            go.transform.localScale = worldSize;
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = mat;
-            go.transform.SetParent(bone, true); // keeps its world size and pose, then follows the bone
-            var list = new List<Renderer>(renderers) { r };
-            renderers = list.ToArray();
-            return go.transform;
-        }
-
-        static readonly Dictionary<PrimitiveType, Mesh> prims = new Dictionary<PrimitiveType, Mesh>();
-        static Mesh PrimitiveMesh(PrimitiveType t)
-        {
-            if (prims.TryGetValue(t, out var m) && m) return m;
-            var go = GameObject.CreatePrimitive(t);
-            m = go.GetComponent<MeshFilter>().sharedMesh;
-            Destroy(go);
-            return prims[t] = m;
-        }
-
-        /// <summary>Open, slightly flared tube of unit height (radii relative to a unit diameter).</summary>
-        static Mesh Tube(float rTop, float rBottom, float height, int seg)
-        {
-            var v = new List<Vector3>(); var tris = new List<int>(); var n = new List<Vector3>();
-            for (int i = 0; i <= seg; i++)
-            {
-                float a = i * Mathf.PI * 2 / seg;
-                var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-                v.Add(d * rTop + Vector3.up * height * 0.5f); n.Add(d);
-                v.Add(d * rBottom - Vector3.up * height * 0.5f); n.Add(d);
-            }
-            for (int i = 0; i < seg; i++)
-            {
-                int k = i * 2;
-                tris.AddRange(new[] { k, k + 2, k + 1, k + 1, k + 2, k + 3 });
-                tris.AddRange(new[] { k, k + 1, k + 2, k + 1, k + 3, k + 2 }); // inside faces too
-            }
-            // Top cap (shoulders).
-            int center = v.Count; v.Add(Vector3.up * height * 0.5f); n.Add(Vector3.up);
-            for (int i = 0; i < seg; i++) tris.AddRange(new[] { center, (i + 1) * 2, i * 2 });
-            var mesh = new Mesh { name = "CoatTube" };
-            mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetTriangles(tris, 0);
-            mesh.RecalculateBounds();
-            return mesh;
-        }
-
-        static Material Mat(string resource, Color fallback)
-        {
-            var m = Resources.Load<Material>(resource);
-            if (m) return m;
-            m = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
-            m.SetColor("_BaseColor", fallback);
-            m.color = fallback;
-            return m;
+            // At rest the lips stay closed (mouthClose against the jaw) with a slight friendly smile.
+            Shape("jawOpen", jaw); Shape("mouthFunnel", round); Shape("mouthClose", jaw > 0.5f ? jaw * 0.15f : 0f);
+            Shape("mouthSmileLeft", 8f); Shape("mouthSmileRight", 8f);
         }
 
         // ─── Animation ───────────────────────────────────────────────────────
@@ -296,6 +226,7 @@ namespace ECHLabs.Runtime.Demo
                 double len = clipList[i].length;
                 if (len > 0 && p.GetTime() > len) p.SetTime(loops[i] ? p.GetTime() % len : len);
             }
+            Face(dt);
             pointW = Mathf.MoveTowards(pointW, pointing ? 1f : 0f, dt * 2.5f);
             lookW = Mathf.MoveTowards(lookW, looking ? 1f : 0f, dt * 3f);
         }

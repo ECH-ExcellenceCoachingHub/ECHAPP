@@ -92,7 +92,25 @@ namespace ECHLabs.Sim
             S(new Species("S", "pale yellow cloudiness (sulfur)", SpeciesKind.Precipitate, 32)); S(new Species("Cu2O", "brick-red precipitate (copper(I) oxide)", SpeciesKind.Precipitate, 143));
             S(new Species("Ag", "grey crystals (silver)", SpeciesKind.Precipitate, 108)); S(new Species("Cu_dep", "pink-brown copper coating", SpeciesKind.Precipitate, 63.5));
             // Indicators (tiny amounts; colour only)
-            foreach (var ind in new[] { "universal", "phenolphthalein", "methyl_orange", "bromothymol_blue", "litmus" })
+            // ── Inventory additions: more ions, redox reagents, organic tests, food samples ──
+            S(new Species("Pb2+", "lead(II) ions", SpeciesKind.Ion, 207, 2)); S(new Species("Al3+", "aluminium ions", SpeciesKind.Ion, 27, 3));
+            S(new Species("Li+", "lithium ions", SpeciesKind.Ion, 7, 1)); S(new Species("Sr2+", "strontium ions", SpeciesKind.Ion, 87.6, 2));
+            S(new Species("Br-", "bromide ions", SpeciesKind.Ion, 80, -1)); S(new Species("MnO4-", "manganate(VII) ions", SpeciesKind.Ion, 119, -1));
+            S(new Species("Mn2+", "manganese(II) ions", SpeciesKind.Ion, 55, 2)); S(new Species("Cr2O7", "dichromate(VI) ions", SpeciesKind.Ion, 216, -2));
+            S(new Species("Cr3+", "chromium(III) ions", SpeciesKind.Ion, 52, 3));
+            S(new Species("Br2", "bromine", SpeciesKind.Molecule, 160)); S(new Species("alkene", "cyclohexene (alkene)", SpeciesKind.Molecule, 82));
+            S(new Species("alkane", "hexane (alkane)", SpeciesKind.Molecule, 86)); S(new Species("dibromo", "dibromoalkane", SpeciesKind.Molecule, 242));
+            S(new Species("vitC", "vitamin C (ascorbic acid)", SpeciesKind.Molecule, 176)); S(new Species("dcpip", "DCPIP (blue dye)", SpeciesKind.Molecule, 268));
+            S(new Species("ethanal", "ethanal", SpeciesKind.Molecule, 44));
+            S(new Species("yeast", "yeast cells", SpeciesKind.Grams, 1)); S(new Species("ice", "ice", SpeciesKind.Grams, 1));
+            S(new Species("protease", "protease", SpeciesKind.Enzyme, 1));
+            S(new Species("Ca", "calcium", SpeciesKind.Solid, 40.1, 0, true, 1.55)); S(new Species("Al", "aluminium", SpeciesKind.Solid, 27, 0, true, 2.70));
+            S(new Species("CuCO3", "copper(II) carbonate (green powder)", SpeciesKind.Solid, 123.5, 0, false, 3.9));
+            S(new Species("AgBr", "cream precipitate (silver bromide)", SpeciesKind.Precipitate, 187.8)); S(new Species("PbI2", "bright yellow precipitate (lead(II) iodide)", SpeciesKind.Precipitate, 461));
+            S(new Species("PbCl2", "white precipitate (lead(II) chloride)", SpeciesKind.Precipitate, 278)); S(new Species("PbSO4", "white precipitate (lead(II) sulfate)", SpeciesKind.Precipitate, 303));
+            S(new Species("ZnOH2", "white precipitate (zinc hydroxide)", SpeciesKind.Precipitate, 99.4)); S(new Species("AlOH3", "white precipitate (aluminium hydroxide)", SpeciesKind.Precipitate, 78));
+            S(new Species("Pb", "grey crystals (lead)", SpeciesKind.Precipitate, 207)); S(new Species("Zn_dep", "grey zinc coating", SpeciesKind.Precipitate, 65.4));
+            foreach (var ind in new[] { "universal", "phenolphthalein", "methyl_orange", "bromothymol_blue", "litmus", "hydrogencarbonate" })
                 S(new Species("ind:" + ind, ind.Replace('_', ' ') + " indicator", SpeciesKind.Indicator, 300));
 
             // ── Solutions (per litre at 1 mol/dm³; the bottle's conc scales them) ──
@@ -135,7 +153,49 @@ namespace ECHLabs.Sim
             R(new Recipe("pepsin", "Pepsin solution", false, D("pepsin", 10), fixedStrength: true));
             R(new Recipe("catalase_sol", "Catalase solution", false, D("catalase", 20), fixedStrength: true));
 
+            // ── Inventory solutions and reagents ──
+            R(new Recipe("KCl", "Potassium chloride", false, D("K+", 1, "Cl-", 1)));
+            R(new Recipe("KBr", "Potassium bromide", false, D("K+", 1, "Br-", 1)));
+            R(new Recipe("NaBr", "Sodium bromide", false, D("Na+", 1, "Br-", 1)));
+            R(new Recipe("PbNO32", "Lead(II) nitrate", false, D("Pb2+", 1, "NO3-", 2)));
+            R(new Recipe("CaCl2", "Calcium chloride", false, D("Ca2+", 1, "Cl-", 2)));
+            R(new Recipe("CuCl2", "Copper(II) chloride", false, D("Cu2+", 1, "Cl-", 2)));
+            R(new Recipe("AlCl3", "Aluminium chloride", false, D("Al3+", 1, "Cl-", 3)));
+            R(new Recipe("Al2SO43", "Aluminium sulfate", false, D("Al3+", 2, "SO4", 3)));
+            R(new Recipe("Na2SO4", "Sodium sulfate", false, D("Na+", 2, "SO4", 1)));
+            R(new Recipe("KNO3", "Potassium nitrate", false, D("K+", 1, "NO3-", 1)));
+            R(new Recipe("NaNO3", "Sodium nitrate", false, D("Na+", 1, "NO3-", 1)));
+            R(new Recipe("NH4Cl", "Ammonium chloride", false, D("NH3", 1, "Cl-", 1)));
+            R(new Recipe("LiCl", "Lithium chloride", false, D("Li+", 1, "Cl-", 1)));
+            R(new Recipe("SrCl2", "Strontium chloride", false, D("Sr2+", 1, "Cl-", 2)));
+            // Redox reagents are used acidified, at the usual school strength.
+            R(new Recipe("KMnO4", "Acidified potassium manganate(VII)", false, D("K+", 0.02, "MnO4-", 0.02, "SO4", 0.5), fixedStrength: true));
+            R(new Recipe("K2Cr2O7", "Acidified potassium dichromate(VI)", false, D("K+", 0.2, "Cr2O7", 0.1, "SO4", 0.5), fixedStrength: true));
+            R(new Recipe("bromine_water", "Bromine water", false, D("Br2", 0.02), fixedStrength: true));
+            R(new Recipe("cyclohexene", "Cyclohexene", false, D("alkene", 9.8), fixedStrength: true));
+            R(new Recipe("hexane", "Hexane", false, D("alkane", 7.6), fixedStrength: true));
+            R(new Recipe("vitc_sol", "Vitamin C solution", false, D("vitC", 1)));
+            R(new Recipe("yeast_susp", "Yeast suspension", false, D("yeast", 20), fixedStrength: true));
+            R(new Recipe("saline", "Saline 0.9%", false, D("Na+", 0.154, "Cl-", 0.154), fixedStrength: true));
+            R(new Recipe("dcpip", "DCPIP solution", false, D("dcpip", 0.001), fixedStrength: true));
+            R(new Recipe("protease", "Protease solution", false, D("protease", 10), fixedStrength: true));
+            // Dilute sodium hydrogencarbonate at equilibrium with air: red at pH ≈ 8.3.
+            R(new Recipe("hydrogencarbonate_ind", "Hydrogencarbonate indicator", false, D("ind:hydrogencarbonate", 0.001, "Na+", 0.001, "CO3", 0.001), fixedStrength: true));
+
             // ── Solids and food samples (per gram) ──
+            R(new Recipe("Al", "Aluminium foil", true, D("Al", 1 / 27.0)));
+            R(new Recipe("Ca", "Calcium granules", true, D("Ca", 1 / 40.1)));
+            R(new Recipe("CuCO3", "Copper(II) carbonate", true, D("CuCO3", 1 / 123.5)));
+            R(new Recipe("NH4Cl_s", "Ammonium chloride crystals", true, D("NH3", 1 / 53.5, "Cl-", 1 / 53.5), heat: 14800));
+            R(new Recipe("ice", "Crushed ice", true, D("ice", 1)));
+            R(new Recipe("orange_juice", "Orange juice", true, D("vitC", 2.8e-6, "glucose", 0.04 / 180, "sucrose", 0.02 / 342, "CH3COOH", 0.0002), waterMl: 0.88));
+            R(new Recipe("lemon_juice", "Lemon juice", true, D("vitC", 2.5e-6, "glucose", 0.01 / 180, "CH3COOH", 0.0008), waterMl: 0.9));
+            R(new Recipe("butter", "Butter", true, D("lipid", 0.81, "protein", 0.01), waterMl: 0.16));
+            R(new Recipe("peanut", "Crushed peanuts", true, D("lipid", 0.49, "protein", 0.26, "starch", 0.16)));
+            R(new Recipe("banana", "Banana", true, D("starch", 0.05, "glucose", 0.12 / 180, "sucrose", 0.024 / 342), waterMl: 0.75));
+            R(new Recipe("rice", "Cooked rice", true, D("starch", 0.28, "protein", 0.027), waterMl: 0.68));
+            R(new Recipe("beans", "Beans", true, D("protein", 0.09, "starch", 0.15), waterMl: 0.6));
+            R(new Recipe("cassava", "Cassava flour", true, D("starch", 0.8, "protein", 0.01)));
             R(new Recipe("Mg", "Magnesium ribbon", true, D("Mg", 1 / 24.3)));
             R(new Recipe("Zn", "Zinc granules", true, D("Zn", 1 / 65.4)));
             R(new Recipe("Fe", "Iron filings", true, D("Fe", 1 / 55.8)));
@@ -201,6 +261,7 @@ namespace ECHLabs.Sim
                             if (pH <= stops[i].Item1) { float t = (float)((pH - stops[i - 1].Item1) / (stops[i].Item1 - stops[i - 1].Item1)); return Rgba(Lerp(stops[i - 1].Item2, stops[i].Item2, t), 0.8f); }
                         return Rgba(stops[stops.Length - 1].Item2, 0.8f);
                     }
+                case "hydrogencarbonate": return pH < 7.6 ? new[] { 0.95f, 0.8f, 0.15f, 0.8f } : pH < 8.0 ? new[] { 0.95f, 0.5f, 0.15f, 0.8f } : pH < 8.8 ? new[] { 0.85f, 0.15f, 0.2f, 0.8f } : new[] { 0.5f, 0.12f, 0.6f, 0.8f };
                 case "litmus": return pH < 4.5 ? new[] { 0.85f, 0.15f, 0.2f, 0.75f } : pH > 8.3 ? new[] { 0.2f, 0.3f, 0.85f, 0.75f } : new[] { 0.55f, 0.2f, 0.6f, 0.75f };
                 default:
                     if (Chemistry.Indicators.TryGetValue(ind, out var info))
@@ -391,12 +452,25 @@ namespace ECHLabs.Sim
                 changed |= Precipitate("Ag+", "I-", 1, "AgI");
                 changed |= Precipitate("Ag+", "Cl-", 1, "AgCl");
                 changed |= Precipitate("Ba2+", "SO4", 1, "BaSO4");
+                changed |= Precipitate("Ag+", "Br-", 1, "AgBr");
+                changed |= Precipitate("Pb2+", "I-", 2, "PbI2");
+                changed |= Precipitate("Pb2+", "SO4", 1, "PbSO4");
+                if (Conc("Pb2+") * Conc("Cl-") * Conc("Cl-") > 1.7e-5) changed |= Precipitate("Pb2+", "Cl-", 2, "PbCl2");
                 PHValue = ComputePH();
                 // Hydroxides: precipitate while the solution is alkaline enough (excess strong base pays for OH-).
                 changed |= Hydroxide("Fe3+", 3, 2.5, "FeOH3");
                 changed |= Hydroxide("Cu2+", 2, 5.5, "CuOH2");
                 changed |= Hydroxide("Fe2+", 2, 7.0, "FeOH2");
                 changed |= Hydroxide("Mg2+", 2, 9.5, "MgOH2");
+                changed |= Hydroxide("Al3+", 3, 4.0, "AlOH3");
+                changed |= Hydroxide("Zn2+", 2, 6.5, "ZnOH2");
+                // Amphoteric hydroxides dissolve again in excess alkali (aluminate / zincate).
+                PHValue = ComputePH();
+                if (PHValue > 12.3)
+                {
+                    foreach (var (ppt, ion) in new[] { ("AlOH3", "Al3+"), ("ZnOH2", "Zn2+") })
+                        if (Get(ppt) > 0) { Add(ppt, -Get(ppt)); LastReaction = "The white precipitate dissolves in excess sodium hydroxide"; }
+                }
                 // Limewater + carbon dioxide → calcium carbonate (milky) while alkaline.
                 if (Get("Ca2+") > 0 && Get("CO3") > 0 && PHValue > 8.5)
                 {
@@ -446,7 +520,7 @@ namespace ECHLabs.Sim
         {
             GasRate.Clear();
             foreach (var k in RecentGas.Keys.ToList()) { RecentGas[k] *= Math.Exp(-dt / 25); if (RecentGas[k] < 1e-7) RecentGas.Remove(k); }
-            if (LiquidMl < 0.01 && heatInW <= 0) { TemperatureC += (Chem.RoomC - TemperatureC) * Math.Min(1, coolingPerS * dt); return; }
+            if (LiquidMl < 0.01 && heatInW <= 0 && Get("ice") <= 0) { TemperatureC += (Chem.RoomC - TemperatureC) * Math.Min(1, coolingPerS * dt); return; }
 
             double h = Math.Pow(10, -PHValue);
             double T = TemperatureC, q = Chem.Q10(T);
@@ -471,11 +545,103 @@ namespace ECHLabs.Sim
                 double n = Math.Min(Get("CO3"), Get("CO3") * frac * 0.15 * dt * q);
                 if (n > 0) { Add("CO3", -n); Gas("CO2", n, dt); }
             }
+            // Aluminium is slow at first (oxide layer), then fizzes; calcium reacts with water itself.
+            if (Get("Al") > 0 && h > 1e-4)
+            {
+                double n = Math.Min(Math.Min(Get("Al"), 0.0004 * Math.Pow(Get("Al"), 2.0 / 3) * Math.Min(h, 3) * q * dt), Math.Max(0, -NetStrongMol()) / 3);
+                if (n > 0) { Add("Al", -n); Add("Al3+", n); Gas("H2", 1.5 * n, dt); heatJ += 530000 * n; LastReaction = "Fizzing — hydrogen is given off"; }
+            }
+            if (Get("Ca") > 0 && WaterMl > 0.5)
+            {
+                double n = Math.Min(Get("Ca"), 0.01 * Math.Pow(Get("Ca"), 2.0 / 3) * q * dt);
+                if (n > 0) { Add("Ca", -n); Add("Ca2+", n); Gas("H2", n, dt); heatJ += 414000 * n; LastReaction = "Calcium fizzes in the water; the solution turns cloudy and alkaline"; }
+            }
+            heatJ += SolidAcid("CuCO3", 0.01, 0, "Cu2+", h, q, dt, "CO2");
+            heatJ += SolidAcid("AlOH3", 3.0, 0, "Al3+", h, q, dt, null, 3);
+            heatJ += SolidAcid("ZnOH2", 3.0, 0, "Zn2+", h, q, dt, null);
+            // Thermal decomposition of copper carbonate (heated dry): green → black, CO2 given off.
+            if (Get("CuCO3") > 0 && TemperatureC > 200)
+            {
+                double n = Math.Min(Get("CuCO3"), Get("CuCO3") * 0.05 * dt);
+                Add("CuCO3", -n); Add("CuO", n); Gas("CO2", n, dt);
+                LastReaction = "The green powder turns black and a gas is given off (carbon dioxide)";
+            }
+            // Ammonium salts + warm alkali → ammonia gas (turns damp red litmus blue).
+            if (Get("NH3") > 0 && PHValue > 9 && TemperatureC > 45)
+            {
+                double n = Math.Min(Get("NH3"), Get("NH3") * 0.004 * Chem.Q10(TemperatureC, 50) * dt);
+                Add("NH3", -n); Gas("NH3", n, dt, false);
+                LastReaction = "A pungent gas is given off (ammonia)";
+            }
+            // Acidified manganate(VII) is decolourised by reducing agents.
+            if (Get("MnO4-") > 0 && h > 1e-3)
+            {
+                foreach (var (red, perMn, msg) in new[] { ("Fe2+", 5.0, "The purple colour disappears (iron(II) oxidised)"), ("H2O2", 2.5, "The purple colour disappears and oxygen fizzes off"), ("alkene", 1.0, "The purple colour disappears (alkene present)"), ("vitC", 2.5, "The purple colour disappears") })
+                {
+                    double r = Get(red);
+                    if (r <= 0 || Get("MnO4-") <= 0) continue;
+                    double n = Math.Min(Get("MnO4-"), r / perMn) * Math.Min(1, 3 * dt);
+                    if (n <= 0) continue;
+                    Add("MnO4-", -n); Add("Mn2+", n); Add(red, -n * perMn);
+                    if (red == "Fe2+") Add("Fe3+", n * perMn);
+                    if (red == "H2O2") Gas("O2", n * perMn, dt);
+                    LastReaction = msg;
+                }
+                if (Get("ethanol") > 0 && TemperatureC > 40)
+                {
+                    double n = Math.Min(Get("MnO4-"), 0.0004 * Get("ethanol") * Chem.Q10(TemperatureC, 60) * dt);
+                    Add("MnO4-", -n); Add("Mn2+", n); LastReaction = "The purple colour fades (ethanol oxidised)";
+                }
+            }
+            // Warm acidified dichromate(VI) + ethanol: orange → green.
+            if (Get("Cr2O7") > 0 && Get("ethanol") > 0 && h > 1e-3 && TemperatureC > 40)
+            {
+                double n = Math.Min(Get("Cr2O7"), 0.0006 * Get("ethanol") * Chem.Q10(TemperatureC, 60) * dt);
+                Add("Cr2O7", -n); Add("Cr3+", 2 * n); Add("ethanol", -Math.Min(Get("ethanol"), 3 * n)); Add("ethanal", 3 * n);
+                LastReaction = "The orange solution turns green (ethanol oxidised)";
+            }
+            // Bromine water + alkene: decolourised at once; alkanes do nothing (in the dark).
+            if (Get("Br2") > 0 && Get("alkene") > 0)
+            {
+                double n = Math.Min(Get("Br2"), Get("alkene"));
+                Add("Br2", -n); Add("alkene", -n); Add("dibromo", n);
+                LastReaction = "The orange bromine water is decolourised (C=C double bond)";
+            }
+            // DCPIP is decolourised by vitamin C.
+            if (Get("dcpip") > 0 && Get("vitC") > 0)
+            {
+                double n = Math.Min(Get("dcpip"), Get("vitC"));
+                Add("dcpip", -n); Add("vitC", -n);
+                LastReaction = Get("dcpip") <= 1e-12 ? "The blue DCPIP has been decolourised (vitamin C present)" : "The blue colour fades";
+            }
+            // Protease (works in neutral/alkaline): protein → amino acids.
+            if (Get("protein") > 0 && Get("protease") > 0)
+            {
+                double act = Enzyme("protease", 8.0, dt);
+                double n = Math.Min(Get("protein"), 0.0006 * act * dt);
+                Add("protein", -n); Add("aminoAcids", n / 110.0);
+            }
+            // Yeast respiration: sugar → carbon dioxide + ethanol (anaerobic), fastest near 35 °C.
+            if (Get("yeast") > 0)
+            {
+                double sugar = Get("glucose") + Get("sucrose") * 2 + Get("maltose") * 2;
+                if (sugar > 0)
+                {
+                    double act = Get("yeast") * Chem.EnzymeTemp(TemperatureC + 2) * Chem.EnzymePH(PHValue, 5.0) * (TemperatureC > 55 ? 0 : 1);
+                    double n = Math.Min(sugar, 4e-6 * act * dt);
+                    double g = Math.Min(Get("glucose"), n); Add("glucose", -g);
+                    double rest = (n - g) / 2; double su = Math.Min(Get("sucrose"), rest); Add("sucrose", -su); Add("maltose", -Math.Min(Get("maltose"), rest - su));
+                    if (n > 0) { Add("ethanol", 2 * n); Gas("CO2", 2 * n, dt); LastReaction = "Bubbles of carbon dioxide (yeast respiring)"; }
+                }
+            }
             // Displacement: more reactive metal + copper(II)/silver ions.
             heatJ += Displace("Mg", "Cu2+", 0.3, 530000, "Mg2+", "Cu_dep", 1, q, dt);
             heatJ += Displace("Zn", "Cu2+", 0.06, 217000, "Zn2+", "Cu_dep", 1, q, dt);
             heatJ += Displace("Fe", "Cu2+", 0.03, 153000, "Fe2+", "Cu_dep", 1, q, dt);
             heatJ += Displace("Cu", "Ag+", 0.03, 147000, "Cu2+", "Ag", 2, q, dt);
+            heatJ += Displace("Zn", "Pb2+", 0.04, 30000, "Zn2+", "Pb", 1, q, dt);
+            heatJ += Displace("Mg", "Zn2+", 0.1, 310000, "Mg2+", "Zn_dep", 1, q, dt);
+            heatJ += Displace("Mg", "Fe2+", 0.08, 380000, "Mg2+", "Zn_dep", 1, q, dt);
             // Thiosulfate + acid → sulfur (the "disappearing cross").
             if (Get("S2O3") > 0 && h > 1e-5)
             {
@@ -537,6 +703,15 @@ namespace ECHLabs.Sim
 
             // Heat: chemistry, heater/bath, cooling, boiling.
             double cap = HeatCapacityJPerK;
+            // Ice melts using the heat of its surroundings (334 J/g) and holds the mixture near 0 °C.
+            if (Get("ice") > 0 && TemperatureC > 0)
+            {
+                double melt = Math.Min(Get("ice"), (TemperatureC * cap + Math.Max(heatInW, 0) * dt) / 334.0 * Math.Min(1, 0.5 * dt));
+                Add("ice", -melt); WaterMl += melt;
+                TemperatureC -= melt * 334.0 / HeatCapacityJPerK;
+                cap = HeatCapacityJPerK;
+                if (Get("ice") <= 1e-9) LastReaction = "All the ice has melted";
+            }
             TemperatureC += heatJ / cap;
             if (bathC.HasValue) TemperatureC += (bathC.Value - TemperatureC) * Math.Min(1, 0.05 * dt);
             if (heatInW > 0) TemperatureC += heatInW * dt / cap;
@@ -603,7 +778,7 @@ namespace ECHLabs.Sim
             double n = Math.Min(Math.Min(m, c / ratio), rate * dt);
             if (n <= 0) return 0;
             Add(metal, -n); Add(ion, -n * ratio); Add(newIon, n); Add(deposit, n * ratio);
-            LastReaction = deposit == "Ag" ? "Grey silver crystals grow on the copper" : "A brown copper coating forms; the blue colour fades";
+            LastReaction = deposit == "Ag" ? "Grey silver crystals grow on the copper" : deposit == "Pb" ? "Grey crystals of lead grow on the zinc" : deposit == "Zn_dep" ? "A grey metal coating forms on the magnesium" : "A brown copper coating forms; the blue colour fades";
             return dH * n;
         }
 
@@ -680,6 +855,12 @@ namespace ECHLabs.Sim
             Blend(new[] { 0.6f, 0.82f, 0.5f, 0.5f }, Conc("Fe2+") * 4);                // iron(II): pale green
             Blend(new[] { 0.85f, 0.55f, 0.15f, 0.6f }, Conc("Fe3+") * 6);              // iron(III): yellow-brown
             Blend(new[] { 0.55f, 0.32f, 0.08f, 0.6f }, Conc("I2") * 120);              // iodine: brown
+            Blend(new[] { 0.55f, 0.08f, 0.55f, 0.8f }, Conc("MnO4-") * 300);           // manganate(VII): purple
+            Blend(new[] { 0.95f, 0.45f, 0.08f, 0.7f }, Conc("Cr2O7") * 20);            // dichromate: orange
+            Blend(new[] { 0.2f, 0.55f, 0.25f, 0.7f }, Conc("Cr3+") * 15);              // chromium(III): green
+            Blend(new[] { 0.9f, 0.55f, 0.1f, 0.6f }, Conc("Br2") * 60);                // bromine water: orange-yellow
+            Blend(new[] { 0.15f, 0.25f, 0.85f, 0.75f }, Conc("dcpip") * 2000);         // DCPIP: blue
+            Blend(new[] { 0.85f, 0.9f, 0.65f, 0.55f }, Get("yeast") / Math.Max(LiquidMl, 1) * 40); // yeast: creamy
             Blend(new[] { 0.95f, 0.85f, 0.55f, 0.55f }, Get("lipid") > 0 && Get("ethanol") <= 0 ? 0.35 : 0); // oil layer
             Blend(new[] { 0.25f, 0.45f, 0.95f, 0.65f }, Conc("benedict") * 25);        // Benedict's: blue
             // Benedict's result: green → yellow → orange → brick red as more Cu2O forms.
@@ -700,7 +881,9 @@ namespace ECHLabs.Sim
                 "AgCl" => new[] { 0.95f, 0.95f, 0.95f, 0.9f }, "BaSO4" => new[] { 0.96f, 0.96f, 0.96f, 0.9f }, "CaCO3_ppt" => new[] { 0.94f, 0.94f, 0.92f, 0.85f },
                 "MgOH2" => new[] { 0.93f, 0.93f, 0.93f, 0.85f }, "AgI" => new[] { 0.95f, 0.9f, 0.45f, 0.9f }, "CuOH2" => new[] { 0.3f, 0.55f, 0.9f, 0.9f },
                 "FeOH2" => new[] { 0.35f, 0.5f, 0.3f, 0.9f }, "FeOH3" => new[] { 0.65f, 0.3f, 0.1f, 0.92f }, "S" => new[] { 0.95f, 0.93f, 0.7f, 0.92f },
-                "Cu2O" => new[] { 0.72f, 0.16f, 0.08f, 0.9f }, _ => null,
+                "Cu2O" => new[] { 0.72f, 0.16f, 0.08f, 0.9f }, "AgBr" => new[] { 0.95f, 0.92f, 0.75f, 0.9f }, "PbI2" => new[] { 0.98f, 0.85f, 0.1f, 0.95f },
+                "PbCl2" => new[] { 0.96f, 0.96f, 0.96f, 0.9f }, "PbSO4" => new[] { 0.96f, 0.96f, 0.96f, 0.9f }, "ZnOH2" => new[] { 0.94f, 0.94f, 0.94f, 0.88f },
+                "AlOH3" => new[] { 0.94f, 0.94f, 0.95f, 0.85f }, "Pb" => new[] { 0.5f, 0.5f, 0.52f, 0.9f }, _ => null,
             };
             if (pc != null) Blend(pc, Cloudiness);
             if (Emulsion) Blend(new[] { 0.97f, 0.97f, 0.95f, 0.9f }, 0.8);
@@ -734,7 +917,52 @@ namespace ECHLabs.Sim
             if (LiquidMl >= 0.01 && parts.Count == 0) parts.Add(ColourName() + " liquid");
             if (WaterMl <= 0 && (Get("NaCl_s") > 0 || Get("CuSO4_s") > 0)) parts.Add("crystals left in the dish");
             if (TemperatureC >= 99.5 && WaterMl > 0) parts.Add("boiling");
+            if (Get("ice") > 0) parts.Add("ice floating");
+            if (Get("dibromo") > 0 && Get("Br2") <= 0) parts.Add("bromine water decolourised");
+            if (Get("CuO") > 0 && Get("CuCO3") <= 0 && WaterMl <= 0) parts.Add("black powder (copper(II) oxide)");
             return string.Join(", ", parts);
+        }
+
+        // ─── Instrument readings ─────────────────────────────────────────────
+
+        /// <summary>Colour of a flame test (strongest emitter wins; sodium masks the rest).</summary>
+        public string FlameColour()
+        {
+            var lines = new[] { ("Na+", "persistent yellow-orange (sodium)", 3.0), ("Li+", "crimson red (lithium)", 1.0), ("Sr2+", "scarlet red (strontium)", 1.0),
+                ("Ca2+", "orange-red (calcium)", 0.8), ("K+", "lilac (potassium)", 0.6), ("Cu2+", "blue-green (copper)", 0.8), ("Ba2+", "apple green (barium)", 0.8) };
+            string best = null; double max = 0;
+            foreach (var (ion, colour, k) in lines) { double v = Get(ion) * k; if (v > max) { max = v; best = colour; } }
+            foreach (var kv in Amount) if (kv.Key == "CuCO3" || kv.Key == "CuSO4_s" || kv.Key == "CuO") { if (best == null) best = "blue-green (copper)"; }
+            return best ?? "no colour (the usual blue flame)";
+        }
+
+        /// <summary>Electrical conductivity in µS/cm (ionic strength × molar conductivities).</summary>
+        public double ConductivityUScm()
+        {
+            if (LiquidMl < 0.5) return 0;
+            double k = 0, hConc = Math.Pow(10, -PHValue), ohConc = Chem.Kw / hConc;
+            k += hConc * 350 + ohConc * 198;
+            foreach (var kv in Amount)
+            {
+                var s = Chem.Get(kv.Key);
+                if (s == null || s.Kind != SpeciesKind.Ion) continue;
+                k += Conc(kv.Key) * Math.Abs(s.Charge) * 60;
+            }
+            // Partly ionised weak electrolytes.
+            k += (Conc("CH3COOH") * 0.015 + Conc("NH3") * 0.01) * 300;
+            // Real solutions conduct less than ideal at high concentration.
+            return Math.Round(k * 1000 / (1 + 0.3 * Math.Sqrt(k / 100)), 1);
+        }
+
+        /// <summary>Absorbance in a 1 cm cuvette (Beer–Lambert, plus turbidity).</summary>
+        public double Absorbance()
+        {
+            if (LiquidMl < 0.5) return 0;
+            double a = Conc("Cu2+") * 12 + Conc("Fe3+") * 50 + Conc("MnO4-") * 2400 + Conc("Cr2O7") * 300 + Conc("Cr3+") * 15
+                     + Conc("I2") * 750 + Conc("Br2") * 120 + Conc("dcpip") * 15000 + Conc("benedict") * 30;
+            if (Get("I2") > 0 && StarchPresent) a += Math.Min(Conc("starch"), Conc("I2") * 254) * 0.6;
+            a += Cloudiness * 2.0;
+            return Math.Round(Math.Min(a, 3.0), 3);
         }
 
         // ─── Save / restore ──────────────────────────────────────────────────

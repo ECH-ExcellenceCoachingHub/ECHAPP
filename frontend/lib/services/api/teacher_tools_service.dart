@@ -276,13 +276,18 @@ Future<String?> saveAndOpenDocument(Uint8List bytes, String fileName) async {
   }
   Directory? dir;
   try {
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (Platform.isAndroid) {
+      // Must be a folder res/xml/filepaths.xml shares through FileProvider,
+      // or the PDF viewer can't be handed the file. getApplicationDocumentsDirectory
+      // (.../app_flutter) is NOT one of them.
+      dir = await getExternalStorageDirectory() ?? await getTemporaryDirectory();
+    } else if (Platform.isIOS) {
       dir = await getApplicationDocumentsDirectory();
     } else {
       dir = await getDownloadsDirectory();
     }
   } catch (_) {}
-  dir ??= await getApplicationDocumentsDirectory();
+  dir ??= Platform.isAndroid ? await getTemporaryDirectory() : await getApplicationDocumentsDirectory();
   final file = File('${dir.path}${Platform.pathSeparator}$safe');
   await file.writeAsBytes(bytes, flush: true);
   await OpenFile.open(file.path);
