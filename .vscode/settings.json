@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "D:/ECHAPP/frontend/linux"
+    "cmake.sourceDirectory": "D:/ECHAPP/frontend/linux",
+    "java.configuration.updateBuildConfiguration": "interactive"
 }

@@ -3,13 +3,10 @@ const MANIFEST = 'flutter-app-manifest';
 const TEMP = 'flutter-temp-cache';
 const CACHE_NAME = 'flutter-app-cache';
 
-const RESOURCES = {"assets/AssetManifest.bin": "8a63824cbea1a9b337304137eae3065d",
-"assets/AssetManifest.bin.json": "d08f3022bd57915cea9c2f09f1b76937",
+const RESOURCES = {"assets/AssetManifest.bin": "3d1a3988df859d4147a2a9e5100c4d51",
+"assets/AssetManifest.bin.json": "d0570ed30fd8f2349468d9220cc0b052",
 "assets/assets/24247-45305-cashy-character.riv": "d71db9d21a3356691305d8d7276e248a",
-"assets/assets/continue%2520learning.png": "a05c96b750fa80db0eabb644dd0dbe4f",
-"assets/assets/Course%2520app-bro.png": "8359e7ab34f12ba85a9564f6edd3f1d2",
-"assets/assets/get%2520started.png": "71dab543ac73485efb31ff0ff59d9506",
-"assets/assets/icon.png": "85cf5d6a41019060675583ec867d1580",
+"assets/assets/course_app.webp": "bbcfae029cbedb2989716f20d4cdd853",
 "assets/assets/labs/BioLab.jpg": "8bee7d36be87b0a7516a18eced8642e8",
 "assets/assets/labs/ChemLab.jpg": "5ed433dc9dfe6434abfabc0623ba8ef9",
 "assets/assets/labs/CodingBench.jpg": "631b06aefa2bd023430bd7064551423c",
@@ -17,9 +14,8 @@ const RESOURCES = {"assets/AssetManifest.bin": "8a63824cbea1a9b337304137eae3065d
 "assets/assets/labs/PhysicsLab.jpg": "21a4c9b35a69205c23eaa35889fcdf0e",
 "assets/assets/labs/ServerRoom.jpg": "da51bdd5a97bbd4363577c41337938c5",
 "assets/assets/logo.png": "1a7f5611989b12b4bf05210d9a3fe3c5",
-"assets/assets/logo.webp": "1a7f5611989b12b4bf05210d9a3fe3c5",
-"assets/assets/onboading%2520desktop.png": "83eff0563f19be1805ef4722eb4c5b82",
-"assets/assets/onboardign%2520mobile.png": "ca33197bfb17b34a4b2c2869d5c2f4c7",
+"assets/assets/onboarding_desktop.webp": "f94a76cb8d3fa216a4698de89fed78db",
+"assets/assets/onboarding_mobile.webp": "38d4d055abc764de17a171b84ede52cf",
 "assets/assets/rwanda_locations.json": "952aed6720da4e46a86f16650901fca0",
 "assets/assets/sounds/achievement_unlocked.mp3": "2cecfd7157cf5b736d497789e6cf095e",
 "assets/assets/sounds/certificate_earned.mp3": "50ee32a15a609d132e6d4b1dc8d14737",
@@ -31,8 +27,8 @@ const RESOURCES = {"assets/AssetManifest.bin": "8a63824cbea1a9b337304137eae3065d
 "assets/assets/sounds/quiz_passed.mp3": "df90a821f74217a23d969ffc4708e20f",
 "assets/assets/sounds/xp_gain.mp3": "9cb3ab5388c04ac0658802dbded75fc7",
 "assets/FontManifest.json": "af2eea1d31a7d8b4cc0f9b7deb9e2817",
-"assets/fonts/MaterialIcons-Regular.otf": "296897d13fe3f5aa1c0e0e10b6df6836",
-"assets/NOTICES": "faf2502225a485c6ba442080e979a657",
+"assets/fonts/MaterialIcons-Regular.otf": "44b09efc6137e0bf62cc3dcb9b348b2c",
+"assets/NOTICES": "f948a7491cc4512dcdc108d643d3ba45",
 "assets/packages/cupertino_icons/assets/CupertinoIcons.ttf": "0ce23a4d9cc4864c3acd685b3ed90f1a",
 "assets/packages/flutter_math_fork/lib/katex_fonts/fonts/KaTeX_AMS-Regular.ttf": "657a5353a553777e270827bd1630e467",
 "assets/packages/flutter_math_fork/lib/katex_fonts/fonts/KaTeX_Caligraphic-Bold.ttf": "a9c8e437146ef63fcd6fae7cf65ca859",
@@ -87,7 +83,7 @@ const RESOURCES = {"assets/AssetManifest.bin": "8a63824cbea1a9b337304137eae3065d
 "downloads/README.md": "579ceafb902fd4b9f8ec5129f2099868",
 "favicon.png": "8b9329253290363662120b2405940d19",
 "flutter.js": "24bc71911b75b5f8135c949e27a2984e",
-"flutter_bootstrap.js": "1feec1f4089070321c66d2ac7b1c4ba2",
+"flutter_bootstrap.js": "1698bf5308a4d3deaf270f4be547bb1a",
 "icons/Icon-192.png": "71725503944dd3ebc468db5cc9bddeae",
 "icons/Icon-512.png": "6003758a48529bce18fc5627628599aa",
 "icons/Icon-maskable-192.png": "71725503944dd3ebc468db5cc9bddeae",
@@ -101,10 +97,10 @@ const RESOURCES = {"assets/AssetManifest.bin": "8a63824cbea1a9b337304137eae3065d
 "lab/index.html": "83143302a0a6de459ab98cf2c2f50234",
 "landing.html": "2042a24aac21b3c87c2f2936ac5e5721",
 "logo.png": "1a7f5611989b12b4bf05210d9a3fe3c5",
-"main.dart.js": "bcaa3556887bd736d88b2e72a200a65f",
+"main.dart.js": "57e3e2e7ab41463ec71e038420bad8f4",
 "manifest.json": "c09d1a390f8896214d6626d4dd669dd6",
 "README.md": "c763a6cce21b20ae6d0566c2cd045760",
-"version.json": "56a386b6d5817fb53fcd1fe5d3d30596"};
+"version.json": "e59c0870b25d54c7bd24216fbf1f8f7f"};
 // The application shell files that are downloaded before a service worker can
 // start.
 const CORE = ["main.dart.js",
