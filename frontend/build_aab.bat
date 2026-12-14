@@ -16,11 +16,11 @@ echo.
 cd /d "%~dp0"
 
 echo Step 1: Cleaning previous builds...
-flutter clean
+call flutter clean
 
 echo.
 echo Step 2: Getting dependencies...
-flutter pub get
+call flutter pub get
 
 echo.
 echo Step 3: Building Android App Bundle (Release)...
@@ -28,7 +28,7 @@ echo Step 3: Building Android App Bundle (Release)...
 :: reverse-engineer. Keep release_symbols\ for each release (outside build\, so
 :: "flutter clean" keeps it): it turns crash stack traces back into readable ones
 :: (flutter symbolize -i trace.txt -d release_symbols\app.android-arm64.symbols).
-flutter build appbundle --release --obfuscate --split-debug-info=release_symbols
+call flutter build appbundle --release --obfuscate --split-debug-info=release_symbols
 
 if %ERRORLEVEL% NEQ 0 (
     echo.
