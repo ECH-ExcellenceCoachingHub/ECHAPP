@@ -150,8 +150,11 @@ namespace ECHLabs.Core
             if (w.Str(Id, "rhythm") != "VF") { w.Emit("hazard", from, "No shock advised — the rhythm is not shockable. Continue CPR."); return; }
             shocks++;
             w.Emit("care", Id, "Shock delivered. Restart CPR immediately: 30 compressions to 2 breaths.");
-            // ROSC is likely after a shock with good CPR beforehand.
-            if (goodCprMin >= 1.5 || shocks >= 2) { rosc = true; w.Set(Id, "rhythm", "sinus"); w.Emit("observe", Id, "Return of spontaneous circulation! A pulse and breathing — reassess with ABCDE."); }
+            // ROSC depends on the CPR before the shock: good compressions (100–120/min) keep the heart muscle
+            // oxygenated. After poor CPR a shock rarely works, however many are given.
+            bool works = goodCprMin >= 1.5 || (shocks >= 2 && goodCprMin >= 0.75 && w.Rng.NextDouble() < 0.5);
+            if (works) { rosc = true; w.Set(Id, "rhythm", "sinus"); w.Emit("observe", Id, "Return of spontaneous circulation! A pulse and breathing — reassess with ABCDE."); }
+            else w.Emit("observe", Id, "Still in VF. Continue good CPR for 2 minutes (100–120 a minute, 5–6 cm deep), then re-analyse.");
         }
         public void Breath(LabWorld w) { breaths++; if (w.Str(Id, "airway") != "open") w.Emit("hazard", Id, "The chest did not rise — open the airway (head tilt, chin lift or an airway adjunct)."); }
 
@@ -257,21 +260,31 @@ namespace ECHLabs.Core
             if (condition == "hypoxia" && w.Num(Id, "spo2") > 94 && fio2 > 35) { t.Rr = 12; t.Avpu = "V"; if (w.Str(Id, "avpu") == "A") w.Emit("hazard", Id, "Too much oxygen for this COPD patient: target SpO₂ is 88–92%. They are becoming drowsy (CO₂ retention)."); }
             // Sitting up helps breathing.
             if ((condition == "asthma" || condition == "hypoxia") && w.Num(Id, "headUpDeg") >= 45) t.Rr -= 2;
+            // Postural hypotension: a fluid-depleted patient sat upright drops their BP and the heart speeds up;
+            // lying flat helps. Healthy patients compensate.
+            if (condition == "dehydration" || condition == "haemorrhage" || condition == "sepsis")
+            {
+                double up = Math.Min(1, Math.Max(0, (w.Num(Id, "headUpDeg") - 30) / 60));
+                double deficit = condition == "dehydration" ? 1 - Math.Min(1, (fluids + Given("ors")) / 1000) : Math.Max(0, Math.Min(1.5, severity));
+                t.Sbp -= 22 * up * deficit; t.Dbp -= 10 * up * deficit; t.Hr += 16 * up * deficit;
+                if (up > 0.5 && deficit > 0.4 && w.Num(Id, "sbp") < 95 && !w.Bool(Id, "dizzy")) { w.Set(Id, "dizzy", true); w.Emit("observe", Id, "\"I feel dizzy…\" — sitting up has made the blood pressure fall. Lie them flat."); }
+                if (up < 0.2) w.Set(Id, "dizzy", false);
+            }
 
             // ── Vital signs drift towards the targets (minutes), with a little noise.
             double k = Math.Min(1, 0.35 * dm);
             void Move(string key, double target, double sd, int dec)
             {
-                double v = w.Num(Id, key);
+                double v = w.Exact(Id, key);
                 v += (target - v) * k + InventoryLogics.Gauss(w, sd) * Math.Sqrt(Math.Min(dm, 1));
-                w.Set(Id, key, Math.Round(v, dec));
+                w.SetExact(Id, key, v, dec);
             }
             Move("hr", t.Hr, 0.8, 0); Move("sbp", t.Sbp, 1.0, 0); Move("dbp", t.Dbp, 0.7, 0); Move("rr", t.Rr, 0.3, 0);
             Move("spo2", Math.Min(100, t.Spo2), 0.25, 0); Move("tempC", t.Temp, 0.02, 1); Move("glucose", t.Glucose, 0.03, 1); Move("pain", t.Pain, 0, 0);
             w.Set(Id, "avpu", t.Avpu);
             // Kidneys: urine output follows perfusion (mL/kg/h).
             double perf = Math.Max(0, (w.Num(Id, "sbp") - 70) / 50);
-            w.Set(Id, "urineMl", Math.Round(w.Num(Id, "urineMl") + w.Num(Id, "weightKg", 68) * 0.9 * Math.Min(1.2, perf) * dm / 60, 1));
+            w.SetExact(Id, "urineMl", w.Exact(Id, "urineMl") + w.Num(Id, "weightKg", 68) * 0.9 * Math.Min(1.2, perf) * dm / 60, 1);
             Publish(w);
         }
 
@@ -294,6 +307,8 @@ namespace ECHLabs.Core
             bool arrest = w.Str(Id, "rhythm") != "sinus";
             int news = arrest ? 20 : News2(w.Num(Id, "rr"), w.Num(Id, "spo2"), w.Num(Id, "fio2") > 21, w.Num(Id, "sbp"), w.Num(Id, "hr"), w.Str(Id, "avpu") ?? "A", w.Num(Id, "tempC"));
             w.Set(Id, "news2", (double)news);
+            // Ward time runs faster than real time; say so on the monitor.
+            w.Set(Id, "clock", $"Ward time {Math.Floor(tMin / 60):0}:{tMin % 60:00} (fast: 1 s = 1 min)");
             w.Set(Id, "display", arrest ? $"{w.Str(Id, "rhythm")} — NO PULSE" : $"HR {w.Num(Id, "hr"):0}  BP {w.Num(Id, "sbp"):0}/{w.Num(Id, "dbp"):0}  SpO₂ {w.Num(Id, "spo2"):0}%  RR {w.Num(Id, "rr"):0}");
             if (!arrest) w.Set(Id, "observation", news >= 7 ? "NEWS2 7+: emergency response — call the team now." : news >= 5 ? "NEWS2 5–6: urgent review by a doctor." : news >= 1 ? "NEWS2 1–4: ward-based response; observe more often." : "NEWS2 0: routine observations.");
         }
@@ -384,14 +399,34 @@ namespace ECHLabs.Core
             {
                 case "temperature": r = w.Num(p, "tempC") + (it.Type == "digital_thermometer_oral" ? -0.2 : 0); disp = $"{r:0.0} °C"; break;
                 case "spo2": if (arrest) { disp = "no signal"; obs = "No pulse detected — check the patient!"; break; } r = Math.Round(w.Num(p, "spo2")); r2 = Math.Round(w.Num(p, "hr")); disp = $"SpO₂ {r:0}%  ♥ {r2:0}"; break;
-                case "bp": if (arrest) { disp = "Err"; break; } r = Math.Round(w.Num(p, "sbp")); r2 = Math.Round(w.Num(p, "dbp")); disp = $"{r:0}/{r2:0} mmHg"; break;
+                case "bp":
+                    if (arrest) { disp = "Err"; break; }
+                    if (it.SimBool("manual"))
+                    {
+                        // Manual (aneroid + stethoscope): read to the nearest 2 mmHg, with the usual few mmHg of listening error.
+                        r = Math.Round((w.Num(p, "sbp") + InventoryLogics.Gauss(w, 3)) / 2) * 2; r2 = Math.Round((w.Num(p, "dbp") + InventoryLogics.Gauss(w, 3)) / 2) * 2;
+                        obs = "Manual reading: Korotkoff sounds — systolic at the first tapping sound, diastolic when they disappear.";
+                    }
+                    else { r = Math.Round(w.Num(p, "sbp") + InventoryLogics.Gauss(w, 1.5)); r2 = Math.Round(w.Num(p, "dbp") + InventoryLogics.Gauss(w, 1.2)); }
+                    disp = $"{r:0}/{r2:0} mmHg"; break;
                 case "rr": r = Math.Round(w.Num(p, "rr")); disp = $"{r:0} breaths/min"; obs = "Count for a full minute, without telling the patient."; break;
                 case "glucose": r = w.Num(p, "glucose"); disp = $"{r:0.0} mmol/L"; obs = r < 4 ? "Hypoglycaemia (< 4 mmol/L): treat now." : r > 11 ? "High — check ketones." : "Normal range 4–7 mmol/L fasting."; break;
                 case "ecg": disp = arrest ? w.Str(p, "rhythm") == "VF" ? "VF — chaotic, no QRS" : "asystole" : $"Sinus rhythm {w.Num(p, "hr"):0}/min"; r = arrest ? 0 : w.Num(p, "hr"); break;
                 case "peak_flow": r = Math.Round(w.Num(p, "peakFlow") / 10) * 10; r2 = 480; disp = $"{r:0} L/min"; obs = $"{r / r2 * 100:0}% of predicted (480 L/min)." + (r / r2 < 0.5 ? " Under 50%: acute severe asthma." : ""); break;
                 case "weight": r = w.Num(p, "weightKg"); disp = $"{r:0.0} kg"; break;
                 case "height": r = w.Num(p, "heightCm"); double bmi = w.Num(p, "weightKg") / Math.Pow(r / 100, 2); r2 = Math.Round(bmi, 1); disp = $"{r:0} cm"; obs = $"BMI = {bmi:0.0} kg/m²."; break;
-                case "muac": r = Math.Round(18 + w.Num(p, "weightKg") * 0.13, 1); disp = $"{r:0.0} cm"; obs = r < 21 ? "Red: acute malnutrition." : r < 23 ? "Yellow: at risk." : "Green: normal."; break;
+                case "muac":
+                    {
+                        // MUAC from body build (BMI); children under 120 cm (about 6–59 months) use the child cut-offs.
+                        double hM = Math.Max(w.Num(p, "heightCm", 170), 45) / 100, bmiM = w.Num(p, "weightKg", 68) / (hM * hM);
+                        bool child = hM < 1.2;
+                        r = Math.Round(child ? 14.5 + 0.9 * (bmiM - 16.5) : 0.9 * bmiM + 6.8, 1);
+                        disp = $"{r:0.0} cm";
+                        obs = child
+                            ? (r < 11.5 ? "Red (< 11.5 cm): severe acute malnutrition — refer for treatment." : r < 12.5 ? "Yellow (11.5–12.5 cm): moderate acute malnutrition." : "Green (≥ 12.5 cm): normal for a child.")
+                            : (r < 18.5 ? "Red (< 18.5 cm): severe acute malnutrition." : r < 21 ? "Red (18.5–21 cm): moderate acute malnutrition." : r < 23 ? "Yellow (21–23 cm): at risk." : "Green (≥ 23 cm): normal.");
+                        break;
+                    }
                 case "pain": r = Math.Round(w.Num(p, "pain")); disp = $"{r:0}/10"; break;
                 case "news2": r = w.Num(p, "news2"); disp = $"NEWS2 = {r:0}"; obs = w.Str(p, "observation"); break;
                 case "wound_measure": r = cond == "post_op" ? 8.0 : 0; r2 = cond == "post_op" ? 0.4 : 0; disp = r > 0 ? $"{r:0.0} × {r2:0.0} cm" : "no wound"; break;
@@ -579,11 +614,12 @@ namespace ECHLabs.Core
             if (pump != null) { w.Set(Id, "rateMlH", w.Num(pump.Id, "setting")); if (w.Bool(pump.Id, "on") && w.Bool(Id, "connected")) w.Set(Id, "running", true); else if (!w.Bool(pump.Id, "on")) w.Set(Id, "running", false); }
             if (w.Bool(Id, "running") && w.Bool(Id, "connected"))
             {
-                double left = w.Num(Id, "volumeMl") - w.Num(Id, "infusedMl");
-                double ml = Math.Min(left, w.Num(Id, "rateMlH") / 60 * dt * Inventory.MinutesPerSecond * 10); // drips run 10× faster so effects show
-                w.Set(Id, "infusedMl", Math.Round(w.Num(Id, "infusedMl") + ml, 1));
+                double left = w.Num(Id, "volumeMl") - w.Exact(Id, "infusedMl");
+                // The set rate in ward time (the lab clock: 1 s = 1 clinical minute) — no hidden speed-up.
+                double ml = Math.Min(left, w.Num(Id, "rateMlH") / 60 * dt * Inventory.MinutesPerSecond);
+                w.SetExact(Id, "infusedMl", w.Exact(Id, "infusedMl") + ml, 1);
                 string p = w.Str(Id, "in");
-                if (p != null) w.Set(p, "fluidInMl", Math.Round(w.Num(p, "fluidInMl") + ml, 1));
+                if (p != null) w.SetExact(p, "fluidInMl", w.Exact(p, "fluidInMl") + ml, 1);
                 if (left - ml <= 0.5) { w.Set(Id, "running", false); w.Emit("observe", Id, "The bag is empty — clamp the line."); }
             }
             Display(w);
@@ -601,18 +637,62 @@ namespace ECHLabs.Core
     {
         readonly InventoryItem it;
         public HygieneLogic(InventoryItem it) { this.it = it; }
-        public override void Init(EquipmentSpec spec, LabWorld w) { base.Init(spec, w); w.Set(Id, "uses", 0.0); w.Set(Id, "lastUsedS", -1.0); }
+        bool Wash => it.SimBool("wash");
+        public override void Init(EquipmentSpec spec, LabWorld w)
+        {
+            base.Init(spec, w);
+            w.Set(Id, "uses", 0.0); w.Set(Id, "lastUsedS", -1.0); w.Set(Id, "lastSeconds", 0.0);
+            if (it.Kind == "glo") { w.Set(Id, "applied", false); w.Set(Id, "residue", 0.0); w.Set(Id, "cleanedS", 0.0); }
+        }
         public override bool Apply(Intent i, LabWorld w)
         {
-            if (i.Type == IntentType.Grab || i.Type == IntentType.Select || i.Type == IntentType.Toggle)
+            bool use = i.Type == IntentType.Grab || i.Type == IntentType.Select || i.Type == IntentType.Toggle || i.Type == IntentType.Rotate && i.Value.HasValue;
+            if (!use) return base.Apply(i, w);
+            w.Set(Id, "uses", w.Num(Id, "uses") + 1);
+            string kind = it.Kind;
+            if (kind == "glo")
             {
-                w.Set(Id, "uses", w.Num(Id, "uses") + 1); w.Set(Id, "lastUsedS", w.Time);
-                string kind = it.Kind;
-                if (kind == "hands") foreach (var p in w.Definition.Equipment.Where(e => Inventory.ArchOf(e.Type) == "patient")) w.Set(p.Id, "touched", false); // clean hands: a new "moment"
-                w.Emit("care", Id, kind == "hands" ? (it.SimBool("wash") ? "Hands washed with soap and water for 40–60 seconds." : "Hand rub for 20–30 seconds, all surfaces of both hands.") : kind == "skin" ? "Skin cleaned for 30 s and left to dry." : "Surface wiped clean.");
+                // The lotion stands in for germs: it glows under UV until it is washed off.
+                w.Set(Id, "applied", true); w.Set(Id, "residue", 100.0); w.Set(Id, "cleanedS", 0.0);
+                w.Emit("care", Id, "Germ lotion rubbed over both hands. Now clean your hands, then check them under the UV torch.");
                 return true;
             }
-            return base.Apply(i, w);
+            if (kind == "hands")
+            {
+                // How long the student rubs/washes decides how well every surface is covered.
+                double secs = i.Type == IntentType.Rotate && i.Value.HasValue ? i.Value.Value : it.RangeNumber("default", Wash ? 45 : 25);
+                double need = Wash ? 40 : 20;
+                w.Set(Id, "lastSeconds", secs);
+                foreach (var g in w.Definition.Equipment.Where(e => Inventory.KindOf(e.Type) == "glo" && w.Bool(e.Id, "applied")))
+                {
+                    // Soap and water lifts the lotion off; rub spreads it — both leave the hardest places (thumbs, fingertips) last.
+                    double tau = Wash ? 12 : 9;
+                    w.Set(g.Id, "residue", Math.Round(w.Num(g.Id, "residue") * Math.Exp(-secs / tau), 1));
+                    w.Set(g.Id, "cleanedS", w.Num(g.Id, "cleanedS") + secs);
+                }
+                if (secs + 1e-9 < need)
+                {
+                    w.Emit("hazard", Id, $"{secs:0} s is too short — {(Wash ? "wash for 40–60 s" : "rub for 20–30 s")}, covering palms, backs, between the fingers, thumbs and fingertips.");
+                    return true; // not counted as clean hands
+                }
+                w.Set(Id, "lastUsedS", w.Time);
+                foreach (var p in w.Definition.Equipment.Where(e => Inventory.ArchOf(e.Type) == "patient")) w.Set(p.Id, "touched", false); // clean hands: a new "moment"
+                w.Emit("care", Id, Wash ? $"Hands washed with soap and water for {secs:0} s." : $"Hand rub for {secs:0} s, all surfaces of both hands.");
+                return true;
+            }
+            w.Set(Id, "lastUsedS", w.Time);
+            w.Emit("care", Id, kind == "skin" ? "Skin cleaned for 30 s and left to dry." : "Surface wiped clean.");
+            return true;
+        }
+
+        /// <summary>What glows under UV after cleaning: the places people miss, depending on how long they spent.</summary>
+        public static string GlowReport(double residuePct, double cleanedS)
+        {
+            if (cleanedS <= 0) return "Both hands glow all over — the 'germs' are everywhere. Now clean your hands properly.";
+            if (residuePct > 40) return $"Most of both hands still glow (about {residuePct:0}% left): palms, backs, between the fingers, thumbs and fingertips were all missed — clean for longer.";
+            if (residuePct > 10) return $"Patches still glow (about {residuePct:0}% left): the thumbs, fingertips and between the fingers were missed.";
+            if (residuePct > 2) return $"Only small spots glow (about {residuePct:0}% left): around the thumbs and under the nails.";
+            return "Almost nothing glows — every surface was cleaned. Well done.";
         }
     }
 

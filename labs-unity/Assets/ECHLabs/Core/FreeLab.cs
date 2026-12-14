@@ -149,9 +149,20 @@ namespace ECHLabs.Core
             var parts = new List<string>();
             if (init.TryGetValue("solution", out var sol) && sol.Type == JTokenType.String && (string)sol != "water" && (string)sol != "")
             {
-                string s = ((string)sol).Replace('_', ' ');
-                if (init.TryGetValue("conc", out var c) && (c.Type == JTokenType.Float || c.Type == JTokenType.Integer)) s += $" {(double)c:0.##} M";
-                parts.Add(s);
+                string id = (string)sol;
+                if (id == Materials.Empty) parts.Add("empty");
+                else
+                {
+                    bool known = ECHLabs.Sim.Chem.Recipes.TryGetValue(id, out var recipe);
+                    // The store's own wording ("Hydrochloric acid (HCl)"), else the recipe name.
+                    string shown = it.Params?.FirstOrDefault(p => (string)p["key"] == "solution")?["options"] is JArray opts
+                        ? opts.OfType<JObject>().Where(o => (string)o["value"] == id).Select(o => (string)o["label"]).FirstOrDefault() : null;
+                    shown ??= known ? recipe.Name : id.Replace('_', ' ');
+                    string s = char.ToLowerInvariant(shown[0]) + shown.Substring(1);
+                    bool fixedStrength = known && (recipe.FixedStrength || recipe.Solid && recipe.WaterMlPerUnit > 0);
+                    if (!fixedStrength && init.TryGetValue("conc", out var c) && (c.Type == JTokenType.Float || c.Type == JTokenType.Integer)) s += $" {(double)c:0.##} M";
+                    parts.Add(s);
+                }
             }
             foreach (var k in new[] { "drug", "fluid", "condition", "specimen", "organism", "material" })
                 if (init.TryGetValue(k, out var v) && v.Type == JTokenType.String && !string.IsNullOrEmpty((string)v) && (it.Params?.Count ?? 0) > 0) parts.Add(((string)v).Replace('_', ' '));
@@ -241,7 +252,7 @@ namespace ECHLabs.Core
         bool EyesProtected => Worn("goggles", "face_shield");
         bool Gloved => Worn("gloves", "sterile_gloves");
 
-        static readonly HashSet<string> WaterLike = new HashSet<string> { "water", "distilled_water", "tap_water", "" };
+        static readonly HashSet<string> WaterLike = new HashSet<string> { "water", "distilled_water", "tap_water", "rain_water", "bottled_water", "empty", "" };
 
         public void CheckSafety()
         {

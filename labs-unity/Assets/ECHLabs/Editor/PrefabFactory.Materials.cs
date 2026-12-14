@@ -46,7 +46,7 @@ namespace ECHLabs.EditorTools
             pivot.localPosition = new Vector3(0, 0.004f, 0);
             var lathe = MeshKit.Lathe("tube16", P(0, 0, 0.004f, 0.0006f, 0.0068f, 0.003f, 0.008f, 0.008f, 0.008f, 0.147f, 0.0088f, 0.15f), 0.0008f, 32, liquidTo: 0.145f);
             Part(pivot, "Glass", lathe.Glass, MaterialLibrary.GlassClear, Vector3.zero);
-            Liquid(pivot, lathe, 20);
+            Liquid(pivot, lathe, LevelCapacity(lathe, 20));
             PrintedLabel(pivot, 0.11f, 0.0085f, 0.014f);
             var v = go.AddComponent<ContainerView>();
             v.tiltPivot = pivot;
@@ -92,7 +92,7 @@ namespace ECHLabs.EditorTools
             var pivot = new GameObject("TiltPivot").transform; pivot.SetParent(t, false);
             var lathe = MeshKit.Lathe("evapdish", P(0, 0, 0.018f, 0, 0.034f, 0.012f, 0.042f, 0.024f, 0.045f, 0.026f), 0.0025f, 48);
             Part(pivot, "Bowl", lathe.Glass, MaterialLibrary.Ceramic, Vector3.zero);
-            Liquid(pivot, lathe, 60);
+            Liquid(pivot, lathe, LevelCapacity(lathe, 60));
             var v = go.AddComponent<ContainerView>();
             v.tiltPivot = pivot;
             v.focusPoint = Point(t, "Focus", new Vector3(0, 0.015f, 0));

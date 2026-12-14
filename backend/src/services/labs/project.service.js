@@ -18,7 +18,9 @@ const ENV_TO_SUBJECT = Object.fromEntries(Object.entries(SUBJECT_TO_ENV).map(([s
 
 const o = (value, label) => ({ value, label });
 /** Liquids, solids and reagents (ids match Unity Sim/Mixtures.cs recipes) — shared with the inventory. */
-const { SOLUTIONS, SUBSTANCES, REAGENTS } = require('./inventory/chemicals');
+const { EMPTY, SOLUTIONS, SUBSTANCES, REAGENTS } = require('./inventory/chemicals');
+/** Glassware starts empty unless the student chooses what is in it. */
+const GLASS = [EMPTY, ...SOLUTIONS];
 const inventory = require('./inventory');
 const INDICATORS = Object.entries(sim.INDICATORS).map(([value, i]) => ({ value, label: `${value.replace(/_/g, ' ')} (${i.from} → ${i.to})` }));
 const STAINS = [o('iodine', 'Iodine solution'), o('methylene_blue', 'Methylene blue'), o('eosin', 'Eosin')];
@@ -63,23 +65,23 @@ const KIT = {
   },
   beaker: {
     place: 'bench', max: 4,
-    params: [sel('solution', 'Contains', SOLUTIONS, 'water'), conc, num('volume', 'Volume', 'mL', 0, 250, 100, 5), startTemp],
+    params: [sel('solution', 'Contains', GLASS, 'empty'), conc, num('volume', 'Volume', 'mL', 0, 250, 100, 5), startTemp],
     actions: [pour(), place([...HEATERS, 'balance']), { key: 'stir', label: 'Stir', intent: 'Rotate', text: 'Stir the {label}.' }, look()],
   },
   test_tube: {
     place: 'bench', max: 8,
-    params: [sel('solution', 'Contains', SOLUTIONS, 'water'), conc, num('volume', 'Volume', 'mL', 0, 20, 5, 1), startTemp],
+    params: [sel('solution', 'Contains', GLASS, 'empty'), conc, num('volume', 'Volume', 'mL', 0, 20, 5, 1), startTemp],
     actions: [pour(), place([...HEATERS, 'balance']), { key: 'shake', label: 'Shake', intent: 'Rotate', text: 'Shake the {label} gently.' }, look()],
   },
   measuring_cylinder: {
     place: 'bench', max: 2,
-    params: [sel('solution', 'Contains', SOLUTIONS, 'water'), conc, num('volume', 'Volume', 'mL', 0, 100, 50, 1)],
+    params: [sel('solution', 'Contains', GLASS, 'empty'), conc, num('volume', 'Volume', 'mL', 0, 100, 50, 1)],
     actions: [pour(), place(['balance']), look('Read the {label} at eye level, at the bottom of the meniscus.')],
     readings: [{ key: 'volume', label: 'Volume (scale)', unit: 'mL', truth: '{id}.reading', tolerance: 0.5 }],
   },
   evaporating_dish: {
     place: 'bench', max: 2,
-    params: [sel('solution', 'Contains', SOLUTIONS, 'NaCl'), conc, num('volume', 'Volume', 'mL', 0, 60, 20, 1)],
+    params: [sel('solution', 'Contains', GLASS, 'empty'), conc, num('volume', 'Volume', 'mL', 0, 60, 20, 1)],
     actions: [pour(), place(['hot_plate', 'bunsen_burner', 'balance']), look()],
   },
   pipette: {
@@ -99,7 +101,7 @@ const KIT = {
   },
   conical_flask: {
     place: 'bench', max: 2,
-    params: [sel('solution', 'Contains', SOLUTIONS, 'HCl'), conc, num('volume', 'Volume', 'mL', 0, 250, 25, 1), startTemp],
+    params: [sel('solution', 'Contains', GLASS, 'empty'), conc, num('volume', 'Volume', 'mL', 0, 250, 25, 1), startTemp],
     actions: [
       { key: 'tile', label: 'Place on…', intent: 'Grab', into: ['white_tile', ...HEATERS, 'balance'], text: 'Place the {label} on the {intoLabel}.' },
       pour(), { key: 'swirl', label: 'Swirl', intent: 'Rotate', text: 'Swirl the {label}.' }, look('Observe the colour of the solution in the {label}.'),

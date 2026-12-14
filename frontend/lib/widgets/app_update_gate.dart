@@ -37,9 +37,42 @@ class AppUpdateService {
   AppUpdateService._();
   static final instance = AppUpdateService._();
 
-  static const _checkEvery = Duration(hours: 6);
-  static const _snooze = Duration(days: 2);
+  static const _checkEvery = Duration(hours: 1);
+  static const _snooze = Duration(days: 1);
   DateTime? _lastCheck;
+
+  /// Bumped when an "update available" push or bell item arrives: the gate
+  /// checks again at once and shows the banner even if it was dismissed.
+  final recheck = ValueNotifier<int>(0);
+
+  void requestCheck() => recheck.value++;
+
+  /// From a tapped "update available" notification: open the store for this
+  /// device, whether or not the server's check says an update is needed.
+  Future<bool> openStoreForThisDevice() async {
+    requestCheck();
+    final p = platform;
+    if (p == null) return false;
+    String? storeUrl;
+    String? webUrl;
+    try {
+      final r = await http.get(Uri.parse('${ApiConfig.baseUrl}/app/version')).timeout(const Duration(seconds: 10));
+      final store = ((jsonDecode(r.body) as Map)['data'] as Map? ?? {})[p] as Map? ?? {};
+      storeUrl = store['storeUrl'] as String?;
+      webUrl = store['webStoreUrl'] as String?;
+    } catch (_) {/* fall back to the built-in links */}
+    storeUrl ??= switch (p) {
+      'android' => 'market://details?id=com.excellencecoachinghub.app',
+      'windows' => 'ms-windows-store://pdp/?productid=9NW5V60BNHNN',
+      _ => null,
+    };
+    webUrl ??= switch (p) {
+      'android' => 'https://play.google.com/store/apps/details?id=com.excellencecoachinghub.app',
+      'windows' => 'https://apps.microsoft.com/detail/9NW5V60BNHNN',
+      _ => null,
+    };
+    return openStore(AppUpdateInfo(required: false, available: true, current: '', storeUrl: storeUrl, webStoreUrl: webUrl));
+  }
 
   /// android / windows / ios, or null where updates come another way (web, desktop dev builds).
   static String? get platform {
@@ -53,7 +86,7 @@ class AppUpdateService {
   }
 
   /// Null when there is nothing to say (or the check failed: never block on errors).
-  Future<AppUpdateInfo?> check({bool force = false}) async {
+  Future<AppUpdateInfo?> check({bool force = false, bool ignoreSnooze = false}) async {
     final p = platform;
     if (p == null) return null;
     if (!force && _lastCheck != null && DateTime.now().difference(_lastCheck!) < _checkEvery) return null;
@@ -77,7 +110,7 @@ class AppUpdateService {
         message: '${data['message'] ?? ''}',
       );
       if (!result.required && !result.available) return null;
-      if (!result.required && await _snoozed(result.latest)) return null;
+      if (!result.required && !ignoreSnooze && await _snoozed(result.latest)) return null;
       return result;
     } catch (e) {
       debugPrint('[app-update] check failed: $e');
@@ -128,23 +161,27 @@ class _AppUpdateGateState extends State<AppUpdateGate> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AppUpdateService.instance.recheck.addListener(_onRecheck);
     // Let the first screen settle before asking.
     Future.delayed(const Duration(seconds: 3), () => _check(force: true));
   }
 
   @override
   void dispose() {
+    AppUpdateService.instance.recheck.removeListener(_onRecheck);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
+
+  void _onRecheck() => _check(force: true, ignoreSnooze: true);
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _check(force: _info?.required == true);
   }
 
-  Future<void> _check({bool force = false}) async {
-    final info = await AppUpdateService.instance.check(force: force);
+  Future<void> _check({bool force = false, bool ignoreSnooze = false}) async {
+    final info = await AppUpdateService.instance.check(force: force, ignoreSnooze: ignoreSnooze);
     if (!mounted) return;
     if (info == null) {
       // A required update stays until the new version is installed.

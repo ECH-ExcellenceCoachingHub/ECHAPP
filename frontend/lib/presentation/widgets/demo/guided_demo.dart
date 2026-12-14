@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
+import 'package:excellencecoachinghub/presentation/widgets/video_player/video_watermark.dart';
 import 'package:excellencecoachinghub/models/lesson_demo.dart';
 
 const _green = Color(0xFF16A34A);
@@ -208,7 +209,7 @@ class _GuidedDemoScreenState extends State<GuidedDemoScreen> {
 
   Widget _playerBox() => ClipRRect(
         borderRadius: BorderRadius.circular(12),
-        child: YoutubePlayer(controller: _player!, aspectRatio: 16 / 9),
+        child: Stack(children: [YoutubePlayer(controller: _player!, aspectRatio: 16 / 9), const VideoWatermark()]),
       );
 
   Widget _credit() {

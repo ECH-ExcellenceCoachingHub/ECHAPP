@@ -15,7 +15,7 @@ namespace ECHLabs.Core
         public DeviceLogic(InventoryItem it) { this.it = it; }
         public string Kind => it.Kind;
         EquipmentSpec spec;
-        double heatJ, blockC = Chem.RoomC, charge, phase, count, lastEvent;
+        double heatJ, blockEnergyJ, blockC = Chem.RoomC, charge, phase, count, lastEvent;
         const double G = 9.81;
 
         public override void Init(EquipmentSpec spec, LabWorld w)
@@ -101,6 +101,7 @@ namespace ECHLabs.Core
                 case "quadrat": if (on) { Quadrat(w); w.Set(Id, "on", false); } break;
                 case "blood_type": if (on) { BloodType(w); w.Set(Id, "on", false); } break;
                 case "heatblock": w.Set(Id, "running", on); break;
+                case "conduction": w.Set(Id, "running", on); if (on) w.Set(Id, "elapsedS", 0.0); break;
                 case "electrolysis": if (on) w.Set(Id, "running", true); else w.Set(Id, "running", false); break;
                 case "chromatography": case "gel": case "pcr": case "centrifuge": case "autoclave": case "respirometer": case "potometer": case "choice":
                     w.Set(Id, "running", on); if (on) w.Set(Id, "elapsedS", 0.0); break;
@@ -110,7 +111,7 @@ namespace ECHLabs.Core
 
         public override void Tick(double dt, LabWorld w)
         {
-            if (w.Bool(Id, "running")) w.Set(Id, "elapsedS", Math.Round(w.Num(Id, "elapsedS") + dt, 2));
+            if (w.Bool(Id, "running")) w.SetExact(Id, "elapsedS", w.Exact(Id, "elapsedS") + dt, 2);
             NursingDevices.Tick(this, w, dt);
             Update(w, dt);
         }
@@ -121,7 +122,7 @@ namespace ECHLabs.Core
         {
             double s = w.Num(Id, "setting");
             bool on = w.Bool(Id, "on");
-            double el = w.Num(Id, "elapsedS");
+            double el = w.Exact(Id, "elapsedS");
             double r = w.Num(Id, "reading"), r2 = w.Num(Id, "reading2");
             string disp = null, obs = null;
             switch (Kind)
@@ -166,7 +167,8 @@ namespace ECHLabs.Core
                         double f = 1 / (2 * L) * Math.Sqrt(T / mu);
                         r = Math.Round(f, 1); disp = $"{f:0} Hz";
                         var fork = w.OfType("tuning_fork").FirstOrDefault();
-                        obs = fork != null && Math.Abs(f - w.Num(fork.Id, "frequency", 512)) < 4 ? "Resonance — the paper rider jumps off the wire!" : "f = (1/2L)√(T/μ)";
+                        // The rider jumps over a band of about ±2 % (the slider moves in 0.5 cm steps).
+                        obs = fork != null && Math.Abs(f - w.Num(fork.Id, "frequency", 512)) < 0.02 * w.Num(fork.Id, "frequency", 512) ? "Resonance — the paper rider jumps off the wire!" : "f = (1/2L)√(T/μ)";
                         break;
                     }
                 case "ripple":
@@ -182,7 +184,14 @@ namespace ECHLabs.Core
                         var fork = w.OfType("tuning_fork").FirstOrDefault(fk => w.Bool(fk.Id, "running"));
                         double f = gen != null ? w.Num(gen.Id, "setting", 440) : fork != null ? w.Num(fork.Id, "frequency", 512) : 0;
                         bool sound = f > 0 && (Kind != "speaker" || gen != null);
-                        if (Kind == "db") { r = Math.Round(sound ? 72 + InventoryLogics.Gauss(w, 0.6) : 38 + InventoryLogics.Gauss(w, 0.6), 1); disp = $"{r:0.0} dB"; }
+                        if (Kind == "db")
+                        {
+                            // Inverse-square law: −6 dB each time the distance doubles (72 dB at 1 m), over a quiet room's 38 dB.
+                            double d = s > 0 ? s : 1, src = sound ? 72 - 20 * Math.Log10(d) : 0;
+                            double level = 10 * Math.Log10(Math.Pow(10, 3.8) + (sound ? Math.Pow(10, src / 10) : 0));
+                            r = Math.Round(level + InventoryLogics.Gauss(w, 0.4), 1); disp = $"{r:0.0} dB";
+                            if (sound) obs = $"{d:0.##} m from the source. Double the distance: about 6 dB quieter.";
+                        }
                         else if (Kind == "scope")
                         {
                             double period = f > 0 ? 1000 / f : 0, tb = Math.Max(s, 0.1);
@@ -252,7 +261,7 @@ namespace ECHLabs.Core
                 case "conduction":
                     {
                         var k = new[] { ("copper", 400.0), ("aluminium", 237.0), ("brass", 120.0), ("iron", 80.0) };
-                        double t = on ? el : s;
+                        double t = w.Bool(Id, "running") || el > 0 ? el : s; // switched on: the real heating time; else the slider
                         var d = k.Select(x => (x.Item1, Math.Min(30, 0.012 * Math.Sqrt(x.Item2 * t) * 6))).ToList();
                         r = Math.Round(d[0].Item2, 1); r2 = Math.Round(d[3].Item2, 1);
                         disp = string.Join("  ", d.Select(x => $"{x.Item1.Substring(0, 2)} {x.Item2:0.0}"));
@@ -288,7 +297,9 @@ namespace ECHLabs.Core
                         heatJ = 0;
                         blockC += q / (1.0 * c);
                         blockC -= (blockC - Chem.RoomC) * (insulated ? 0.0004 : 0.003) * dt;
-                        double energy = w.Num(Id, "reading2") + (on ? s * dt : 0);
+                        if (w.Num(Id, "reading2") == 0 && blockEnergyJ > 0.5) blockEnergyJ = 0; // reset by the student
+                        if (on) blockEnergyJ += s * dt;
+                        double energy = blockEnergyJ;
                         r = Math.Round(blockC, 1); r2 = Math.Round(energy, 0);
                         w.Set(Id, "temperatureC", r);
                         disp = $"{blockC:0.0} °C"; obs = $"1.0 kg {mat} block. c = E / (m ΔT)."; break;
@@ -381,7 +392,7 @@ namespace ECHLabs.Core
                         r = Math.Round(hr + InventoryLogics.Gauss(w, 0.4)); disp = $"{r:0} bpm";
                         obs = "Heart rate rises with exercise and falls back during recovery."; break;
                     }
-                case "lux": r = Math.Round(InventoryLogics.Lux(w)); disp = $"{r:0} lux"; break;
+                case "lux": r = Math.Round(InventoryLogics.Lux(w, Id)); disp = $"{r:0} lux"; break;
                 case "quadrat": break;
                 case "choice":
                     {
@@ -450,10 +461,16 @@ namespace ECHLabs.Core
             return k - 1;
         }
 
+        double lastElectrolysisS;
         void Electrolysis(LabWorld w, double I, double el, ref double r, ref double r2, ref string disp, ref string obs)
         {
             const double F = 96485;
-            double Q = w.Bool(Id, "running") ? I * el * 10 : 0; // 1 s of lab time ≈ 10 s of current
+            // Charge passed so far, Q = I t (real time). It is kept after switching off so the gases can be
+            // measured; switching on again starts a new run.
+            if (el < lastElectrolysisS - 1e-9) w.SetExact(Id, "chargeC", 0, 2);
+            if (w.Bool(Id, "running") && el > lastElectrolysisS) w.SetExact(Id, "chargeC", w.Exact(Id, "chargeC") + I * (el - lastElectrolysisS), 2);
+            lastElectrolysisS = el;
+            double Q = w.Exact(Id, "chargeC");
             double mol = Q / F;
             string e = w.Str(Id, "electrolyte") ?? "H2SO4";
             switch (e)
@@ -466,6 +483,7 @@ namespace ECHLabs.Core
             }
             r = Math.Round(r, 3); r2 = Math.Round(r2, 3);
             if (!w.Bool(Id, "running") && Q == 0) obs = "Switch on to pass a current (Q = I t; moles = Q / nF).";
+            else obs += $" Charge passed: {Q:0.#} C.";
         }
 
         static (string, double)[] RfValues(string sample, string solvent)

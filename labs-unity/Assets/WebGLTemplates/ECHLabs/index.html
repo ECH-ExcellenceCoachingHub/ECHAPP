@@ -66,11 +66,22 @@
       matchWebGLToCanvasSize: false,
       devicePixelRatio: 1
     };
+    // Commands from the ECH app (pause / resume / exit): the in-app web view calls echLabsCommand(),
+    // the website's iframe host posts { source: 'ech-host', type }. Returns false until the lab is running.
+    window.echLabsCommand = function (type) {
+      if (!window.echLab || typeof type !== 'string') return false;
+      try { window.echLab.SendMessage('ECHLabsBridge', 'OnHostMessage', JSON.stringify({ type: type })); return true; } catch (e) { return false; }
+    };
+    window.addEventListener('message', function (e) {
+      if (e.source !== window.parent || window.parent === window) return;
+      var d = e.data;
+      if (d && d.source === 'ech-host' && (d.type === 'pause' || d.type === 'resume' || d.type === 'exit')) window.echLabsCommand(d.type);
+    });
     var script = document.createElement('script');
     script.src = "Build/{{{ LOADER_FILENAME }}}";
     script.onload = function () {
       createUnityInstance(canvas, config, function (p) { fill.style.width = Math.round(p * 100) + '%'; })
-        .then(function () { loader.style.opacity = 0; setTimeout(function () { loader.remove(); }, 450); })
+        .then(function (instance) { window.echLab = instance; loader.style.opacity = 0; setTimeout(function () { loader.remove(); }, 450); })
         .catch(function (e) { var el = document.getElementById('error'); el.style.display = 'block'; el.textContent = 'The lab could not start on this device: ' + e; });
     };
     document.body.appendChild(script);

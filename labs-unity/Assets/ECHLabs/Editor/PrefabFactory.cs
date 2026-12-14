@@ -141,6 +141,13 @@ namespace ECHLabs.EditorTools
             c.size = Vector3.Max(b.size, Vector3.one * MinPick);
         }
 
+        /// <summary>
+        /// Liquid level: the shader fills the glass by its real (geometric) volume, so 100 mL in a
+        /// 100 mL beaker sits at the 100 mL height, below the brim, as in a real beaker. The nominal size
+        /// is only a floor in case the modelled glass is smaller than the label says.
+        /// </summary>
+        static float LevelCapacity(MeshKit.LatheResult lathe, float nominalMl) => Mathf.Max(lathe.CapacityMl, nominalMl * 1.05f);
+
         static LiquidVolume Liquid(Transform parent, MeshKit.LatheResult lathe, float? capacityMl = null)
         {
             var go = Part(parent, "Liquid", lathe.Liquid, MaterialLibrary.Liquid, Vector3.zero);
@@ -202,7 +209,7 @@ namespace ECHLabs.EditorTools
             pivot.SetParent(t, false);
             var lathe = MeshKit.Lathe("bottle500", P(0, 0, 0.038f, 0, 0.040f, 0.004f, 0.040f, 0.11f, 0.034f, 0.13f, 0.016f, 0.145f, 0.015f, 0.16f, 0.016f, 0.168f), 0.0022f, 48, liquidTo: 0.15f);
             Part(pivot, "Glass", lathe.Glass, MaterialLibrary.GlassClear, Vector3.zero);
-            Liquid(pivot, lathe, 500);
+            Liquid(pivot, lathe, LevelCapacity(lathe, 500));
             Cyl(pivot, "Cap", 0.0175f, 0.02f, MaterialLibrary.PlasticBlue, new Vector3(0, 0.162f, 0));
             PrintedLabel(pivot, 0.065f, 0.04f, 0.05f);
             var v = go.AddComponent<ContainerView>();

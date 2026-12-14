@@ -66,7 +66,9 @@ namespace ECHLabs.Runtime
         public GuideArrow guideArrowPublic => guide;
         string scenarioServerId;
         float autosaveTimer;
-        bool paused, running, completing;
+        bool hostPaused, running, completing, exiting;
+        /// <summary>The experiment stands still while the app is in the background, the menu is open or "leave?" is asked.</summary>
+        bool paused => hostPaused || exiting || (hud != null && hud.PausesLab);
         Transform roomRoot;
 
         // ─── Startup ─────────────────────────────────────────────────────────
@@ -88,6 +90,9 @@ namespace ECHLabs.Runtime
         {
             WireHud();
             hud.ShowLoading("Preparing your laboratory…", "Checking your device", 0.05f);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            HostBridge.Send("ready"); // the app around the page can now send pause / resume / exit
+#endif
 
             // Embedded in the ECH app on phones: the app sends a "launch" message once Unity is up.
             bool embedded = (Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer) && !PlatformInfo.IsHeadset;
@@ -421,6 +426,7 @@ namespace ECHLabs.Runtime
             hud.RecenterRequested += () => stereoRig?.Recenter();
             hud.InspectRequested += v => { director.FocusOn(v.FocusPosition, v.inspectDistance, eyeLevel: true, front: -v.transform.forward); quality.SetInspectFocus(true, v.inspectDistance); };
             hud.ExitRequested += Exit;
+            hud.PauseChanged += p => { if (demo) demo.Hold(p); if (p) { interaction?.CancelPending(); Save(false); } };
             hud.RetryRequested += () =>
             {
                 if (World != null) ScenarioCache.ClearResume(World.Definition.Id);
@@ -603,6 +609,7 @@ namespace ECHLabs.Runtime
             await done.Task;
             demo.Finished -= OnDone;
             BindViews(World);
+            if (exiting) return; // the student left during the demo
             hud.Graph.ResetData();
             interaction.enabled = inputWas && !DevTools.AutoPlay.Active;
             if (Runtime.Current != null)
@@ -689,9 +696,9 @@ namespace ECHLabs.Runtime
 
         void Update()
         {
-#if UNITY_ANDROID && !UNITY_EDITOR
-            if (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame) { Exit(); return; }
-#endif
+            // The phone's back button arrives as Escape (Android); Escape on a keyboard does the same.
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb != null && kb.escapeKey.wasPressedThisFrame) OnBack();
             if (!running || Runtime == null) return;
             float dt = Time.deltaTime;
             bool demoOn = demo && demo.Running;
@@ -707,16 +714,27 @@ namespace ECHLabs.Runtime
             if (autosaveTimer >= AutosaveSeconds) { autosaveTimer = 0; Save(false); }
         }
 
-        void Save(bool final)
+        void Save(bool final) => _ = SaveAsync(final);
+
+        /// <summary>
+        /// Keeps the attempt on the device (to resume) and sends it to the server. A finished attempt is
+        /// sent by <see cref="Complete"/> instead, so a later save can never overwrite the result.
+        /// </summary>
+        Task SaveAsync(bool final)
         {
-            if (Runtime == null || (Runtime.Current == null && !Runtime.IsComplete && !Runtime.IsFree)) return;
-            var snap = Runtime.Snapshot(includeWorld: true);
-            if (!Runtime.IsComplete) ScenarioCache.SaveResume(snap);
-            if (Params.HasToken && !final)
+            if (Runtime == null || Runtime.IsComplete || (Runtime.Current == null && !Runtime.IsFree)) return Task.CompletedTask;
+            try
             {
-                snap.Complete = null;
-                _ = api.SaveProgress(snap); // perf stats are attached only on completion, to keep autosaves small
+                var snap = Runtime.Snapshot(includeWorld: true);
+                ScenarioCache.SaveResume(snap);
+                if (Params.HasToken && !final && api != null)
+                {
+                    snap.Complete = null;
+                    return api.SaveProgress(snap); // perf stats are attached only on completion, to keep autosaves small
+                }
             }
+            catch (Exception e) { Debug.LogWarning("[ECHLabs] save failed: " + e.Message); }
+            return Task.CompletedTask;
         }
 
         async Task Complete(ScoreBreakdown local)
@@ -751,19 +769,56 @@ namespace ECHLabs.Runtime
             Speech.Say(shown.Passed ? "Excellent work! Experiment complete." : "Experiment finished. Review your results and try again.", Params.Lang);
         }
 
-        void Exit()
+        /// <summary>Back button / Escape: close what is open, else ask before leaving; asked twice, leave.</summary>
+        void OnBack()
         {
-            Save(false);
+            if (exiting) return;
+            switch (hud.Back())
+            {
+                case LabHud.BackAction.Leave: Exit(); break;
+                case LabHud.BackAction.AskLeave:
+                    if (!running || Runtime == null || Runtime.IsComplete) { Exit(); break; }
+                    hud.ShowLeave(Params.HasToken, Exit);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Leaves the lab at any moment — mid-experiment too. The experiment stops, the work so far is
+        /// saved (on the device at once, to the server with a short time limit so a bad connection can't
+        /// trap the student), then the app is told to close the lab.
+        /// </summary>
+        async void Exit()
+        {
+            if (exiting) return;
+            exiting = true;
+            Time.timeScale = 1f; // a paused demo stops the clock; never leave it stopped
+            try
+            {
+                interaction?.CancelPending();
+                if (demo && demo.Running) demo.Stop();
+                var save = SaveAsync(false);
+                if (!save.IsCompleted)
+                {
+                    hud.ShowLeaving("Saving your work…", "One moment");
+                    float until = Time.realtimeSinceStartup + 4f;
+                    while (!save.IsCompleted && Time.realtimeSinceStartup < until) await Awaitable.NextFrameAsync();
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[ECHLabs] exit save: " + e.Message); }
             HostBridge.Send("exit", new { completed = Runtime?.IsComplete ?? false });
 #if UNITY_STANDALONE && !UNITY_EDITOR
             Application.Quit();
+#elif UNITY_WEBGL && !UNITY_EDITOR
+            // Opened straight in a browser tab (no app around it): nothing will close the page for us.
+            if (!HostBridge.HasHost) hud.ShowLeaving("Your work is saved", "You can close this tab now.");
 #endif
         }
 
         void OnHostCommand(string cmd)
         {
-            if (cmd == "pause") { paused = true; Save(false); }
-            else if (cmd == "resume") paused = false;
+            if (cmd == "pause") { hostPaused = true; Save(false); }
+            else if (cmd == "resume") hostPaused = false;
             else if (cmd == "exit") Exit();
         }
 

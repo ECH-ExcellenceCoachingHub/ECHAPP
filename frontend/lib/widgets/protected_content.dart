@@ -9,8 +9,7 @@ import '../presentation/providers/auth_provider.dart';
 
 /// Wraps course content (lessons, videos, notes) so it is harder to pass around:
 ///   - Android: no screenshots and no screen recording while it is open (FLAG_SECURE)
-///   - every platform: a faint watermark with the viewer's student code / phone,
-///     so a photo or recording of the screen shows whose account it came from
+///   - every platform: a faint "ECH" watermark,
 /// Staff previews (admins, teachers) are left as they are.
 class ProtectedContent extends ConsumerStatefulWidget {
   const ProtectedContent({super.key, required this.child, this.enabled = true});
@@ -61,12 +60,7 @@ class _ProtectedContentState extends ConsumerState<ProtectedContent> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
     if (!_active || user == null) return widget.child;
-    final mark = [
-      if ((user.studentCode ?? '').isNotEmpty) user.studentCode!
-      else if ((user.phone ?? '').isNotEmpty) user.phone!
-      else if (user.email.isNotEmpty) user.email,
-      user.fullName,
-    ].where((s) => s.trim().isNotEmpty).join(' · ');
+    final mark = 'ECH';
     if (mark.isEmpty) return widget.child;
     return Stack(children: [
       widget.child,
@@ -89,13 +83,13 @@ class _WatermarkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final color = (brightness == Brightness.dark ? Colors.white : Colors.black).withValues(alpha: 0.07);
+    final color = (brightness == Brightness.dark ? Colors.white : Colors.black).withValues(alpha: 0.04);
     final tp = TextPainter(
       text: TextSpan(text: text, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w600)),
       textDirection: TextDirection.ltr,
     )..layout();
-    final stepX = tp.width + 70;
-    const stepY = 120.0;
+    final stepX = tp.width + 150;
+    const stepY = 220.0;
     canvas.save();
     canvas.translate(size.width / 2, size.height / 2);
     canvas.rotate(-math.pi / 7);

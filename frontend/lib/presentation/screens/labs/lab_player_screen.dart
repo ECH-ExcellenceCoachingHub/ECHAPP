@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../../models/lab_scenario.dart';
 import '../../../services/labs/lab_launcher.dart';
 import '../../providers/lab_provider.dart';
+import '../../widgets/labs/lab_commands.dart';
 import '../../widgets/labs/lab_frame.dart';
 import '../../widgets/labs/lab_webview.dart';
 import '../../widgets/labs/lab_widgets.dart';
@@ -26,17 +29,31 @@ class LabPlayerScreen extends ConsumerStatefulWidget {
   ConsumerState<LabPlayerScreen> createState() => _LabPlayerScreenState();
 }
 
-class _LabPlayerScreenState extends ConsumerState<LabPlayerScreen> {
+class _LabPlayerScreenState extends ConsumerState<LabPlayerScreen> with WidgetsBindingObserver {
   LabSessionTicket? _ticket;
   late final LabViewMode _mode = widget.mode == 'cardboard' ? LabViewMode.cardboard : LabViewMode.screen;
   String? _error;
   bool _embedded = false;
   bool _leaving = false;
+  /// "Leave" was confirmed: the lab is saving the student's work before it closes.
+  bool _closing = false;
+  bool _asking = false;
+  Timer? _exitTimer;
+  final _commands = LabCommands();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+  }
+
+  /// The phone goes to the home screen / another app: pause the experiment (the lab saves), and carry on when back.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_embedded || _closing) return;
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) _commands.send('pause');
+    if (state == AppLifecycleState.resumed && !_asking) _commands.send('resume');
   }
 
   Future<void> _start() async {
@@ -84,6 +101,7 @@ class _LabPlayerScreenState extends ConsumerState<LabPlayerScreen> {
   void _finish(Map<String, dynamic>? result, {String? message}) {
     if (!mounted || _leaving) return;
     _leaving = true;
+    _exitTimer?.cancel();
     ref.invalidate(labSummaryProvider);
     ref.invalidate(labScenariosProvider);
     final messenger = ScaffoldMessenger.of(context);
@@ -120,23 +138,44 @@ class _LabPlayerScreenState extends ConsumerState<LabPlayerScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _exitTimer?.cancel();
     if (_embedded) _restoreSystemUi();
     super.dispose();
   }
 
   Future<bool> _confirmLeave() async {
+    _asking = true;
+    _commands.send('pause'); // the experiment stands still while the student decides
     final leave = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Leave the lab?'),
-        content: const Text('Your progress is saved — you can continue this experiment later.'),
+        content: const Text('The experiment is paused. Your work so far will be saved — open this experiment again to carry on where you stopped.'),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Stay')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Leave')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Keep working')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Save and leave')),
         ],
       ),
     );
+    _asking = false;
+    if (leave != true) _commands.send('resume');
     return leave == true;
+  }
+
+  /// Close button / back button, at any moment — also in the middle of an experiment.
+  /// The lab saves the work and answers with "exit"; if it can't (not loaded, no answer), leave anyway.
+  Future<void> _leave() async {
+    if (_leaving || _closing || _asking) return;
+    if (!await _confirmLeave() || !mounted) return;
+    setState(() => _closing = true);
+    final taken = await _commands.send('exit');
+    if (!mounted) return;
+    if (!taken) {
+      _finish(_lastResult);
+      return;
+    }
+    _exitTimer = Timer(const Duration(seconds: 6), () => _finish(_lastResult));
   }
 
   @override
@@ -144,20 +183,32 @@ class _LabPlayerScreenState extends ConsumerState<LabPlayerScreen> {
     if (_embedded && _ticket != null) {
       return PopScope(
         canPop: false,
-        onPopInvokedWithResult: (didPop, _) async { if (!didPop && await _confirmLeave()) _finish(_lastResult); },
+        onPopInvokedWithResult: (didPop, _) { if (!didPop) _leave(); },
         child: Scaffold(
           backgroundColor: const Color(0xFF0B0F14),
           body: Stack(children: [
             Positioned.fill(
               child: kIsWeb
-                  ? LabFrame(url: LabLauncher.webUrlFor(_ticket!, _mode), onMessage: _onLabMessage)
-                  : LabWebView(url: LabLauncher.webUrlFor(_ticket!, _mode), onMessage: _onLabMessage),
+                  ? LabFrame(url: LabLauncher.webUrlFor(_ticket!, _mode), onMessage: _onLabMessage, commands: _commands)
+                  : LabWebView(url: LabLauncher.webUrlFor(_ticket!, _mode), onMessage: _onLabMessage, commands: _commands),
             ),
             Positioned(
               left: 12,
               bottom: 12,
-              child: SafeArea(child: IconButton.filledTonal(onPressed: () async { if (await _confirmLeave()) _finish(_lastResult); }, icon: const Icon(Icons.close_rounded), tooltip: 'Leave lab')),
+              child: SafeArea(child: IconButton.filledTonal(onPressed: _leave, icon: const Icon(Icons.close_rounded), tooltip: 'Leave lab')),
             ),
+            if (_closing)
+              Positioned.fill(
+                child: Container(
+                  color: const Color(0xCC0B0F14),
+                  alignment: Alignment.center,
+                  child: const Column(mainAxisSize: MainAxisSize.min, children: [
+                    SizedBox(width: 200, child: LinearProgressIndicator(minHeight: 4, color: Color(0xFF10B981), backgroundColor: Colors.white12)),
+                    SizedBox(height: 12),
+                    Text('Saving your work…', style: TextStyle(color: Colors.white)),
+                  ]),
+                ),
+              ),
           ]),
         ),
       );

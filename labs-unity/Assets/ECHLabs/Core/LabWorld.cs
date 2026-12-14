@@ -128,7 +128,7 @@ namespace ECHLabs.Core
             var spec = Definition.FindEquipment(id);
             if (spec == null) return false;
             Definition.Equipment.Remove(spec);
-            Logic.Remove(id); Equipment.Remove(id); Mixtures.Remove(id);
+            Logic.Remove(id); Equipment.Remove(id); Mixtures.Remove(id); exact.Remove(id);
             foreach (var s in Equipment.Values)
                 foreach (var k in new[] { "placedIn", "in", "from", "to" })
                     if (s.TryGetValue(k, out var v) && v as string == id) s[k] = null;
@@ -149,6 +149,23 @@ namespace ECHLabs.Core
         {
             if (!Equipment.TryGetValue(eq, out var s)) Equipment[eq] = s = new Dictionary<string, object>();
             s[key] = value;
+            if (exact.Count > 0 && exact.TryGetValue(eq, out var ex)) ex.Remove(key); // set from outside: forget the exact value
+        }
+
+        // Exact values behind rounded readings. Slow changes (a probe settling, SpO₂ rising 0.003 % per
+        // frame, a culture growing) must accumulate on the exact number: rounding the stored state every
+        // frame would throw them away and make results depend on the frame rate. Only what students see
+        // (the state) is rounded.
+        readonly Dictionary<string, Dictionary<string, double>> exact = new Dictionary<string, Dictionary<string, double>>();
+        /// <summary>The exact value of a state key last written with <see cref="SetExact"/> (else the state value).</summary>
+        public double Exact(string eq, string key, double fallback = 0)
+            => exact.TryGetValue(eq, out var ex) && ex.TryGetValue(key, out var v) ? v : Num(eq, key, fallback);
+        /// <summary>Keeps the exact value and publishes it rounded to <paramref name="decimals"/>.</summary>
+        public void SetExact(string eq, string key, double value, int decimals)
+        {
+            Set(eq, key, Math.Round(value, Math.Max(0, decimals)));
+            if (!exact.TryGetValue(eq, out var ex)) exact[eq] = ex = new Dictionary<string, double>();
+            ex[key] = value;
         }
         public double Var(string name, string output)
             => Variables.TryGetValue(name, out var v) && v.TryGetValue(output, out var o) ? Expr.Num(o) : 0;

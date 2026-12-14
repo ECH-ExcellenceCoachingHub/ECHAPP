@@ -30,12 +30,68 @@ namespace ECHLabs.Core
             { "pondweed", 1.8 }, { "slide", 4.6 },
         };
 
-        static double Cooling(string type) => Inventory.Get(type)?.Sim?["cooling"] != null ? Inventory.Get(type).SimNumber("cooling", 0.004) : type switch { "test_tube" => 0.012, "evaporating_dish" => 0.01, "reagent_bottle" => 0.002, "measuring_cylinder" => 0.005, _ => 0.004 };
+        /// <summary>Newton cooling constant (1/s) of a vessel holding 100 g of water: 100 mL in a beaker cools
+        /// from 80 to 60 °C in about 9 minutes. Catalog "cooling" values are on the old (×6.7 faster) scale.</summary>
+        static double Cooling100(string type) => Inventory.Get(type)?.Sim?["cooling"] != null ? Inventory.Get(type).SimNumber("cooling", 0.004) * 0.15 : type switch
+        {
+            "test_tube" => 0.0012, "boiling_tube" => 0.0011, "evaporating_dish" => 0.0016, "reagent_bottle" => 0.0003, "measuring_cylinder" => 0.0008,
+            "conical_flask" => 0.0006, _ => 0.0007,
+        };
+        /// <summary>Cooling scales with surface ÷ heat capacity, so small amounts cool faster: k ∝ (amount)^(−1/3).</summary>
+        public static double Cooling(string type, Mixture m) => Cooling100(type) * Math.Pow(100 / Math.Max(m.HeatCapacityJPerK / Chem.WaterCp, 1), 1.0 / 3);
+
+        /// <summary>Leaves and water plants in the liquid photosynthesise in the light (take CO₂ out: the pH rises,
+        /// hydrogencarbonate indicator goes purple) and respire all the time (add CO₂: it goes yellow in the dark).
+        /// Germinating seeds only respire. Dissolved CO₂ is part of the carbonate total ("CO3").</summary>
+        static void Living(LabWorld w, string id, Mixture m, double dt)
+        {
+            if (m.LiquidMl < 0.5) return;
+            double flux = 0; // mol CO₂ per second added to the liquid
+            foreach (var e in w.Definition.Equipment)
+            {
+                if (w.Str(e.Id, "placedIn") != id) continue;
+                bool plant = e.Type == "leaf_specimen" || e.Type == "pondweed" || e.Type == "leaf_discs";
+                bool seeds = e.Type == "germinating_peas";
+                if (!plant && !seeds) continue;
+                double resp = (seeds ? 1.5e-8 : 4e-9) * Chem.Q10(m.TemperatureC);
+                double photo = plant ? 1.6e-8 * InventoryLogics.Lux(w, e.Id) / (InventoryLogics.Lux(w, e.Id) + 2000) * Math.Min(1, m.Get("CO3") / Math.Max(m.LiquidMl / 1000 * 0.0002, 1e-12)) : 0;
+                if (m.TemperatureC > 50) { resp = 0; photo = 0; } // boiled leaf: dead
+                flux += resp - photo;
+            }
+            if (flux == 0) return;
+            m.Add("CO3", Math.Max(-m.Get("CO3"), flux * dt));
+            m.Equilibrate();
+        }
+
+        /// <summary>Open water surface (cm²) of a vessel: wide dishes evaporate fast, narrow tubes and flasks slowly.</summary>
+        static double SurfaceCm2(LabWorld w, string id, string type)
+        {
+            var it = Inventory.Get(type);
+            if (it?.Sim?["surfaceCm2"] != null) return it.SimNumber("surfaceCm2", 0);
+            if (type == "reagent_bottle" || type == "burette" || type == "vacuum_flask") return 0; // stoppered / closed
+            double cap = Math.Max(CapacityOf(w, id), 5), area = Math.Pow(cap, 2.0 / 3);
+            switch (type)
+            {
+                case "evaporating_dish": case "crucible": case "petri_dish": case "watch_glass": return 3.9 * area;
+                case "test_tube": case "boiling_tube": case "measuring_cylinder": return 0.28 * area;
+                case "conical_flask": case "volumetric_flask": case "round_bottom_flask": return 0.13 * area;
+                default: return 0.93 * area; // beaker, cup, jar
+            }
+        }
+        /// <summary>Grams of water per second per kPa of vapour-pressure difference (still air; ×3 in a fan oven).</summary>
+        public static double Evaporation(LabWorld w, string id, string type, bool fanned) => 4e-6 * SurfaceCm2(w, id, type) * (fanned ? 3 : 1);
 
         /// <summary>Creates the contents of a container from its scenario init (solution, conc, volume).</summary>
+        /// <summary>"Empty, clean and dry" chosen in the store: the container starts with nothing in it.</summary>
+        public const string Empty = "empty";
+        public static bool StartsEmpty(EquipmentSpec spec) => spec.InitString("solution", null) == Empty;
+        /// <summary>Volume a container starts with (0 when it was taken empty).</summary>
+        public static double StartVolume(EquipmentSpec spec, double fallback = 0) => StartsEmpty(spec) ? 0 : spec.InitNumber("volume", fallback);
+
         public static void InitMixture(EquipmentSpec spec, LabWorld w, double volumeMl)
         {
             var m = new Mixture();
+            if (StartsEmpty(spec)) volumeMl = 0;
             if (volumeMl > 0) m.AddRecipe(spec.InitString("solution", "water"), spec.InitNumber("conc", 0.1), volumeMl);
             double t = spec.InitNumber("temperature", Chem.RoomC);
             if (Math.Abs(t - Chem.RoomC) > 0.01) m.TemperatureC = t;
@@ -53,16 +109,16 @@ namespace ECHLabs.Core
                 var spec = w.Spec(id);
                 string type = spec?.Type ?? "";
                 // Heat sources this container sits in/on.
-                double heatW = 0;
+                double heatW = 0, coupling = 0.05;
                 double? bath = null;
+                bool fanned = false;
                 string on = w.Str(id, "placedIn");
                 if (on != null)
                 {
                     var heater = w.Spec(on)?.Type;
                     if (heater == "hot_plate" && w.Bool(on, "on")) heatW += w.Num(on, "powerW") * 0.7;
                     if (heater == "bunsen_burner" && w.Bool(on, "lit")) heatW += 120 + 260 * w.Num(on, "airHole");
-                    if (heater == "water_bath" && w.Bool(on, "on")) bath = w.Num(on, "temperatureC", Chem.RoomC);
-                    if (heater == "water_bath" && !w.Bool(on, "on")) bath = w.Num(on, "temperatureC", Chem.RoomC);
+                    if (heater == "water_bath") bath = w.Num(on, "temperatureC", Chem.RoomC);
                     // Inventory heaters and baths; a container on a tripod/gauze/stand is heated by what is under it.
                     bool IsHeat(string x) => x != null && w.Logic.TryGetValue(x, out var hl) && (hl is IHeatSource || hl is IBathSource || hl is HotPlateLogic || hl is BunsenLogic);
                     for (int hop = 0; on != null && hop < 3; hop++)
@@ -70,7 +126,14 @@ namespace ECHLabs.Core
                         if (w.Logic.TryGetValue(on, out var l))
                         {
                             if (l is IHeatSource hs) { heatW += hs.HeatW(w); break; }
-                            if (l is IBathSource bs) { bath = bs.BathC(w); break; }
+                            if (l is IBathSource bs)
+                            {
+                                bath = bs.BathC(w);
+                                var bi = Inventory.Get(w.Spec(on)?.Type ?? "");
+                                coupling = bi?.SimNumber("coupling", 0.05) ?? 0.05;
+                                fanned = bi?.SimBool("dries") ?? false;
+                                break;
+                            }
                             if (hop > 0 && l is BunsenLogic) { if (w.Bool(on, "lit")) heatW += 120 + 260 * w.Num(on, "airHole"); break; }
                             if (hop > 0 && l is HotPlateLogic) { if (w.Bool(on, "on")) heatW += w.Num(on, "powerW") * 0.7; break; }
                             if (hop == 0 && (l is BunsenLogic || l is HotPlateLogic)) break; // counted above
@@ -80,19 +143,21 @@ namespace ECHLabs.Core
                         on = under ?? w.Str(on, "placedIn");
                     }
                 }
-                // Objects immersed in a measuring cylinder push the level up.
-                if (type == "measuring_cylinder")
+                // Objects put into the liquid push the level up (measuring cylinder, eureka can, beaker…).
                 {
                     double displaced = 0;
                     foreach (var e in w.Definition.Equipment)
-                        if (w.Str(e.Id, "placedIn") == id && e.Type == "metal_block") displaced += w.Num(e.Id, "displacedCm3");
+                        if (w.Str(e.Id, "placedIn") == id && !w.Mixtures.ContainsKey(e.Id))
+                            displaced += w.Equipment.TryGetValue(e.Id, out var st) && st.ContainsKey("displacedCm3") ? w.Num(e.Id, "displacedCm3") : w.Num(e.Id, "volumeCm3");
                     m.ExtraVolumeMl = m.LiquidMl > 0 ? displaced : 0;
                 }
-                m.Step(dt, heatW, Cooling(type), bath);
+                Living(w, id, m, dt);
+                m.Step(dt, heatW, Cooling(type, m), bath, Evaporation(w, id, type, fanned), coupling);
                 // Overflow.
-                if (CapacityMl.TryGetValue(type, out var cap) && m.LiquidMl > cap * 1.02 && type != "burette")
+                double brim = type == "burette" || (Inventory.Get(type)?.SimBool("eureka") ?? false) ? 0 : BrimOf(w, id);
+                if (brim > 0 && m.VolumeMl > brim && m.LiquidMl > 0)
                 {
-                    m.PourInto(new Mixture(), (m.LiquidMl - cap) / m.LiquidMl);
+                    m.PourInto(new Mixture(), Math.Min(1, (m.VolumeMl - brim) / m.LiquidMl));
                     w.Emit("overflow", id, $"The {w.Label(id)} overflowed!");
                 }
                 if (!string.IsNullOrEmpty(m.LastReaction))
@@ -153,6 +218,103 @@ namespace ECHLabs.Core
         }
 
         public static string Num3(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+        // ─── How much to pour / add (the amount picker) ─────────────────────────
+
+        /// <summary>
+        /// The amount a student chooses before pouring or adding: shown on a slider in the student's
+        /// units (mL, g, drops), sent as Intent.Value × <see cref="ToValue"/>.
+        /// </summary>
+        public sealed class AmountChoice
+        {
+            public string Label, Unit;
+            public double Min, Max, Step, Default;
+            /// <summary>Multiply the chosen number by this to get Intent.Value (drops → mL).</summary>
+            public double ToValue = 1;
+            /// <summary>The receiver is (nearly) full: pouring more will overflow.</summary>
+            public bool ReceiverFull;
+        }
+
+        /// <summary>Volume a container can hold (its nominal size), or 0 when it is not a liquid container.</summary>
+        public static double CapacityOf(LabWorld w, string id)
+        {
+            var type = w.Spec(id)?.Type;
+            if (type == null) return 0;
+            if (CapacityMl.TryGetValue(type, out var c)) return c;
+            var it = Inventory.Get(type);
+            return it != null && it.CapacityMl > 0 ? it.CapacityMl : 0;
+        }
+
+        /// <summary>Volume at which a container spills over the brim (glassware holds a little more than its size).</summary>
+        public static double BrimOf(LabWorld w, string id)
+        {
+            var type = w.Spec(id)?.Type;
+            if (type != null && CapacityMl.TryGetValue(type, out var c)) return c * 1.02;
+            double cap = CapacityOf(w, id);
+            return cap > 0 ? cap * 1.15 : 0;
+        }
+
+        static double NiceStep(double max) => max <= 2 ? 0.05 : max <= 12 ? 0.1 : max <= 60 ? 0.5 : 1;
+
+        /// <summary>
+        /// What the student may choose when pouring/adding <paramref name="from"/> into <paramref name="into"/>,
+        /// or null when there is nothing to choose (a burette takes what it needs; pouring on the bench…).
+        /// </summary>
+        public static AmountChoice PourAmount(LabWorld w, string from, string into)
+        {
+            var src = w.Spec(from);
+            if (src == null || into == null || w.Spec(into) == null) return null;
+            string type = src.Type;
+            w.Logic.TryGetValue(from, out var srcLogic);
+            w.Logic.TryGetValue(into, out var dstLogic);
+            if (dstLogic is BuretteLogic) return null; // filled to the top automatically
+            var dstMix = w.MixtureOf(into);
+            double cap = CapacityOf(w, into);
+            double free = cap > 0 && dstMix != null ? Math.Max(0, cap - dstMix.VolumeMl) : double.PositiveInfinity;
+
+            if (srcLogic is SolidJarLogic)
+            {
+                if (dstMix == null) return null;
+                string substance = w.Str(from, "substance") ?? "NaCl_s";
+                return new AmountChoice { Label = "How much to add", Unit = "g", Min = 0.05, Max = 20, Step = 0.05, Default = SolidJarLogic.DefaultGrams(substance) };
+            }
+            if (srcLogic is DropperBottleLogic)
+            {
+                if (dstMix == null) return null;
+                // ≈ 20 drops per mL. Indicators: 2–3 drops; test reagents (Benedict's, biuret): about 1 mL.
+                string reagent = w.Str(from, "reagent") ?? "";
+                bool indicator = ECHLabs.Sim.Chemistry.Indicators.ContainsKey(reagent) || reagent == "universal" || reagent == "litmus" || reagent.EndsWith("_ind") || reagent == "red_cabbage" || reagent == "beetroot" || reagent == "turmeric" || reagent == "hibiscus";
+                double maxDrops = Math.Max(1, Math.Min(100, double.IsInfinity(free) ? 100 : Math.Floor(free * 20)));
+                return new AmountChoice { Label = "How many drops", Unit = "drops", Min = 1, Max = maxDrops, Step = 1, Default = Math.Min(maxDrops, indicator ? 3 : 20), ToValue = 0.05, ReceiverFull = free < 0.05 };
+            }
+            if (srcLogic is DropperLogic)
+                return new AmountChoice { Label = "How many drops", Unit = "drops", Min = 1, Max = 20, Step = 1, Default = 3 };
+            if (srcLogic is MedicineLogic)
+            {
+                if (!(dstLogic is SyringeLogic)) return null;
+                double size = w.Num(into, "sizeMl", 5), inside = w.Num(into, "volumeMl");
+                double left = w.Num(from, "volumeMl") - w.Num(from, "usedMl");
+                double max = Math.Max(0, Math.Min(size - inside, left));
+                if (max <= 0) return null;
+                double step = size <= 1 ? 0.01 : size <= 5 ? 0.1 : 0.5;
+                return new AmountChoice { Label = "Volume to draw up", Unit = "mL", Min = step, Max = max, Step = step, Default = Math.Min(max, Math.Max(step, size / 2)) };
+            }
+            // Liquids: from a bottle, beaker, flask, cylinder, pipette…
+            var srcMix = w.MixtureOf(from);
+            if (srcMix == null || dstMix == null) return null;
+            double available = srcMix.LiquidMl;
+            if (available <= 1e-6) return null;
+            double room = double.IsInfinity(free) ? available : free;
+            double maxPour = Math.Min(available, Math.Max(room, 0));
+            bool full = maxPour < 0.05;
+            if (full) maxPour = Math.Min(available, Math.Max(0.5, cap * 0.1)); // allow it: the student will see it overflow
+            // Finer steps for small glassware (a 10 mL cylinder is read to 0.1 mL).
+            double st = cap > 0 ? (cap <= 2 ? 0.01 : cap <= 30 ? 0.1 : cap <= 120 ? 0.5 : 1) : NiceStep(maxPour);
+            maxPour = Math.Max(st, Math.Floor(maxPour / st + 1e-9) * st);
+            double def = type == "pipette" ? available : Math.Min(maxPour, dstLogic is FlaskLogic || w.Spec(into).Type == "test_tube" ? 5 : 10);
+            def = Math.Max(st, Math.Round(def / st) * st);
+            return new AmountChoice { Label = "How much to pour", Unit = "mL", Min = st, Max = maxPour, Step = st, Default = Math.Min(def, maxPour), ReceiverFull = full };
+        }
     }
 
     // ─── Containers ──────────────────────────────────────────────────────────
@@ -168,8 +330,7 @@ namespace ECHLabs.Core
                 if (i.Into != null) w.Emit("place", Id, $"{w.Label(Id)} placed in/on the {w.Label(i.Into)}.");
                 return true;
             }
-            if (i.Type == IntentType.Rotate) { w.Set(Id, "swirled", true); return true; } // shake / swirl
-            return base.Apply(i, w);
+            return base.Apply(i, w); // Rotate = shake / swirl (ContainerLogic)
         }
     }
 
@@ -271,11 +432,12 @@ namespace ECHLabs.Core
         }
         public override void Tick(double dt, LabWorld w)
         {
-            double t = w.Num(Id, "temperatureC", Chem.RoomC);
-            double target = w.Bool(Id, "on") ? w.Num(Id, "setpointC") : Chem.RoomC;
+            double t = w.Exact(Id, "temperatureC", Chem.RoomC);
+            // A water bath set to 100 °C just boils: in Kigali that is about 95 °C.
+            double target = w.Bool(Id, "on") ? Math.Min(w.Num(Id, "setpointC"), Chem.BoilingC) : Chem.RoomC;
             double rate = w.Bool(Id, "on") ? 0.6 : 0.01; // °C/s heating, slow cooling
             double step = Math.Sign(target - t) * Math.Min(Math.Abs(target - t), rate * dt);
-            w.Set(Id, "temperatureC", Math.Round(t + step, 2));
+            w.SetExact(Id, "temperatureC", t + step, 2);
             w.Set(Id, "reading", Math.Round(t + step, 1));
         }
     }
@@ -315,9 +477,9 @@ namespace ECHLabs.Core
             if (ph) target = m != null && m.LiquidMl > 0.5 ? m.PHValue : 7.0;
             else target = m != null ? m.TemperatureC : into != null ? w.Num(into, "temperatureC", Chem.RoomC) : Chem.RoomC;
             // Probes respond in a few seconds, like real ones.
-            double r = w.Num(Id, "reading", target);
+            double r = w.Exact(Id, "reading", target);
             r += (target - r) * Math.Min(1, (ph ? 0.8 : 0.5) * dt);
-            w.Set(Id, "reading", Math.Round(r, ph ? 2 : 1));
+            w.SetExact(Id, "reading", r, ph ? 2 : 1);
         }
     }
 
@@ -417,7 +579,8 @@ namespace ECHLabs.Core
             var m = w.MixtureOf(w.Str(Id, "placedIn"));
             if (m == null || m.LiquidMl < 1) return;
             // Equivalent sucrose concentration (each ion counts as a particle).
-            double osm = m.Conc("sucrose") + m.Conc("glucose") + m.Conc("maltose") + 0.5 * (m.Conc("Na+") + m.Conc("Cl-") + m.Conc("K+"));
+            // Each ion is a separate particle (osmotic coefficient ≈ 0.93): 0.1 M salt acts like ≈ 0.19 M sucrose.
+            double osm = m.Conc("sucrose") + m.Conc("glucose") + m.Conc("maltose") + 0.93 * (m.Conc("Na+") + m.Conc("Cl-") + m.Conc("K+"));
             double targetPct = BioModels.PotatoEquilibriumChangePct(osm);
             // Real osmosis takes hours; the lab runs it at ~1 "hour" per minute.
             pct += (targetPct - pct) * Math.Min(1, dt / 150.0);
@@ -529,8 +692,8 @@ namespace ECHLabs.Core
         public override bool Apply(Intent i, LabWorld w)
         {
             var type = w.Spec(Id).Type;
-            if (i.Type == IntentType.Connect) { w.Set(Id, "connected", i.Into != null); return true; }
-            if (i.Type == IntentType.Release) { w.Set(Id, "connected", false); return true; }
+            if (i.Type == IntentType.Connect) { w.Set(Id, "connected", i.Into != null); w.Set(Id, "to", i.Into); w.Set(Id, "join", Join(i)); return true; }
+            if (i.Type == IntentType.Release) { w.Set(Id, "connected", false); w.Set(Id, "to", null); return true; }
             if (i.Type == IntentType.Toggle && type == "switch") { w.Set(Id, "closed", !w.Bool(Id, "closed")); return true; }
             if (i.Type == IntentType.Rotate && type == "variable_resistor")
             {
@@ -540,6 +703,9 @@ namespace ECHLabs.Core
             }
             return base.Apply(i, w);
         }
+
+        /// <summary>Connected to another component: "series" (in its branch) or "parallel" (across it, the default).</summary>
+        public static string Join(Intent i) => i.Text == "series" ? "series" : "parallel";
 
         public static double LedForwardV(string colour) => colour switch { "red" => 1.8, "yellow" => 2.0, "green" => 2.1, "blue" => 3.0, "white" => 3.1, _ => 2.0 };
     }

@@ -35,7 +35,21 @@ namespace ECHLabs.Runtime.Bridge
         [DllImport("__Internal")] static extern string ECHLabs_GetFragment();
         [DllImport("__Internal")] static extern void ECHLabs_PostToHost(string json);
         [DllImport("__Internal")] static extern void ECHLabs_ClearFragment();
+        [DllImport("__Internal")] static extern int ECHLabs_HasHost();
 #endif
+
+        /// <summary>WebGL: true when the lab runs inside the ECH app (iframe or in-app web view), which closes it on "exit".</summary>
+        public static bool HasHost
+        {
+            get
+            {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                try { return ECHLabs_HasHost() != 0; } catch { return false; }
+#else
+                return true;
+#endif
+            }
+        }
 
         /// <summary>Launch parameters available synchronously at startup (command line, URL, env).</summary>
         public static LaunchParams ReadStartupParams()

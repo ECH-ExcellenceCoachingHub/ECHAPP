@@ -62,8 +62,11 @@ namespace ECHLabs.Core
         internal static bool FlameLit(LabWorld w)
             => w.Definition.Equipment.Any(e => (e.Type == "bunsen_burner" && w.Bool(e.Id, "lit")) || (Inventory.Get(e.Type)?.SimBool("flame") == true && w.Bool(e.Id, "lit")));
         /// <summary>Light reaching the bench (relative lux): a lamp that is on, or the room.</summary>
-        internal static double Lux(LabWorld w)
+        internal static double Lux(LabWorld w, string at = null)
         {
+            // Inside a light-proof box (or anything inside something inside it) it is dark.
+            for (string on = at, hop = null; on != null && hop != on; hop = on, on = w.Str(on, "placedIn"))
+                if (Inventory.Get(w.Spec(on)?.Type ?? "")?.SimBool("dark") == true) return 0.2;
             double lux = 320;
             foreach (var lamp in w.OfType("lamp")) if (w.Bool(lamp.Id, "on")) { double d = w.Num(lamp.Id, "distanceCm", 20); lux += 2.5e6 / Math.Max(d * d, 25); }
             return lux;
@@ -99,7 +102,13 @@ namespace ECHLabs.Core
                 return true;
             }
             if (i.Type == IntentType.Release) { w.Set(Id, "placedIn", null); return true; }
-            if (i.Type == IntentType.Rotate) { w.Set(Id, "swirled", true); w.MixtureOf(Id)?.Equilibrate(); return true; }
+            if (i.Type == IntentType.Rotate)
+            {
+                w.Set(Id, "swirled", true);
+                var mx = w.MixtureOf(Id);
+                if (mx != null) { mx.Shaken = true; mx.Equilibrate(); Materials.Sync(w, Id); }
+                return true;
+            }
             return base.Apply(i, w);
         }
         public override void Tick(double dt, LabWorld w)
@@ -153,7 +162,7 @@ namespace ECHLabs.Core
                     double over = m.VolumeMl - spout;
                     var dst = w.MixtureOf(below);
                     m.PourInto(dst ?? new Mixture(), Math.Min(1, over / m.LiquidMl));
-                    w.Set(Id, "overflowMl", Math.Round(w.Num(Id, "overflowMl") + over, 1));
+                    w.SetExact(Id, "overflowMl", w.Exact(Id, "overflowMl") + over, 1);
                     if (dst != null) Materials.Sync(w, below);
                 }
             }
@@ -218,6 +227,16 @@ namespace ECHLabs.Core
                         var spec = on != null ? Inventory.Get(on.Type) : null;
                         return spec?.SimString("observe") ?? "Everything looks about 10× bigger.";
                     }
+                case "uv":
+                    {
+                        var lotion = w.Definition.Equipment.FirstOrDefault(e => Inventory.KindOf(e.Type) == "glo" && w.Bool(e.Id, "applied"));
+                        if (lotion == null) return "Under the UV torch your hands look normal — put the germ lotion on first.";
+                        return HygieneLogic.GlowReport(w.Num(lotion.Id, "residue"), w.Num(lotion.Id, "cleanedS"));
+                    }
+                case "ruler":
+                    return "Line the 0 mark up with one end and read the other end at eye level, to the nearest millimetre.";
+                case "blot":
+                    return "Press the filter paper on wet crystals to dry them, or fold it into a cone to line a funnel.";
                 default:
                     return it.SimString("observe") ?? "";
             }
@@ -273,7 +292,7 @@ namespace ECHLabs.Core
                         break;
                     }
                 case "stir":
-                    if (m != null) { m.Equilibrate(); w.Set(into, "swirled", true); Materials.Sync(w, into); Say(w, $"You stir the {w.Label(into)}."); }
+                    if (m != null) { m.Shaken = true; m.Equilibrate(); w.Set(into, "swirled", true); Materials.Sync(w, into); Say(w, $"You stir the {w.Label(into)}."); }
                     break;
             }
         }
@@ -360,7 +379,7 @@ namespace ECHLabs.Core
             double p = w.Num(Id, "powerW");
             if (on)
             {
-                w.Set(Id, "energyJ", Math.Round(w.Num(Id, "energyJ") + p * dt, 1));
+                w.SetExact(Id, "energyJ", w.Exact(Id, "energyJ") + p * dt, 1);
                 if (Flame)
                 {
                     // Burning fuel: power = burn rate × energy content. The lamp gets lighter (weigh it before and after).
@@ -376,14 +395,14 @@ namespace ECHLabs.Core
                     double q = p * it.SimNumber("efficiency", 0.95) * dt;
                     if (m != null && m.LiquidMl > 1) m.TemperatureC += q / m.HeatCapacityJPerK;
                     else if (into != null && w.Logic.TryGetValue(into, out var l) && l is DeviceLogic d) d.AddHeat(w, q);
-                    else w.Set(Id, "surfaceC", Math.Min(400, w.Num(Id, "surfaceC") + p * dt * 0.05)); // dry: dangerously hot
+                    else w.SetExact(Id, "surfaceC", Math.Min(400, w.Exact(Id, "surfaceC") + p * dt * 0.05), 1); // dry: dangerously hot
                 }
                 if (it.SimBool("stirs")) foreach (var e in w.Definition.Equipment) if (w.Str(e.Id, "placedIn") == Id) w.Set(e.Id, "swirled", true);
             }
             if (!it.SimBool("immersion"))
             {
                 double target = on ? Chem.RoomC + p * (Flame ? 3 : 0.8) : Chem.RoomC;
-                w.Set(Id, "surfaceC", Math.Round(w.Num(Id, "surfaceC") + (target - w.Num(Id, "surfaceC")) * Math.Min(1, 0.1 * dt), 1));
+                { double sc = w.Exact(Id, "surfaceC", Chem.RoomC); w.SetExact(Id, "surfaceC", sc + (target - sc) * Math.Min(1, 0.1 * dt), 1); }
             }
             Display(w);
         }
@@ -420,12 +439,12 @@ namespace ECHLabs.Core
         public double BathC(LabWorld w) => w.Num(Id, "temperatureC", Chem.RoomC);
         public override void Tick(double dt, LabWorld w)
         {
-            double t = w.Num(Id, "temperatureC", Chem.RoomC);
+            double t = w.Exact(Id, "temperatureC", Chem.RoomC);
             double target = w.Bool(Id, "on") ? w.Num(Id, "setpointC") : Chem.RoomC;
             double rate = w.Bool(Id, "on") ? it.SimNumber("rate", 0.5) : 0.02;
             if (Fixed) { target = it.SimNumber("fixed", 0) + 0.4; rate = 1; }
             t += Math.Sign(target - t) * Math.Min(Math.Abs(target - t), rate * dt);
-            w.Set(Id, "temperatureC", Math.Round(t, 2));
+            w.SetExact(Id, "temperatureC", t, 2);
             w.Set(Id, "reading", Math.Round(t, 1));
             w.Set(Id, "display", $"{t:0.0} °C");
         }
@@ -483,7 +502,7 @@ namespace ECHLabs.Core
                     target = Smooth(w, target, 0.6, dt); break;
                 case "conductivity": target = Smooth(w, m != null ? m.ConductivityUScm() : 0, 1.5, dt); break;
                 case "absorbance": target = m != null ? m.Absorbance() : 0; break;
-                case "density": target = m != null && m.VolumeMl > 0.5 ? m.MassG / m.VolumeMl : 0; break;
+                case "density": target = m != null && m.VolumeMl > 0.5 ? m.MassG / (m.VolumeMl + m.DissolvedVolumeMl) : 0; break;
                 case "brix":
                     target = m != null && m.MassG > 0.1 ? (m.Get("glucose") * 180 + (m.Get("sucrose") + m.Get("maltose") + m.Get("lactose")) * 342) / m.MassG * 100 : 0; break;
                 case "gas": target = m != null ? Math.Min(100, Math.Max(0, m.TotalGasMl - gasBase)) : w.Num(Id, "reading"); break;
@@ -491,10 +510,10 @@ namespace ECHLabs.Core
                 case "colonies": target = into != null ? w.Num(into, "colonies") : 0; break;
                 default: target = 0; break;
             }
-            w.Set(Id, "reading", Math.Round(target, Decimals));
+            w.SetExact(Id, "reading", target, Decimals);
             Display(w);
         }
-        double Smooth(LabWorld w, double target, double k, double dt) { double r = w.Num(Id, "reading", target); return r + (target - r) * Math.Min(1, k * dt); }
+        double Smooth(LabWorld w, double target, double k, double dt) { double r = w.Exact(Id, "reading", target); return r + (target - r) * Math.Min(1, k * dt); }
         void Display(LabWorld w) => w.Set(Id, "display", $"{InventoryLogics.F(w.Num(Id, "reading"), Decimals)} {Unit}".Trim());
 
         /// <summary>What calipers/micrometers measure on the things in the lab (mm).</summary>
@@ -607,8 +626,8 @@ namespace ECHLabs.Core
             {
                 case IntentType.Connect:
                     if (Kind == "thermistor" && i.Into != null && w.Spec(i.Into)?.Type != "breadboard") { w.Set(Id, "in", i.Into); return true; } // dip it into a beaker
-                    w.Set(Id, "connected", i.Into != null); return true;
-                case IntentType.Release: w.Set(Id, "connected", false); w.Set(Id, "in", null); return true;
+                    w.Set(Id, "connected", i.Into != null); w.Set(Id, "to", i.Into); w.Set(Id, "join", ComponentLogic.Join(i)); return true;
+                case IntentType.Release: w.Set(Id, "connected", false); w.Set(Id, "in", null); w.Set(Id, "to", null); return true;
                 case IntentType.Toggle:
                     if (Kind == "switch") { w.Set(Id, "on", !w.Bool(Id, "on")); return true; }
                     if (Kind == "fuse" && w.Bool(Id, "blown")) { w.Set(Id, "blown", false); w.Emit("info", Id, "New fuse wire fitted."); return true; }
@@ -619,7 +638,7 @@ namespace ECHLabs.Core
             }
             return base.Apply(i, w);
         }
-        public double Emf(LabWorld w) => Kind == "cell" ? w.Num(Id, "emfV", 0.9) : Kind == "solar" ? Math.Min(2.0, 0.45 * Math.Log10(1 + InventoryLogics.Lux(w) / 50)) : 0;
+        public double Emf(LabWorld w) => Kind == "cell" ? w.Num(Id, "emfV", 0.9) : Kind == "solar" ? Math.Min(2.0, 0.45 * Math.Log10(1 + InventoryLogics.Lux(w, Id) / 50)) : 0;
         public bool Blocks(LabWorld w) => (Kind == "switch" && !w.Bool(Id, "on")) || (Kind == "diode" && w.Str(Id, "direction") == "reverse") || (Kind == "fuse" && w.Bool(Id, "blown")) || Kind == "capacitor";
         public double ForwardV => Kind == "diode" ? 0.7 : 0;
         public double Ohms(LabWorld w)
@@ -639,7 +658,7 @@ namespace ECHLabs.Core
                         double t = m != null ? m.TemperatureC : into != null ? w.Num(into, "temperatureC", Chem.RoomC) : Chem.RoomC;
                         return w.Num(Id, "r25", 4700) * Math.Exp(3950 * (1 / (t + 273.15) - 1 / 298.15));
                     }
-                case "ldr": return 100 + 1e6 / (1 + InventoryLogics.Lux(w) / 2);
+                case "ldr": return 100 + 1e6 / (1 + InventoryLogics.Lux(w, Id) / 2);
                 case "diode": return 2;
                 case "fuse": return 0.05;
                 case "motor": return 6;
@@ -825,7 +844,8 @@ namespace ECHLabs.Core
             {
                 if (!sterile) w.Emit("observe", toolId, "Careful — the loop was not flamed first, so it may carry other microbes.");
                 w.Set(toolId, "loaded", w.Str(Id, "organism") ?? "ecoli");
-                w.Set(toolId, "sterile", false);
+                // "sterile" = carries no stray microbes. A flamed loop dipped in the culture carries only that culture,
+                // so it stays clean for the streak (it used to be marked dirty here, contaminating every plate).
                 w.Emit("observe", toolId, "The loop picked up a drop of the culture.");
                 return;
             }
@@ -837,7 +857,8 @@ namespace ECHLabs.Core
             inoculum += 60 + w.Rng.Next(80);
             if (!sterile) contaminants += 2 + w.Rng.Next(5);
             w.Set(toolId, "loaded", null);
-            w.Emit("observe", Id, "Streaked onto the agar. Tape the lid (don't seal it all round), label it and incubate it upside-down at 25 °C.");
+            w.Set(toolId, "sterile", false); // used: flame it again before it touches anything else
+            w.Emit("observe", Id, "Streaked onto the agar. Flame the loop again before you put it down. Tape the lid (don't seal it all round), label it and incubate it upside-down at 25 °C.");
         }
 
         public override bool Apply(Intent i, LabWorld w)
@@ -859,19 +880,20 @@ namespace ECHLabs.Core
         public override void Tick(double dt, LabWorld w)
         {
             double t = Temperature(w);
-            double hours = w.Num(Id, "hours") + dt * Inventory.MinutesPerSecond * 0.2; // 1 s ≈ 12 culture-minutes
-            w.Set(Id, "hours", Math.Round(hours, 2));
+            double hours = w.Exact(Id, "hours") + dt * Inventory.MinutesPerSecond * 0.2; // 1 s ≈ 12 culture-minutes
+            w.SetExact(Id, "hours", hours, 2);
+            w.Set(Id, "clock", $"Incubated {Math.Floor(hours):0} h {Math.Floor(hours % 1 * 60):00} min (fast: 1 s = 12 min)");
             // Autoclaved (121 °C) or hot oven: everything dies.
             if (t > 100) { inoculum = 0; contaminants = 0; w.Set(Id, "sterile", true); w.Set(Id, "colonies", 0.0); w.Set(Id, "observation", "Sterilised."); return; }
             if (Kind == "germination") { Germinate(w, t, dt); return; }
             string org = w.Str(Id, "organism") ?? "ecoli";
             double opt = org == "yeast" ? 30 : org == "mluteus" ? 30 : 37;
             double rate = t < 5 || t > 47 ? 0 : Math.Exp(-Math.Pow((t - opt) / 9, 2));
-            double g = w.Num(Id, "growth");
-            if (Kind == "broth") { w.Set(Id, "growth", Math.Min(1, g + rate * 0.02 * dt)); return; }
+            double g = w.Exact(Id, "growth");
+            if (Kind == "broth") { w.SetExact(Id, "growth", Math.Min(1, g + rate * 0.02 * dt), 3); return; }
             if (!w.Bool(Id, "inoculated") && contaminants <= 0) return;
             g = Math.Min(1, g + rate * 0.012 * dt * (1 - g) + (g < 0.01 ? rate * 0.003 * dt : 0));
-            w.Set(Id, "growth", Math.Round(g, 3));
+            w.SetExact(Id, "growth", g, 3);
             double visible = Math.Max(0, (g - 0.15) / 0.85);
             double colonies = Math.Round((inoculum + contaminants) * visible);
             w.Set(Id, "colonies", colonies);
@@ -908,11 +930,14 @@ namespace ECHLabs.Core
             double needH = seed == "cress" ? 18 : seed == "bean" ? 36 : seed == "maize" ? 48 : 40;
             double finalFrac = water == "dry" ? 0 : water == "flooded" ? 0.1 : t < 5 ? 0 : t > 40 ? 0.05 : 0.9 * Math.Exp(-Math.Pow((t - 25) / 12, 2)) + 0.05;
             double speed = Math.Max(0.15, Math.Exp(-Math.Pow((t - 25) / 10, 2)));
+            // Salt water: osmosis makes it hard for seeds to take up water — fewer and slower (cress ~50% at 0.1 M).
+            double salt = water == "salt_low" ? 0.05 : water == "salt_mid" ? 0.1 : water == "salt_high" ? 0.2 : 0;
+            if (salt > 0) { finalFrac *= Math.Exp(-Math.Pow(salt / 0.12, 2)); speed *= Math.Exp(-salt / 0.15); }
             double progress = Math.Max(0, (hours * speed - needH * 0.5) / needH);
             germinated = Math.Round(count * finalFrac * Math.Min(1, progress));
             w.Set(Id, "colonies", germinated);
             w.Set(Id, "growth", Math.Round(Math.Min(1, progress) * finalFrac, 3));
-            w.Set(Id, "observation", germinated > 0 ? $"{germinated:0} of {count} seeds have germinated (white roots showing)." : water == "dry" ? "Nothing happens without water." : "No seeds have germinated yet.");
+            w.Set(Id, "observation", germinated > 0 ? $"{germinated:0} of {count} seeds have germinated (white roots showing)." : water == "dry" ? "Nothing happens without water." : salt >= 0.2 && hours > needH * 2 ? "No seeds have germinated — the salt water stops them taking up water." : "No seeds have germinated yet.");
         }
     }
 }

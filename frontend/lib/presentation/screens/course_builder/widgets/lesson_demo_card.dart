@@ -3,6 +3,7 @@ import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 import 'package:excellencecoachinghub/models/lesson_demo.dart';
 import 'package:excellencecoachinghub/presentation/widgets/demo/guided_demo.dart';
 import 'package:excellencecoachinghub/services/api/course_builder_service.dart';
+import 'package:excellencecoachinghub/presentation/widgets/video_player/video_watermark.dart';
 import 'build_options_panel.dart' show builderGreen;
 
 /// Teacher card for a draft lesson's real experiment demonstration: search
@@ -276,7 +277,7 @@ class _LessonDemoCardState extends State<LessonDemoCard> {
       if (_player != null)
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
-          child: ClipRRect(borderRadius: BorderRadius.circular(10), child: YoutubePlayer(controller: _player!, aspectRatio: 16 / 9)),
+          child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Stack(children: [YoutubePlayer(controller: _player!, aspectRatio: 16 / 9), const VideoWatermark()])),
         )
       else
         OutlinedButton.icon(onPressed: () => openDemoOnYouTube(v), icon: const Icon(Icons.open_in_new), label: const Text('Watch on YouTube to find the times')),

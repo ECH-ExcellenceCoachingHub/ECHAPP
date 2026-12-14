@@ -93,7 +93,7 @@ namespace ECHLabs.EditorTools
                             {
                                 var lathe = MeshKit.Lathe(Key(type, i, "vessel"), Profile(part[1]), (float)part[2], 48, liquidTo: (float)part[3]);
                                 Part(body, "Glass", lathe.Glass, MaterialLibrary.Named((string)part[4]), Vector3.zero);
-                                if (isVessel && !liquid) liquid = Liquid(body, lathe, capacity > 0 ? capacity : (float?)null);
+                                if (isVessel && !liquid) liquid = Liquid(body, lathe, LevelCapacity(lathe, capacity));
                                 break;
                             }
                         case "shell":

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:excellencecoachinghub/l10n/app_localizations.dart';
 import 'package:excellencecoachinghub/services/api/eexams_service.dart';
+import 'package:excellencecoachinghub/widgets/app_update_gate.dart';
 
 // Top-level background handler (MUST be outside class for FCM to work)
 @pragma('vm:entry-point')
@@ -77,6 +78,8 @@ class PushNotificationService {
       // 5. Handle foreground messages
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
         print('Got a message in foreground: ${message.notification?.title}');
+        // "New version available": show the in-app banner straight away.
+        if (message.data['type'] == 'app_update') AppUpdateService.instance.requestCheck();
         _showLocalNotification(message, channel);
         // Reload the in-app Notifications page so it reflects the new entry.
         onFcmMessageReceived?.call();
@@ -138,7 +141,8 @@ class PushNotificationService {
 
     if (notification != null && !kIsWeb) {
       await _localNotifications.show(
-        notification.hashCode,
+        // One id for update notices: the topic and the direct copy show as one.
+        message.data['type'] == 'app_update' ? 7001 : notification.hashCode,
         notification.title,
         notification.body,
         NotificationDetails(
@@ -163,6 +167,10 @@ class PushNotificationService {
   
   // Handle notification tap from FCM
   static void _handleNotificationTap(RemoteMessage message) {
+    if (message.data['type'] == 'app_update') {
+      AppUpdateService.instance.openStoreForThisDevice();
+      return;
+    }
     final route = message.data['route'];
     if (route != null) {
       _handleRouteNavigation(route, data: message.data);
@@ -171,6 +179,10 @@ class PushNotificationService {
 
   // Handle route navigation
   static void _handleRouteNavigation(String route, {Map<String, dynamic>? data}) {
+    if (route == '/app-update') {
+      AppUpdateService.instance.openStoreForThisDevice();
+      return;
+    }
     if (_context == null) {
       print('Cannot navigate: Context is null');
       return;

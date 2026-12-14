@@ -4,9 +4,17 @@
  */
 const { o } = require('./dsl');
 
+/** First choice for glassware: nothing in it. */
+const EMPTY = o('empty', 'Empty (clean and dry)');
+
 /** Liquids a bottle / beaker / tube / flask can start with. */
 const SOLUTIONS = [
   o('water', 'Distilled water'),
+  // Everyday water samples
+  o('tap_water', 'Tap water'), o('rain_water', 'Rain water'), o('bottled_water', 'Bottled mineral water'), o('hard_water', 'Hard water (borehole)'),
+  o('sea_water', 'Sea water'), o('muddy_water', 'Muddy river water'),
+  // Buffers
+  o('buffer_4', 'Buffer solution pH 4'), o('buffer_7', 'Buffer solution pH 7'), o('buffer_10', 'Buffer solution pH 10'),
   // Acids
   o('HCl', 'Hydrochloric acid (HCl)'), o('HNO3', 'Nitric acid (HNO₃)'), o('H2SO4', 'Sulfuric acid (H₂SO₄)'), o('CH3COOH', 'Ethanoic acid / vinegar (CH₃COOH)'),
   // Alkalis
@@ -25,6 +33,8 @@ const SOLUTIONS = [
   // Biology solutions
   o('glucose_sol', 'Glucose solution'), o('sucrose_sol', 'Sucrose (sugar) solution'), o('starch_sol', 'Starch solution (1%)'), o('vitc_sol', 'Vitamin C (ascorbic acid) solution'),
   o('yeast_susp', 'Yeast suspension'), o('saline', 'Saline 0.9% (sodium chloride)'),
+  // Household
+  o('soap_sol', 'Soap solution'), o('red_cabbage', 'Red cabbage extract (natural indicator)'),
 ];
 
 /** Solids and samples (a spatula / small piece at a time). */
@@ -40,6 +50,10 @@ const SUBSTANCES = [
   o('milk', 'Milk'), o('egg_white', 'Egg white'), o('bread', 'Bread'), o('apple_juice', 'Apple juice'), o('orange_juice', 'Orange juice (fresh)'), o('lemon_juice', 'Lemon juice'),
   o('honey', 'Honey'), o('vegetable_oil', 'Vegetable oil'), o('butter', 'Butter'), o('peanut', 'Crushed peanuts'), o('potato', 'Potato (chopped)'), o('liver', 'Liver (chopped)'),
   o('banana', 'Ripe banana (mashed)'), o('rice', 'Cooked rice'), o('beans', 'Beans (mashed)'), o('cassava', 'Cassava flour'),
+  // Everyday materials
+  o('chalk', 'Chalk (powdered calcium carbonate)'), o('eggshell', 'Eggshell (crushed)'), o('antacid', 'Antacid tablet (crushed)'),
+  o('effervescent', 'Effervescent tablet'), o('soap_flakes', 'Soap flakes'), o('alum', 'Alum (water treatment)'),
+  o('nail', 'Iron nail (clean)'), o('sand', 'Clean sand'), o('gravel', 'Gravel'), o('charcoal', 'Activated charcoal'),
 ];
 
 /** Dropping-bottle reagents (about 1 mL per use). */
@@ -50,7 +64,9 @@ const REAGENTS = [
   o('dcpip', 'DCPIP (vitamin C test)'), o('bromine_water', 'Bromine water (alkene test)'), o('KMnO4', 'Acidified potassium manganate(VII)'),
   o('CaOH2', 'Limewater (CO₂ test)'), o('AgNO3', 'Silver nitrate (halide test)'), o('BaCl2', 'Barium chloride (sulfate test)'), o('NaOH', 'Sodium hydroxide (cation test)'), o('NH3', 'Ammonia solution (cation test)'),
   o('HCl', 'Hydrochloric acid (dilute)'), o('HNO3', 'Nitric acid (dilute)'),
+  o('red_cabbage', 'Red cabbage extract (natural indicator)'), o('beetroot', 'Beetroot extract (natural indicator)'),
+  o('turmeric', 'Turmeric extract (natural indicator)'), o('hibiscus', 'Hibiscus extract (natural indicator)'), o('soap_sol', 'Soap solution (hardness test)'),
   o('amylase', 'Amylase (enzyme)'), o('lipase', 'Lipase (enzyme)'), o('pepsin', 'Pepsin (enzyme)'), o('catalase_sol', 'Catalase (enzyme)'), o('protease', 'Protease (enzyme)'),
 ];
 
-module.exports = { SOLUTIONS, SUBSTANCES, REAGENTS };
+module.exports = { EMPTY, SOLUTIONS, SUBSTANCES, REAGENTS };

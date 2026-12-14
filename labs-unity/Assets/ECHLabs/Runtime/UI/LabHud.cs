@@ -281,7 +281,7 @@ namespace ECHLabs.Runtime.UI
 
         public void ShowDemoOffer(string title, int minutes, Action watch, Action skip)
         {
-            overlay.Clear();
+            overlay.Clear(); overlayKind = "demo-offer";
             var p = El("panel", overlay, "glass", "glass-strong");
             p.Add(new Label("BEFORE YOU START").With("tiny", "emerald", "bold"));
             p.Add(new Label("Watch how it's done").With("big-title"));
@@ -560,10 +560,11 @@ namespace ECHLabs.Runtime.UI
 
         public void HidePrompt() => prompt?.AddToClassList("hidden");
 
-        public void ShowValue(string title, ValueRange range, Action<double> onChange, Action<double> onConfirm)
+        public void ShowValue(string title, ValueRange range, Action<double> onChange, Action<double> onConfirm, string confirmLabel = null, string note = null)
         {
-            valuePanel.Clear();
+            valuePanel.Clear(); valueCancel = null;
             valuePanel.Add(new Label(range.Label ?? title).With("muted", "small"));
+            if (!string.IsNullOrEmpty(note)) valuePanel.Add(new Label(note).With("small", "danger"));
             float value = range.Default;
             var number = new Label().With("value-number");
             valuePanel.Add(number);
@@ -579,7 +580,7 @@ namespace ECHLabs.Runtime.UI
                 float t = Mathf.InverseLerp(range.Min, range.Max, value);
                 fill.style.width = new Length(t * 100, LengthUnit.Percent);
                 handle.style.left = new Length(t * 100, LengthUnit.Percent);
-                number.text = range.Max <= 1 && string.IsNullOrEmpty(range.Unit) ? Mathf.RoundToInt(t * 100) + " %" : value.ToString(range.Step < 1 ? "0.0" : "0", CultureInfo.InvariantCulture) + " " + range.Unit;
+                number.text = range.Max <= 1 && string.IsNullOrEmpty(range.Unit) ? Mathf.RoundToInt(t * 100) + " %" : value.ToString(range.Step < 0.1f ? "0.00" : range.Step < 1 ? "0.0" : "0", CultureInfo.InvariantCulture) + " " + range.Unit;
                 if (notify) onChange?.Invoke(value);
             }
 
@@ -598,15 +599,36 @@ namespace ECHLabs.Runtime.UI
 
             var done = El("row", valuePanel);
             done.style.justifyContent = Justify.FlexEnd;
-            Btn("Cancel", () => { valuePanel.AddToClassList("hidden"); if (range.Live) onConfirm?.Invoke(value); Cancelled?.Invoke(); }, done, "btn", "btn-ghost");
-            Btn(range.Live ? "Done" : "Release", () => { valuePanel.AddToClassList("hidden"); onConfirm?.Invoke(value); }, done, "btn", "btn-primary");
+            valueCancel = () => { if (range.Live) onConfirm?.Invoke(value); Cancelled?.Invoke(); };
+            Btn("Cancel", () => { valuePanel.AddToClassList("hidden"); valueCancel = null; if (range.Live) onConfirm?.Invoke(value); Cancelled?.Invoke(); }, done, "btn", "btn-ghost");
+            Btn(confirmLabel ?? (range.Live ? "Done" : "Release"), () => { valuePanel.AddToClassList("hidden"); onConfirm?.Invoke(value); }, done, "btn", "btn-primary");
             Refresh(false);
+            valuePanel.RemoveFromClassList("hidden");
+        }
+
+        /// <summary>A short question with a few labelled answers (e.g. connect in series or in parallel).</summary>
+        public void ShowChoice(string title, string question, IReadOnlyList<(string label, string hint)> options, Action<int> chosen)
+        {
+            valuePanel.Clear(); valueCancel = null;
+            valuePanel.Add(new Label(title).With("muted", "small"));
+            valuePanel.Add(new Label(question).With("bold"));
+            for (int k = 0; k < options.Count; k++)
+            {
+                int pick = k;
+                var b = Btn(options[k].label, () => { valuePanel.AddToClassList("hidden"); chosen(pick); }, valuePanel, "btn", k == 0 ? "btn-primary" : "btn");
+                b.style.marginTop = 6;
+                if (!string.IsNullOrEmpty(options[k].hint)) valuePanel.Add(new Label(options[k].hint).With("muted", "small"));
+            }
+            var end = El("row", valuePanel);
+            end.style.justifyContent = Justify.FlexEnd;
+            valueCancel = () => Cancelled?.Invoke();
+            Btn("Cancel", () => { valuePanel.AddToClassList("hidden"); valueCancel = null; Cancelled?.Invoke(); }, end, "btn", "btn-ghost");
             valuePanel.RemoveFromClassList("hidden");
         }
 
         public void ShowCommands(string title, IReadOnlyList<string> commands, Action<string> run)
         {
-            valuePanel.Clear();
+            valuePanel.Clear(); valueCancel = null;
             valuePanel.Add(new Label("TERMINAL · " + title.ToUpperInvariant()).With("tiny", "emerald", "bold"));
             var grid = El("keypad", valuePanel);
             if (commands.Count == 0) valuePanel.Add(new Label("No commands available.").With("muted"));
@@ -708,7 +730,7 @@ namespace ECHLabs.Runtime.UI
 
         public void ShowLoading(string title, string detail, float progress01)
         {
-            overlay.Clear();
+            overlay.Clear(); overlayKind = "loading";
             var p = El("panel", overlay, "glass", "glass-strong");
             p.Add(new Label("ECH LABS").With("brand"));
             p.Add(new Label(title).With("big-title"));
@@ -719,11 +741,73 @@ namespace ECHLabs.Runtime.UI
             overlay.RemoveFromClassList("hidden");
         }
 
-        public void HideOverlay() { overlay.AddToClassList("hidden"); overlay.Clear(); }
+        public void HideOverlay() { bool wasPausing = PausesLab; overlay.AddToClassList("hidden"); overlay.Clear(); overlayKind = null; if (wasPausing) PauseChanged?.Invoke(false); }
+
+        // ─── Back / Escape, pause, leaving ───────────────────────────────────
+
+        string overlayKind;
+        Action valueCancel;
+        public bool OverlayOpen => overlay != null && !overlay.ClassListContains("hidden");
+        /// <summary>The menu and the "leave the lab?" question pause the experiment (clocks, reactions, patients).</summary>
+        public bool PausesLab => OverlayOpen && (overlayKind == "menu" || overlayKind == "leave");
+        public event Action<bool> PauseChanged;
+
+        public enum BackAction { Handled, AskLeave, Leave }
+
+        /// <summary>
+        /// The phone's back button / Escape: closes whatever is on top (menu, a slider, the action list,
+        /// "connect to…", the store or notebook). With nothing open it asks before leaving; pressed again
+        /// on that question it leaves. Screens with nothing to lose (loading, errors, results) just leave.
+        /// </summary>
+        public BackAction Back()
+        {
+            if (OverlayOpen)
+            {
+                if (overlayKind == "menu") { HideOverlay(); return BackAction.Handled; }
+                return BackAction.Leave; // "leave" asked already, or loading / error / results / demo offer / pairing
+            }
+            if (finishAsked) { quizPanel.AddToClassList("hidden"); IsBlockingModal = false; finishAsked = false; return BackAction.Handled; }
+            if (!valuePanel.ClassListContains("hidden")) { valuePanel.AddToClassList("hidden"); var c = valueCancel; valueCancel = null; c?.Invoke(); return BackAction.Handled; }
+            if (!actions.ClassListContains("hidden")) { HideActions(); return BackAction.Handled; }
+            if (prompt != null && !prompt.ClassListContains("hidden")) { HidePrompt(); Cancelled?.Invoke(); return BackAction.Handled; }
+            if (StoreOpen) { HideStore(); return BackAction.Handled; }
+            if (NotebookOpen) { HideNotebook(); return BackAction.Handled; }
+            return BackAction.AskLeave;
+        }
+
+        /// <summary>"Leave the lab?" — the work so far is kept, so the student can come back to it.</summary>
+        public void ShowLeave(bool saved, Action leave)
+        {
+            HideActions();
+            overlay.Clear(); overlayKind = "leave";
+            var p = El("panel", overlay, "glass", "glass-strong");
+            p.Add(new Label("Leave the lab?").With("big-title"));
+            p.Add(new Label("The experiment is paused.").With("muted"));
+            p.Add(new Label(saved
+                ? "Your work so far is saved. Open this experiment again to carry on where you stopped."
+                : "Your work so far is kept on this device. Open this experiment again to carry on where you stopped.").With("step-text"));
+            var row = El("row", p);
+            row.style.marginTop = 18;
+            row.style.justifyContent = Justify.FlexEnd;
+            Btn("Save and leave", () => leave(), row, "btn");
+            Btn("Keep working", HideOverlay, row, "btn", "btn-primary");
+            overlay.RemoveFromClassList("hidden");
+            PauseChanged?.Invoke(true);
+        }
+
+        /// <summary>A short "saving" screen while the lab hands back to the app.</summary>
+        public void ShowLeaving(string title, string detail)
+        {
+            overlay.Clear(); overlayKind = "leaving";
+            var p = El("panel", overlay, "glass", "glass-strong");
+            p.Add(new Label(title).With("big-title"));
+            if (!string.IsNullOrEmpty(detail)) p.Add(new Label(detail).With("muted"));
+            overlay.RemoveFromClassList("hidden");
+        }
 
         public void ShowError(string title, string detail, Action retry)
         {
-            overlay.Clear();
+            overlay.Clear(); overlayKind = "error";
             var p = El("panel", overlay, "glass", "glass-strong");
             p.Add(new Label(title).With("big-title", "danger"));
             p.Add(new Label(detail).With("step-text"));
@@ -735,7 +819,7 @@ namespace ECHLabs.Runtime.UI
 
         public void ShowPairing(string code, string help)
         {
-            overlay.Clear();
+            overlay.Clear(); overlayKind = "pairing";
             var p = El("panel", overlay, "glass", "glass-strong");
             p.Add(new Label("CONNECT THIS HEADSET").With("tiny", "emerald", "bold"));
             p.Add(new Label("Open the ECH app → Virtual Labs → Connect headset, and enter:").With("step-text"));
@@ -749,7 +833,7 @@ namespace ECHLabs.Runtime.UI
             quizPanel.AddToClassList("hidden");
             IsBlockingModal = false;
             HideTaskPanels();
-            overlay.Clear();
+            overlay.Clear(); overlayKind = "results";
             var p = El("panel", overlay, "glass", "glass-strong");
             p.Add(new Label(s.Passed ? "EXPERIMENT COMPLETE" : "EXPERIMENT FINISHED").With("tiny", s.Passed ? "emerald" : "danger", "bold"));
             p.Add(new Label(def.Title).With("big-title"));
@@ -812,9 +896,9 @@ namespace ECHLabs.Runtime.UI
 
         void ShowMenu()
         {
-            overlay.Clear();
+            overlay.Clear(); overlayKind = "menu";
             var p = El("panel", overlay, "glass", "glass-strong");
-            p.Add(new Label("Lab settings").With("big-title"));
+            p.Add(new Label("Lab paused").With("big-title"));
             p.Add(new Label("VIEW MODE").With("tiny", "muted", "bold", "section"));
             var modes = El("row", p);
             modes.style.flexWrap = Wrap.Wrap;
@@ -841,9 +925,10 @@ namespace ECHLabs.Runtime.UI
                 : "Click an object for actions · Double-click to look closer · W A S D to walk · Right-drag to look · GO TO buttons jump to a work area").With("muted", "small", "wrap"));
             var end = El("row", p);
             end.style.justifyContent = Justify.FlexEnd;
-            Btn("Exit lab", () => ExitRequested?.Invoke(), end, "btn");
+            Btn("Save and exit", () => ExitRequested?.Invoke(), end, "btn");
             Btn("Resume", HideOverlay, end, "btn", "btn-primary");
             overlay.RemoveFromClassList("hidden");
+            PauseChanged?.Invoke(true);
         }
 
         void Toggle(VisualElement parent, string label, bool initial, Action<bool> changed)

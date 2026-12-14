@@ -35,7 +35,7 @@ namespace ECHLabs.Sim
         public string Id, Name;
         public bool Solid;            // per gram added, else per litre at 1 M (scaled by conc)
         public double WaterMlPerUnit; // solids/samples that bring water (milk, juice…) per gram
-        public double HeatJPerMol;    // heat released when dissolved (negative = gets colder)
+        public double HeatJPerMol;    // heat ABSORBED when dissolved, J/mol (positive = gets colder, negative = warms up)
         public Dictionary<string, double> Adds;
         public bool FixedStrength;    // reagents with a fixed recipe (Benedict's, 1% starch…): conc is ignored
         public Recipe(string id, string name, bool solid, Dictionary<string, double> adds, double waterMl = 0, double heat = 0, bool fixedStrength = false)
@@ -45,6 +45,10 @@ namespace ECHLabs.Sim
     public static class Chem
     {
         public const double Kw = 1e-14, RoomC = 20, WaterCp = 4.18;
+        /// <summary>Water boils at about 95 °C in Kigali (1 567 m, air pressure ≈ 84 kPa), not 100 °C.</summary>
+        public const double BoilingC = 95.0;
+        /// <summary>Saturated vapour pressure of water (kPa), Magnus formula: 2.3 at 20 °C, 84 at 95 °C.</summary>
+        public static double VapourKPa(double tC) => 0.61094 * Math.Exp(17.625 * tC / (tC + 243.04));
 
         static readonly Dictionary<string, Species> species = new Dictionary<string, Species>();
         static void S(Species s) => species[s.Id] = s;
@@ -110,8 +114,28 @@ namespace ECHLabs.Sim
             S(new Species("PbCl2", "white precipitate (lead(II) chloride)", SpeciesKind.Precipitate, 278)); S(new Species("PbSO4", "white precipitate (lead(II) sulfate)", SpeciesKind.Precipitate, 303));
             S(new Species("ZnOH2", "white precipitate (zinc hydroxide)", SpeciesKind.Precipitate, 99.4)); S(new Species("AlOH3", "white precipitate (aluminium hydroxide)", SpeciesKind.Precipitate, 78));
             S(new Species("Pb", "grey crystals (lead)", SpeciesKind.Precipitate, 207)); S(new Species("Zn_dep", "grey zinc coating", SpeciesKind.Precipitate, 65.4));
-            foreach (var ind in new[] { "universal", "phenolphthalein", "methyl_orange", "bromothymol_blue", "litmus", "hydrogencarbonate" })
+            S(new Species("Fe_dep", "dark grey iron coating", SpeciesKind.Precipitate, 55.8));
+            S(new Species("lacto", "lactic acid bacteria", SpeciesKind.Grams, 1));
+            S(new Species("caramel", "brown caramel (melted, browned sugar)", SpeciesKind.Grams, 1)); S(new Species("char", "black carbon (charred sugar)", SpeciesKind.Grams, 1));
+            S(new Species("KNO3_s", "white potassium nitrate crystals", SpeciesKind.Solid, 101.1, 0, true, 2.11)); S(new Species("sucrose_s", "sugar crystals", SpeciesKind.Solid, 342.3, 0, true, 1.59));
+            foreach (var ind in new[] { "universal", "phenolphthalein", "methyl_orange", "bromothymol_blue", "litmus", "hydrogencarbonate", "red_cabbage", "beetroot", "turmeric", "hibiscus" })
                 S(new Species("ind:" + ind, ind.Replace('_', ' ') + " indicator", SpeciesKind.Indicator, 300));
+            // ── Everyday materials (water samples, chalk, antacids, soap, nails, water treatment) ──
+            // Solids measured in grams use molar mass 1 (amount = grams); density gives their volume.
+            S(new Species("citrate", "citric acid", SpeciesKind.Ion, 64, -1)); // one acidic H per 64 g
+            S(new Species("CaCO3_pow", "powdered chalk (calcium carbonate)", SpeciesKind.Solid, 100, 0, true, 2.71));
+            S(new Species("scum", "grey-white scum (calcium/magnesium soap)", SpeciesKind.Precipitate, 600));
+            S(new Species("CuNH3", "deep blue copper–ammonia complex", SpeciesKind.Ion, 131.5, 2));
+            S(new Species("ZnNH3", "zinc–ammonia complex", SpeciesKind.Ion, 133, 2));
+            S(new Species("O2aq", "dissolved oxygen", SpeciesKind.Molecule, 32));
+            S(new Species("dye", "brown dissolved colour", SpeciesKind.Molecule, 300));
+            S(new Species("silt", "brown mud (suspended silt)", SpeciesKind.Precipitate, 1));
+            S(new Species("sediment", "mud settled at the bottom", SpeciesKind.Solid, 1, 0, true, 2.0));
+            S(new Species("nail", "iron nail", SpeciesKind.Solid, 1, 0, true, 7.87));
+            S(new Species("rust", "orange-brown rust", SpeciesKind.Solid, 1, 0, true, 3.6));
+            S(new Species("sand", "sand", SpeciesKind.Solid, 1, 0, true, 2.65));
+            S(new Species("gravel", "gravel", SpeciesKind.Solid, 1, 0, true, 2.65));
+            S(new Species("charcoal", "charcoal (activated)", SpeciesKind.Solid, 1, 0, true, 0.6));
 
             // ── Solutions (per litre at 1 mol/dm³; the bottle's conc scales them) ──
             R(new Recipe("water", "Distilled water", false, D()));
@@ -181,6 +205,23 @@ namespace ECHLabs.Sim
             R(new Recipe("protease", "Protease solution", false, D("protease", 10), fixedStrength: true));
             // Dilute sodium hydrogencarbonate at equilibrium with air: red at pH ≈ 8.3.
             R(new Recipe("hydrogencarbonate_ind", "Hydrogencarbonate indicator", false, D("ind:hydrogencarbonate", 0.001, "Na+", 0.001, "CO3", 0.001), fixedStrength: true));
+            // Natural indicators (plant extracts).
+            R(new Recipe("red_cabbage", "Red cabbage extract", false, D("ind:red_cabbage", 0.001), fixedStrength: true));
+            R(new Recipe("beetroot", "Beetroot extract", false, D("ind:beetroot", 0.001), fixedStrength: true));
+            R(new Recipe("turmeric", "Turmeric extract", false, D("ind:turmeric", 0.001), fixedStrength: true));
+            R(new Recipe("hibiscus", "Hibiscus (roselle) extract", false, D("ind:hibiscus", 0.001), fixedStrength: true));
+            // Water samples (typical Rwandan / East African values). Hydrogencarbonate is the CO3 total.
+            R(new Recipe("tap_water", "Tap water", false, D("Ca2+", 0.001, "Mg2+", 0.0004, "Na+", 0.0005, "Cl-", 0.0012, "CO3", 0.00222), fixedStrength: true));
+            R(new Recipe("rain_water", "Rain water", false, D("CO3", 0.000013, "NO3-", 0.000002), fixedStrength: true));
+            R(new Recipe("bottled_water", "Bottled mineral water", false, D("Ca2+", 0.0005, "Mg2+", 0.0002, "Na+", 0.0003, "Cl-", 0.0003, "CO3", 0.0015), fixedStrength: true));
+            R(new Recipe("hard_water", "Hard water (borehole)", false, D("Ca2+", 0.004, "Mg2+", 0.0015, "Na+", 0.001, "Cl-", 0.004, "SO4", 0.001, "CO3", 0.006), fixedStrength: true));
+            R(new Recipe("sea_water", "Sea water", false, D("Na+", 0.47, "Mg2+", 0.053, "Ca2+", 0.01, "K+", 0.01, "Cl-", 0.5477, "SO4", 0.028, "CO3", 0.0023), fixedStrength: true));
+            R(new Recipe("muddy_water", "Muddy river water", false, D("silt", 2.0, "dye", 0.0002, "Ca2+", 0.0008, "Na+", 0.0004, "Cl-", 0.0008, "CO3", 0.0016), fixedStrength: true));
+            // Buffer solutions (weak acid / conjugate base pairs).
+            R(new Recipe("buffer_4", "Buffer solution pH 4", false, D("CH3COOH", 0.1, "Na+", 0.0153), fixedStrength: true));
+            R(new Recipe("buffer_7", "Buffer solution pH 7", false, D("CO3", 0.1, "Na+", 0.0818), fixedStrength: true));
+            R(new Recipe("buffer_10", "Buffer solution pH 10", false, D("NH3", 0.1, "Cl-", 0.01515), fixedStrength: true));
+            R(new Recipe("soap_sol", "Soap solution", false, D("Na+", 0.02, "fattyAcid", 0.02), fixedStrength: true));
 
             // ── Solids and food samples (per gram) ──
             R(new Recipe("Al", "Aluminium foil", true, D("Al", 1 / 27.0)));
@@ -188,8 +229,10 @@ namespace ECHLabs.Sim
             R(new Recipe("CuCO3", "Copper(II) carbonate", true, D("CuCO3", 1 / 123.5)));
             R(new Recipe("NH4Cl_s", "Ammonium chloride crystals", true, D("NH3", 1 / 53.5, "Cl-", 1 / 53.5), heat: 14800));
             R(new Recipe("ice", "Crushed ice", true, D("ice", 1)));
-            R(new Recipe("orange_juice", "Orange juice", true, D("vitC", 2.8e-6, "glucose", 0.04 / 180, "sucrose", 0.02 / 342, "CH3COOH", 0.0002), waterMl: 0.88));
-            R(new Recipe("lemon_juice", "Lemon juice", true, D("vitC", 2.5e-6, "glucose", 0.01 / 180, "CH3COOH", 0.0008), waterMl: 0.9));
+            // Juices per gram: pH, sugars (°Brix) and vitamin C from food tables. Citric/malic acid is modelled as an
+            // equivalent weak acid (plus a little strong acid for lemon's pH 2.3).
+            R(new Recipe("orange_juice", "Orange juice", true, D("vitC", 2.8e-6, "glucose", 0.06 / 180, "sucrose", 0.045 / 342, "CH3COOH", 1.2e-5), waterMl: 0.88));      // pH ≈ 3.4, ≈ 11 °Brix, 50 mg vit C/100 g
+            R(new Recipe("lemon_juice", "Lemon juice", true, D("vitC", 2.2e-6, "glucose", 0.025 / 180, "citrate", 5e-6, "CH3COOH", 2.5e-4), waterMl: 0.9)); // pH ≈ 2.3, 39 mg vit C/100 g
             R(new Recipe("butter", "Butter", true, D("lipid", 0.81, "protein", 0.01), waterMl: 0.16));
             R(new Recipe("peanut", "Crushed peanuts", true, D("lipid", 0.49, "protein", 0.26, "starch", 0.16)));
             R(new Recipe("banana", "Banana", true, D("starch", 0.05, "glucose", 0.12 / 180, "sucrose", 0.024 / 342), waterMl: 0.75));
@@ -204,21 +247,36 @@ namespace ECHLabs.Sim
             R(new Recipe("CuO", "Copper(II) oxide powder", true, D("CuO", 1 / 79.5)));
             R(new Recipe("MnO2", "Manganese(IV) oxide powder", true, D("MnO2", 1 / 87.0)));
             R(new Recipe("NaCl_s", "Salt (sodium chloride)", true, D("Na+", 1 / 58.5, "Cl-", 1 / 58.5), heat: 3900));
-            R(new Recipe("CuSO4_s", "Copper sulfate crystals", true, D("Cu2+", 1 / 249.7, "SO4", 1 / 249.7), heat: -11500));
+            R(new Recipe("CuSO4_s", "Copper sulfate crystals", true, D("Cu2+", 1 / 249.7, "SO4", 1 / 249.7), waterMl: 90 / 249.7, heat: 11500));
             R(new Recipe("NaHCO3", "Sodium hydrogencarbonate", true, D("Na+", 1 / 84.0, "CO3", 1 / 84.0), heat: 18700));
             R(new Recipe("Na2CO3_s", "Sodium carbonate powder", true, D("Na+", 2 / 106.0, "CO3", 1 / 106.0), heat: -26700));
             R(new Recipe("NH4NO3", "Ammonium nitrate", true, D("NH3", 1 / 80.0, "NO3-", 1 / 80.0), heat: 25700));
             R(new Recipe("glucose", "Glucose powder", true, D("glucose", 1 / 180.0)));
-            R(new Recipe("sucrose", "Sugar (sucrose)", true, D("sucrose", 1 / 342.0)));
+            R(new Recipe("sucrose", "Sugar (sucrose)", true, D("sucrose_s", 1 / 342.3))); // granulated: dissolves over a minute or two (faster stirred)
+            R(new Recipe("KNO3_s", "Potassium nitrate crystals", true, D("K+", 1 / 101.1, "NO3-", 1 / 101.1), heat: 34900));
             R(new Recipe("starch", "Starch powder", true, D("starch", 1)));
-            R(new Recipe("milk", "Milk", true, D("protein", 0.034, "lipid", 0.036, "lactose", 0.048 / 342), waterMl: 0.87));
+            // Milk: pH ≈ 6.7, buffered (phosphate/citrate/casein — modelled with a CO₃ buffer of similar strength), with
+            // a few lactic-acid bacteria that sour it slowly when warm (hours) and are killed by boiling.
+            R(new Recipe("milk", "Milk", true, D("protein", 0.034, "lipid", 0.036, "lactose", 0.048 / 342, "CO3", 2.6e-5, "Na+", 1.8e-5, "lacto", 1e-6), waterMl: 0.87));
             R(new Recipe("egg_white", "Egg white", true, D("protein", 0.11), waterMl: 0.88));
-            R(new Recipe("bread", "Bread", true, D("starch", 0.45, "protein", 0.09, "lipid", 0.03, "glucose", 0.02 / 180)));
-            R(new Recipe("apple_juice", "Apple juice", true, D("glucose", 0.1 / 180), waterMl: 0.88));
+            R(new Recipe("bread", "Bread", true, D("starch", 0.45, "protein", 0.09, "lipid", 0.03, "glucose", 0.02 / 180), waterMl: 0.37)); // ≈ 37 % water
+            R(new Recipe("apple_juice", "Apple juice", true, D("glucose", 0.11 / 180, "CH3COOH", 1.1e-5, "vitC", 1e-7), waterMl: 0.88)); // pH ≈ 3.4, ≈ 11 °Brix
             R(new Recipe("honey", "Honey", true, D("glucose", 0.8 / 180), waterMl: 0.17));
             R(new Recipe("vegetable_oil", "Vegetable oil", true, D("lipid", 1)));
             R(new Recipe("potato", "Potato (chopped)", true, D("starch", 0.15, "catalase", 0.4), waterMl: 0.8));
             R(new Recipe("liver", "Liver (chopped)", true, D("catalase", 5, "protein", 0.2), waterMl: 0.7));
+            R(new Recipe("chalk", "Chalk (powdered)", true, D("CaCO3_pow", 1 / 100.0)));
+            R(new Recipe("eggshell", "Eggshell (crushed)", true, D("CaCO3", 0.95 / 100, "protein", 0.03)));
+            // Antacid tablet: calcium carbonate + magnesium hydroxide in a starch binder.
+            R(new Recipe("antacid", "Antacid tablet (crushed)", true, D("CaCO3_pow", 0.5 / 100, "MgOH2", 0.05 / 58.3, "starch", 0.3)));
+            // Effervescent tablet: citric acid + sodium hydrogencarbonate react when wet.
+            R(new Recipe("effervescent", "Effervescent tablet", true, D("Na+", 0.35 / 84, "CO3", 0.35 / 84, "citrate", 0.30 / 64, "vitC", 0.05 / 176)));
+            R(new Recipe("alum", "Alum (potassium aluminium sulfate)", true, D("K+", 1 / 474.0, "Al3+", 1 / 474.0, "SO4", 2 / 474.0), waterMl: 0.45, heat: 42000));
+            R(new Recipe("soap_flakes", "Soap flakes", true, D("Na+", 1 / 306.0, "fattyAcid", 1 / 306.0)));
+            R(new Recipe("nail", "Iron nail", true, D("nail", 1)));
+            R(new Recipe("sand", "Clean sand", true, D("sand", 1)));
+            R(new Recipe("gravel", "Gravel", true, D("gravel", 1)));
+            R(new Recipe("charcoal", "Charcoal (activated)", true, D("charcoal", 1)));
         }
 
         public static Species Get(string id) => species.TryGetValue(id, out var s) ? s : null;
@@ -261,6 +319,10 @@ namespace ECHLabs.Sim
                             if (pH <= stops[i].Item1) { float t = (float)((pH - stops[i - 1].Item1) / (stops[i].Item1 - stops[i - 1].Item1)); return Rgba(Lerp(stops[i - 1].Item2, stops[i].Item2, t), 0.8f); }
                         return Rgba(stops[stops.Length - 1].Item2, 0.8f);
                     }
+                case "red_cabbage": return Stops(pH, (1.5, new[] { 0.85f, 0.1f, 0.25f }), (4.0, new[] { 0.78f, 0.2f, 0.5f }), (6.0, new[] { 0.5f, 0.2f, 0.62f }), (7.5, new[] { 0.32f, 0.28f, 0.75f }), (9.5, new[] { 0.15f, 0.5f, 0.6f }), (11.5, new[] { 0.2f, 0.65f, 0.25f }), (13.0, new[] { 0.9f, 0.85f, 0.2f }));
+                case "hibiscus": return Stops(pH, (2.0, new[] { 0.88f, 0.08f, 0.2f }), (5.0, new[] { 0.8f, 0.25f, 0.45f }), (7.5, new[] { 0.45f, 0.3f, 0.5f }), (9.5, new[] { 0.25f, 0.55f, 0.35f }), (12.0, new[] { 0.65f, 0.7f, 0.2f }));
+                case "beetroot": return Stops(pH, (9.0, new[] { 0.65f, 0.1f, 0.35f }), (11.0, new[] { 0.62f, 0.35f, 0.2f }), (13.0, new[] { 0.8f, 0.65f, 0.2f }));
+                case "turmeric": return Stops(pH, (7.4, new[] { 0.95f, 0.8f, 0.1f }), (8.6, new[] { 0.92f, 0.45f, 0.1f }), (10.0, new[] { 0.65f, 0.15f, 0.1f }));
                 case "hydrogencarbonate": return pH < 7.6 ? new[] { 0.95f, 0.8f, 0.15f, 0.8f } : pH < 8.0 ? new[] { 0.95f, 0.5f, 0.15f, 0.8f } : pH < 8.8 ? new[] { 0.85f, 0.15f, 0.2f, 0.8f } : new[] { 0.5f, 0.12f, 0.6f, 0.8f };
                 case "litmus": return pH < 4.5 ? new[] { 0.85f, 0.15f, 0.2f, 0.75f } : pH > 8.3 ? new[] { 0.2f, 0.3f, 0.85f, 0.75f } : new[] { 0.55f, 0.2f, 0.6f, 0.75f };
                 default:
@@ -273,6 +335,15 @@ namespace ECHLabs.Sim
                     }
                     return new[] { 0.9f, 0.95f, 1f, 0.15f };
             }
+        }
+
+        /// <summary>Colour from (pH, RGB) stops, interpolated.</summary>
+        static float[] Stops(double pH, params (double, float[])[] stops)
+        {
+            if (pH <= stops[0].Item1) return Rgba(stops[0].Item2, 0.8f);
+            for (int i = 1; i < stops.Length; i++)
+                if (pH <= stops[i].Item1) { float t = (float)((pH - stops[i - 1].Item1) / (stops[i].Item1 - stops[i - 1].Item1)); return Rgba(Lerp(stops[i - 1].Item2, stops[i].Item2, t), 0.8f); }
+            return Rgba(stops[stops.Length - 1].Item2, 0.8f);
         }
 
         static float[] Rgba(float[] rgb, float a) => new[] { rgb[0], rgb[1], rgb[2], a };
@@ -334,7 +405,30 @@ namespace ECHLabs.Sim
             }
         }
 
-        public double HeatCapacityJPerK => Math.Max(WaterMl, 0.5) * Chem.WaterCp + 5;
+        /// <summary>Heat needed to warm the contents by 1 K: water 4.18 J/g, oil 2.0, ethanol 2.44, ice 2.1,
+        /// other solids about 0.8 J/g (plus a little for the glass). Oil warms about twice as fast as water.</summary>
+        public double HeatCapacityJPerK
+        {
+            get
+            {
+                double c = WaterMl * Chem.WaterCp;
+                foreach (var kv in Amount)
+                {
+                    if (kv.Value <= 0) continue;
+                    var sp = Chem.Get(kv.Key);
+                    if (sp == null) continue;
+                    double g = kv.Value * sp.MolarMass;
+                    switch (kv.Key)
+                    {
+                        case "ethanol": c += g * 2.44; break;
+                        case "lipid": c += g * 2.0; break;
+                        case "ice": c += g * 2.1; break;
+                        default: if (sp.Kind == SpeciesKind.Solid || sp.Kind == SpeciesKind.Grams || sp.Kind == SpeciesKind.Precipitate) c += g * 0.8; break;
+                    }
+                }
+                return Math.Max(c, 0.5 * Chem.WaterCp) + 5;
+            }
+        }
 
         // ─── Adding things ───────────────────────────────────────────────────
 
@@ -348,10 +442,11 @@ namespace ECHLabs.Sim
             }
             double heatBefore = HeatCapacityJPerK;
             double tBefore = TemperatureC;
+            Shaken = false;
             if (r.Solid && conc > 0 && r.WaterMlPerUnit == 0 && amount > 0 && !solidAmount)
             {
                 // A solid named as a solution ("NaHCO3, 0.1 M"): dissolve conc mol/dm³ of it in that much water.
-                double molarMass = 1 / Math.Max(r.Adds.Values.Max(), 1e-9);
+                double molarMass = 1 / Math.Max(r.Adds.Values.Min(), 1e-9); // one formula unit (Na2CO3: 1/106, not 2/106)
                 double grams = conc * amount / 1000 * molarMass;
                 double cAdd = amount * Chem.WaterCp;
                 TemperatureC = WaterMl + amount > 0 ? (tBefore * heatBefore + tempC * cAdd) / (heatBefore + cAdd) : tempC;
@@ -361,11 +456,14 @@ namespace ECHLabs.Sim
             else if (r.Solid)
             {
                 foreach (var kv in r.Adds) Add(kv.Key, kv.Value * amount);
+                // The solid comes in at its own temperature (ice straight from the freezer ≈ −2 °C).
+                double tSolid = r.Id == "ice" ? -2 : tempC, capNow = HeatCapacityJPerK;
+                if (capNow > heatBefore + 1e-9) TemperatureC = (tBefore * heatBefore + tSolid * (capNow - heatBefore)) / capNow;
                 double water = r.WaterMlPerUnit * amount;
                 WaterMl += water;
                 if (r.HeatJPerMol != 0 && WaterMl > 0)
                 {
-                    double mol = r.Adds.Values.Max() * amount;
+                    double mol = r.Adds.Values.Min() * amount; // formula units dissolved
                     TemperatureC -= r.HeatJPerMol * mol / HeatCapacityJPerK;
                 }
                 LastReaction = $"Added {amount:0.##} g of {r.Name.ToLowerInvariant()}";
@@ -393,6 +491,8 @@ namespace ECHLabs.Sim
                 TemperatureC = WaterMl + amount > 0 ? (tBefore * heatBefore + tempC * cAdded) / (heatBefore + cAdded) : tempC;
                 WaterMl += amount;
                 foreach (var kv in r.Adds) Add(kv.Key, kv.Value * scale * litres);
+                // Water from a bottle has air dissolved in it (oxygen for rusting, respiration…).
+                if (r.Id != "ethanol" && r.Id != "cyclohexene" && r.Id != "hexane") Add("O2aq", OxygenSaturation(tempC) * litres);
                 if (neutralised > 0)
                 {
                     TemperatureC += 57100 * neutralised / HeatCapacityJPerK;
@@ -471,6 +571,30 @@ namespace ECHLabs.Sim
                     foreach (var (ppt, ion) in new[] { ("AlOH3", "Al3+"), ("ZnOH2", "Zn2+") })
                         if (Get(ppt) > 0) { Add(ppt, -Get(ppt)); LastReaction = "The white precipitate dissolves in excess sodium hydroxide"; }
                 }
+                // Excess ammonia redissolves copper(II) and zinc hydroxides as ammine complexes.
+                if (Conc("NH3") > 0.3)
+                {
+                    foreach (var (ppt, complex, msg) in new[] { ("CuOH2", "CuNH3", "The blue precipitate dissolves in excess ammonia to give a deep blue solution"), ("ZnOH2", "ZnNH3", "The white precipitate dissolves in excess ammonia") })
+                    {
+                        double n = Math.Min(Get(ppt), Get("NH3") / 4);
+                        if (n <= 1e-12) continue;
+                        // M(OH)2 + 4 NH3 → [M(NH3)4]2+ + 2 OH-: the complex ion carries the charge, so the pH rises.
+                        Add(ppt, -n); Add(complex, n); Add("NH3", -4 * n); LastReaction = msg;
+                        changed = true;
+                    }
+                }
+                // Hard water + soap: calcium and magnesium ions make an insoluble scum instead of a lather.
+                if (Get("fattyAcid") > 0 && (Get("Ca2+") > 0 || Get("Mg2+") > 0) && PHValue > 6)
+                {
+                    foreach (var ion in new[] { "Ca2+", "Mg2+" })
+                    {
+                        double n = Math.Min(Get(ion), Get("fattyAcid") / 2);
+                        if (n <= 1e-12) continue;
+                        Add(ion, -n); Add("fattyAcid", -2 * n); Add("scum", n);
+                        LastReaction = "A grey-white scum forms (the water is hard)";
+                        changed = true;
+                    }
+                }
                 // Limewater + carbon dioxide → calcium carbonate (milky) while alkaline.
                 if (Get("Ca2+") > 0 && Get("CO3") > 0 && PHValue > 8.5)
                 {
@@ -497,7 +621,9 @@ namespace ECHLabs.Sim
         {
             if (Get(cation) <= 0) return false;
             if (ComputePH() < pHStart) return false;
-            double excessBase = NetStrongMol();
+            // Hydroxide comes from excess strong alkali, or from weak bases: ammonia (→ ammonium) and
+            // hydrogencarbonate (→ carbon dioxide). Charge balance then sets the new pH.
+            double excessBase = Math.Max(0, NetStrongMol()) + 0.9 * Get("NH3") + 0.9 * Get("CO3");
             if (excessBase <= 1e-12) return false;
             double n = Math.Min(Get(cation), excessBase / charge);
             if (n <= 1e-12) return false;
@@ -516,11 +642,20 @@ namespace ECHLabs.Sim
         // ─── Kinetics (per tick) ─────────────────────────────────────────────
 
         /// <summary>Advances reactions by dt seconds. heatInW = heater power reaching the contents.</summary>
-        public void Step(double dt, double heatInW = 0, double coolingPerS = 0.004, double? bathC = null)
+        /// <param name="coolingPerS">Newton cooling constant to the room (1/s) for this vessel and fill.</param>
+        /// <param name="evaporationGPerSKPa">Open-surface evaporation (g of water per s per kPa of vapour-pressure
+        /// difference); 0 for a stoppered bottle.</param>
+        /// <param name="bathCoupling">How fast a bath / oven brings the contents to its temperature (1/s).</param>
+        public void Step(double dt, double heatInW = 0, double coolingPerS = 0.004, double? bathC = null, double evaporationGPerSKPa = 0, double bathCoupling = 0.05)
         {
             GasRate.Clear();
             foreach (var k in RecentGas.Keys.ToList()) { RecentGas[k] *= Math.Exp(-dt / 25); if (RecentGas[k] < 1e-7) RecentGas.Remove(k); }
-            if (LiquidMl < 0.01 && heatInW <= 0 && Get("ice") <= 0) { TemperatureC += (Chem.RoomC - TemperatureC) * Math.Min(1, coolingPerS * dt); return; }
+            if (LiquidMl < 0.01 && heatInW <= 0 && Get("ice") <= 0)
+            {
+                double toward = bathC ?? Chem.RoomC, k = bathC.HasValue ? bathCoupling : coolingPerS;
+                TemperatureC += (toward - TemperatureC) * Math.Min(1, k * dt);
+                return;
+            }
 
             double h = Math.Pow(10, -PHValue);
             double T = TemperatureC, q = Chem.Q10(T);
@@ -533,6 +668,7 @@ namespace ECHLabs.Sim
             // Carbonates + acid → carbon dioxide.
             heatJ += SolidAcid("CaCO3", 0.004, 15000, "Ca2+", h, q, dt, "CO2");
             heatJ += SolidAcid("CaCO3_ppt", 2.0, 15000, "Ca2+", h, q, dt, "CO2");
+            heatJ += SolidAcid("CaCO3_pow", 0.03, 15000, "Ca2+", h, q, dt, "CO2"); // powder: big surface, fast
             heatJ += SolidAcid("MgOH2", 3.0, 0, "Mg2+", h, q, dt, null);
             heatJ += SolidAcid("CuOH2", 3.0, 0, "Cu2+", h, q, dt, null);
             heatJ += SolidAcid("FeOH3", 1.0, 0, "Fe3+", h, q, dt, null, 3);
@@ -618,7 +754,7 @@ namespace ECHLabs.Sim
             if (Get("protein") > 0 && Get("protease") > 0)
             {
                 double act = Enzyme("protease", 8.0, dt);
-                double n = Math.Min(Get("protein"), 0.0006 * act * dt);
+                double n = Math.Min(Get("protein"), ProteaseK * act * Conc("protein") / (Conc("protein") + 5) * dt);
                 Add("protein", -n); Add("aminoAcids", n / 110.0);
             }
             // Yeast respiration: sugar → carbon dioxide + ethanol (anaerobic), fastest near 35 °C.
@@ -627,8 +763,9 @@ namespace ECHLabs.Sim
                 double sugar = Get("glucose") + Get("sucrose") * 2 + Get("maltose") * 2;
                 if (sugar > 0)
                 {
-                    double act = Get("yeast") * Chem.EnzymeTemp(TemperatureC + 2) * Chem.EnzymePH(PHValue, 5.0) * (TemperatureC > 55 ? 0 : 1);
-                    double n = Math.Min(sugar, 4e-6 * act * dt);
+                    // Yeast copes with pH 4–7 (broad optimum around 5); school data: 2 % yeast + glucose at 35 °C gives 10–30 cm³ CO₂ in 10 min.
+                    double act = Get("yeast") * Chem.EnzymeTemp(TemperatureC + 2) * Math.Exp(-Math.Pow((PHValue - 5.0) / 2.5, 2)) * (TemperatureC > 55 ? 0 : 1) * (EnzymeAlive.TryGetValue("yeast", out var yAlive) ? yAlive : 1);
+                    double n = Math.Min(sugar, YeastK * act * dt);
                     double g = Math.Min(Get("glucose"), n); Add("glucose", -g);
                     double rest = (n - g) / 2; double su = Math.Min(Get("sucrose"), rest); Add("sucrose", -su); Add("maltose", -Math.Min(Get("maltose"), rest - su));
                     if (n > 0) { Add("ethanol", 2 * n); Gas("CO2", 2 * n, dt); LastReaction = "Bubbles of carbon dioxide (yeast respiring)"; }
@@ -641,11 +778,12 @@ namespace ECHLabs.Sim
             heatJ += Displace("Cu", "Ag+", 0.03, 147000, "Cu2+", "Ag", 2, q, dt);
             heatJ += Displace("Zn", "Pb2+", 0.04, 30000, "Zn2+", "Pb", 1, q, dt);
             heatJ += Displace("Mg", "Zn2+", 0.1, 310000, "Mg2+", "Zn_dep", 1, q, dt);
-            heatJ += Displace("Mg", "Fe2+", 0.08, 380000, "Mg2+", "Zn_dep", 1, q, dt);
+            heatJ += Displace("Mg", "Fe2+", 0.08, 378000, "Mg2+", "Fe_dep", 1, q, dt);
+            heatJ += Displace("Zn", "Fe2+", 0.01, 65000, "Zn2+", "Fe_dep", 1, q, dt);
             // Thiosulfate + acid → sulfur (the "disappearing cross").
             if (Get("S2O3") > 0 && h > 1e-5)
             {
-                double rate = 0.025 * Conc("S2O3") * h * q * L;
+                double rate = ThioK * Conc("S2O3") * h * q * L;
                 double n = Math.Min(Get("S2O3"), rate * dt);
                 Add("S2O3", -n); Add("S", n); Gas("SO2", n, dt, false);
             }
@@ -670,15 +808,15 @@ namespace ECHLabs.Sim
             // Lipase: fat → fatty acids (pH falls).
             if (Get("lipid") > 0 && Get("lipase") > 0)
             {
-                double act = Enzyme("lipase", 8.0, dt);
-                double n = Math.Min(Get("lipid"), 0.0008 * act * dt);
+                double act = Enzyme("lipase", 8.0, dt, 2.5) * (Get("bile") > 0 ? 2 : 1); // bile emulsifies the fat: more surface
+                double n = Math.Min(Get("lipid"), LipaseK * act * dt);
                 Add("lipid", -n); Add("fattyAcid", n * 3 / 880.0);
             }
             // Pepsin (works in acid): protein → amino acids.
             if (Get("protein") > 0 && Get("pepsin") > 0)
             {
                 double act = Enzyme("pepsin", 2.0, dt);
-                double n = Math.Min(Get("protein"), 0.0006 * act * dt);
+                double n = Math.Min(Get("protein"), ProteaseK * act * Conc("protein") / (Conc("protein") + 5) * dt);
                 Add("protein", -n); Add("aminoAcids", n / 110.0);
             }
             // Acid + heat hydrolyses sucrose to glucose (why sucrose can test positive after boiling with acid).
@@ -701,6 +839,26 @@ namespace ECHLabs.Sim
                 }
             }
 
+            heatJ += EverydayChemistry(dt, h);
+            Denature(dt);
+            // Milk souring: bacteria ferment lactose to lactic acid (modelled as a weak acid); at 30 °C a pint goes
+            // sour (pH < 5) in about a day; in the fridge it keeps for days; boiled milk does not sour.
+            if (Get("lacto") > 0 && Get("lactose") > 0 && TemperatureC > 4 && TemperatureC < 48)
+            {
+                double alive = EnzymeAlive.TryGetValue("lacto", out var la) ? la : 1;
+                double n = Math.Min(Get("lactose"), 3e-7 * L * alive * Math.Exp(-Math.Pow((TemperatureC - 35) / 10, 2)) * dt);
+                Add("lactose", -n); Add("CH3COOH", 4 * n);
+            }
+            // Vitamin C is destroyed by heat (oxidised): about a quarter lost after 10 minutes of boiling.
+            if (Get("vitC") > 0 && TemperatureC > 40) Add("vitC", -Get("vitC") * Math.Min(1, 0.0007 * Math.Exp((TemperatureC - Chem.BoilingC) / 14.4) * dt));
+            // Dry sugar heated: melts at ~186 °C and browns to caramel, then chars to black carbon above ~220 °C (steam given off).
+            if (WaterMl <= 0.5 && TemperatureC > 160)
+            {
+                double sugar = Get("sucrose_s");
+                if (sugar > 0) { double n = sugar * Math.Min(1, 0.02 * (TemperatureC - 160) / 26 * dt); Add("sucrose_s", -n); Add("caramel", n * 342 * 0.9); LastReaction = "The sugar melts and turns brown — caramel"; }
+                if (TemperatureC > 220 && Get("caramel") > 0) { double g = Get("caramel") * Math.Min(1, 0.01 * (TemperatureC - 220) / 10 * dt); Add("caramel", -g); Add("char", g * 0.42); Gas("H2O", g * 0.58 / 18, dt, false); LastReaction = "It blackens and steams: the sugar is charring to carbon"; }
+            }
+
             // Heat: chemistry, heater/bath, cooling, boiling.
             double cap = HeatCapacityJPerK;
             // Ice melts using the heat of its surroundings (334 J/g) and holds the mixture near 0 °C.
@@ -713,39 +871,146 @@ namespace ECHLabs.Sim
                 if (Get("ice") <= 1e-9) LastReaction = "All the ice has melted";
             }
             TemperatureC += heatJ / cap;
-            if (bathC.HasValue) TemperatureC += (bathC.Value - TemperatureC) * Math.Min(1, 0.05 * dt);
+            // In a bath or oven the vessel is surrounded by it: the bath, not the room, sets where it ends up.
+            // Heat flows in at a rate set by the vessel's surface, so it does not fade away as the last drops dry.
+            if (bathC.HasValue) TemperatureC += (bathC.Value - TemperatureC) * Math.Min(1, bathCoupling * Math.Max(1, 40 / cap) * dt);
+            else TemperatureC += (Chem.RoomC - TemperatureC) * Math.Min(1, coolingPerS * dt);
             if (heatInW > 0) TemperatureC += heatInW * dt / cap;
-            TemperatureC += (Chem.RoomC - TemperatureC) * Math.Min(1, coolingPerS * dt);
-            if (TemperatureC > 100 && WaterMl > 0)
+            // Below boiling, an open surface still loses water slowly (faster when hot); the cooling this causes
+            // is already part of coolingPerS.
+            if (evaporationGPerSKPa > 0 && WaterMl > 0 && TemperatureC < Chem.BoilingC)
+            {
+                double g = evaporationGPerSKPa * Math.Max(0, Chem.VapourKPa(TemperatureC) - 0.5 * Chem.VapourKPa(Chem.RoomC)) * dt;
+                WaterMl = Math.Max(0, WaterMl - g);
+                if (WaterMl <= 0.01 && g > 0) { WaterMl = 0; LastReaction = "All the water has evaporated"; }
+            }
+            if (TemperatureC > Chem.BoilingC && WaterMl > 0)
             {
                 // Boiling: extra energy evaporates water (2257 J/g).
-                double excessJ = (TemperatureC - 100) * cap;
+                double excessJ = (TemperatureC - Chem.BoilingC) * cap;
                 double evaporated = Math.Min(WaterMl, excessJ / 2257.0);
                 WaterMl -= evaporated;
-                TemperatureC = 100;
-                Crystallise();
+                TemperatureC = Chem.BoilingC;
                 if (WaterMl <= 0.01) { WaterMl = 0; LastReaction = "All the water has evaporated"; }
             }
+            Crystallise(dt);
             if (WaterMl <= 0 && heatInW > 0) TemperatureC = Math.Min(TemperatureC, 250);
             Equilibrate();
         }
 
-        double Enzyme(string id, double optimumPH, double dt)
+        double Enzyme(string id, double optimumPH, double dt, double pHWidth = 1.6)
         {
             if (Get(id) <= 0) return 0;
             if (!EnzymeAlive.TryGetValue(id, out var alive)) alive = 1;
-            // Denaturation above ~50 °C is permanent.
-            if (TemperatureC > 50) alive *= Math.Exp(-0.02 * (TemperatureC - 50) * dt);
-            EnzymeAlive[id] = alive;
-            return Get(id) * alive * Chem.EnzymeTemp(TemperatureC) * Chem.EnzymePH(PHValue, optimumPH);
+            return Get(id) * alive * Chem.EnzymeTemp(TemperatureC) * Math.Exp(-Math.Pow((PHValue - optimumPH) / pHWidth, 2));
         }
+
+        static readonly string[] Enzymes = { "amylase", "catalase", "protease", "pepsin", "lipase", "yeast", "lacto" };
+        /// <summary>Heat above ~50 °C destroys enzymes for good, whether or not there is anything for them to
+        /// work on yet (boil the amylase first, then add the starch: it no longer works).</summary>
+        void Denature(double dt)
+        {
+            if (TemperatureC <= 50) return;
+            foreach (var id in Enzymes)
+            {
+                if (Get(id) <= 0) continue;
+                if (!EnzymeAlive.TryGetValue(id, out var alive)) alive = 1;
+                EnzymeAlive[id] = alive * Math.Exp(-0.02 * (TemperatureC - 50) * dt);
+            }
+        }
+
+        /// <summary>Oxygen dissolved in water at saturation (mol/L): 9.1 mg/L at 20 °C, less when warm.</summary>
+        public static double OxygenSaturation(double tC) => 0.000284 * Math.Exp(-0.018 * (tC - 20));
+        /// <summary>A layer of oil on the water stops air dissolving into it.</summary>
+        public bool OilLayer => Get("lipid") > 0.05 && Get("ethanol") <= 0;
+        /// <summary>Shaken / stirred since the last time something was added (for lather).</summary>
+        public bool Shaken;
+        /// <summary>Height of lasting lather after shaking (cm): needs free soap left after any scum forms.</summary>
+        public double LatherCm => Shaken && LiquidMl > 0.5 && PHValue > 6 ? Math.Min(5, 1500 * Conc("fattyAcid")) : 0;
+
+        /// <summary>Rusting, water treatment (settling, alum, charcoal), soap making, hard water and dissolved oxygen.</summary>
+        double EverydayChemistry(double dt, double h)
+        {
+            double heatJ = 0;
+            double T = TemperatureC;
+            // Dissolved oxygen: boiling drives it out; air puts it back unless oil covers the water.
+            if (WaterMl > 0.5)
+            {
+                double sat = OxygenSaturation(T) * WaterMl / 1000;
+                if (T >= Chem.BoilingC - 1) Add("O2aq", -Get("O2aq") * Math.Min(1, 0.2 * dt));
+                else if (!OilLayer) Add("O2aq", (sat - Get("O2aq")) * Math.Min(1, 0.002 * dt));
+                if (Get("O2aq") > sat * 1.05) Add("O2aq", sat - Get("O2aq"));
+            }
+            // Iron rusts only with BOTH water and oxygen; salt speeds it up, alkali slows it (speeded up ×3600 for the lesson).
+            if (Get("nail") > 0 && WaterMl > 0.5 && Get("O2aq") > 1e-12)
+            {
+                double o2 = Conc("O2aq") / OxygenSaturation(T);
+                double k = 4e-5 * Math.Pow(Get("nail") / 5, 2.0 / 3) * (1 + 20 * Math.Min(Conc("Cl-"), 1)) * Math.Min(1, o2) * Chem.Q10(T);
+                if (PHValue > 10) k *= 0.05;
+                if (h > 1e-4) k *= 4;
+                double g = Math.Min(Get("nail"), k * dt);
+                if (g > 0) { Add("nail", -g); Add("rust", g * 1.43); Add("O2aq", -Math.Min(Get("O2aq"), g / 55.8 * 0.75 * 0.002)); }
+            }
+            // Activated charcoal adsorbs colours (dyes, iodine, bromine, indicators) — not dissolved salts.
+            if (Get("charcoal") > 0 && LiquidMl > 0.5)
+            {
+                double f = 1 - Math.Exp(-Math.Min(3, 0.3 * Get("charcoal")) * dt);
+                foreach (var k in Amount.Keys.ToList())
+                    if (k == "dye" || k == "I2" || k == "Br2" || k == "dcpip" || k.StartsWith("ind:")) Add(k, -Get(k) * f);
+            }
+            // Mud settles slowly on its own; alum flocs (aluminium hydroxide) sweep it down quickly.
+            if (Get("silt") > 0 && LiquidMl > 0.5)
+            {
+                double k = Get("AlOH3") > 1e-6 ? 0.05 : 0.002;
+                double s = Get("silt") * Math.Min(1, k * dt);
+                Add("silt", -s); Add("sediment", s);
+                if (Get("AlOH3") > 1e-6) { double a = Get("AlOH3") * Math.Min(1, k * dt); Add("AlOH3", -a); Add("sediment", a * 78); LastReaction = "Flocs form and sink, carrying the mud down — the water clears"; }
+            }
+            // Saponification: hot fat + sodium hydroxide → soap (fatty acid salt) + glycerol.
+            if (Get("lipid") > 0 && NetStrongMol() > 0 && T > 70 && WaterMl > 0.5)
+            {
+                double g = Math.Min(Math.Min(Get("lipid"), Get("lipid") * 0.003 * Chem.Q10(T, 80) * dt), NetStrongMol() * 880 / 3);
+                if (g > 0) { Add("lipid", -g); Add("fattyAcid", g * 3 / 880.0); LastReaction = "The fat reacts with the hot alkali — soap is forming (saponification)"; }
+            }
+            // Boiling hard water: hydrogencarbonate breaks down, calcium carbonate scale forms (temporary hardness).
+            if (T > 90 && Get("Ca2+") > 0 && Get("CO3") > 0 && PHValue > 6)
+            {
+                double n = Math.Min(Math.Min(Get("Ca2+"), Get("CO3") / 2), Math.Min(Get("Ca2+"), Get("CO3") / 2) * 0.02 * dt + 1e-12);
+                if (n > 1e-12) { Add("Ca2+", -n); Add("CO3", -2 * n); Add("CaCO3_ppt", n); Gas("CO2", n, dt, false); LastReaction = "White scale (calcium carbonate) forms — boiling removes temporary hardness"; }
+            }
+            return heatJ;
+        }
+
+        // Rate constants tuned to school practical timings (see StudentBenchTests).
+        public static double YeastK = 4e-6, ProteaseK = 0.012, LipaseK = 0.05, ThioK = 0.00625;
+
+        /// <summary>Volume the dissolved substances add (apparent molar volumes, cm³/mol): 2 M salt water
+        /// is 1.08 g/cm³, not 1.12, because the salt takes up some room too.</summary>
+        public double DissolvedVolumeMl
+        {
+            get
+            {
+                double v = 0;
+                foreach (var kv in Amount)
+                    if (kv.Value > 0 && ApparentMl.TryGetValue(kv.Key, out var a)) v += kv.Value * a;
+                return v;
+            }
+        }
+        static readonly Dictionary<string, double> ApparentMl = new Dictionary<string, double>
+        {
+            { "Na+", -1.2 }, { "K+", 9.0 }, { "Cl-", 18.0 }, { "NO3-", 29.0 }, { "SO4", 14.0 }, { "Cu2+", -25.0 }, { "Mg2+", -21.0 }, { "Ca2+", -18.0 },
+            { "CO3", -4.0 }, { "sucrose", 211.0 }, { "glucose", 112.0 }, { "maltose", 210.0 }, { "lactose", 207.0 }, { "CH3COOH", 52.0 }, { "NH3", 24.0 },
+        };
+
+        double SurfaceAcid(double h) => h + 0.05 * Conc("CH3COOH");
 
         double MetalAcid(string metal, double k, double dH, string ion, double h, double q, double dt)
         {
             double m = Get(metal);
             if (m <= 0 || h < 1e-6) return 0;
-            // Rate ∝ surface (∝ amount^(2/3)) × [H+]; weak acids react slower (low [H+]).
-            double rate = k * Math.Pow(m, 2.0 / 3) * Math.Min(h, 3) * q;
+            // Rate ∝ surface (∝ amount^(2/3)) × acid at the surface. A weak acid keeps ionising as its H+ is used,
+            // so vinegar fizzes gently (≈ 20× slower than 1 M HCl), not 250× slower as its pH alone would suggest.
+            double rate = k * Math.Pow(m, 2.0 / 3) * Math.Min(SurfaceAcid(h), 3) * q;
             double n = Math.Min(m, rate * dt);
             double maxByAcid = Math.Max(0, -NetStrongMol()) / 2 + Get("CH3COOH") * 0.5;
             n = Math.Min(n, Math.Max(maxByAcid, 0));
@@ -761,7 +1026,7 @@ namespace ECHLabs.Sim
         {
             double m = Get(solid);
             if (m <= 0 || h < 1e-6) return 0;
-            double rate = k * Math.Pow(m, 2.0 / 3) * Math.Min(h, 3) * q;
+            double rate = k * Math.Pow(m, 2.0 / 3) * Math.Min(SurfaceAcid(h), 3) * q;
             double maxByAcid = (Math.Max(0, -NetStrongMol()) + Get("CH3COOH") * 0.5) / charge;
             double n = Math.Min(Math.Min(m, rate * dt), Math.Max(0, maxByAcid));
             if (n <= 0) return 0;
@@ -778,7 +1043,7 @@ namespace ECHLabs.Sim
             double n = Math.Min(Math.Min(m, c / ratio), rate * dt);
             if (n <= 0) return 0;
             Add(metal, -n); Add(ion, -n * ratio); Add(newIon, n); Add(deposit, n * ratio);
-            LastReaction = deposit == "Ag" ? "Grey silver crystals grow on the copper" : deposit == "Pb" ? "Grey crystals of lead grow on the zinc" : deposit == "Zn_dep" ? "A grey metal coating forms on the magnesium" : "A brown copper coating forms; the blue colour fades";
+            LastReaction = deposit == "Ag" ? "Grey silver crystals grow on the copper" : deposit == "Pb" ? "Grey crystals of lead grow on the zinc" : deposit == "Zn_dep" ? "A grey metal coating forms on the magnesium" : deposit == "Fe_dep" ? $"A dark grey iron coating forms on the {(metal == "Zn" ? "zinc" : "magnesium")}; the pale green colour fades" : "A brown copper coating forms; the blue colour fades";
             return dH * n;
         }
 
@@ -789,23 +1054,57 @@ namespace ECHLabs.Sim
             if (bubbles) TotalGasMl += mol * 24000;
         }
 
-        void Crystallise()
+        /// <summary>Solubility (mol per kg of water) against temperature, from data tables (0, 20 … 100 °C).</summary>
+        sealed class Solubility
+        {
+            public string A, B, Xtal; public double HydrateWaterG, DissolveS = 3; public double[] MolPerKg;
+            public double At(double tC)
+            {
+                double x = Math.Min(Math.Max(tC, 0), 100) / 20; int k = Math.Min((int)x, 4);
+                return MolPerKg[k] + (MolPerKg[k + 1] - MolPerKg[k]) * (x - k);
+            }
+        }
+        static readonly Solubility[] Crystals =
+        {
+            new Solubility { A = "Na+", B = "Cl-", Xtal = "NaCl_s", MolPerKg = new[] { 6.08, 6.14, 6.22, 6.33, 6.48, 6.70 } },
+            new Solubility { A = "Cu2+", B = "SO4", Xtal = "CuSO4_s", HydrateWaterG = 90, MolPerKg = new[] { 0.89, 1.30, 1.79, 2.51, 3.45, 4.72 } },
+            new Solubility { A = "K+", B = "NO3-", Xtal = "KNO3_s", MolPerKg = new[] { 1.31, 3.13, 6.32, 10.9, 16.7, 24.3 } },
+            new Solubility { A = "sucrose", B = null, Xtal = "sucrose_s", DissolveS = 120, MolPerKg = new[] { 5.38, 5.96, 7.0, 8.4, 10.4, 14.2 } },
+        };
+
+        /// <summary>Crystals form when a solution is cooled or concentrated past saturation, and dissolve
+        /// again when it is warmed or diluted (the solubility-curve practical with potassium nitrate).</summary>
+        void Crystallise(double dt)
         {
             if (WaterMl <= 0.5)
             {
-                foreach (var (a, b, xtal, mm) in new[] { ("Na+", "Cl-", "NaCl_s", 58.5), ("Cu2+", "SO4", "CuSO4_s", 249.7) })
+                foreach (var c in Crystals)
                 {
-                    double n = Math.Min(Get(a), Get(b));
-                    if (n > 0) { Add(a, -n); Add(b, -n); Add(xtal, n); LastReaction = "Crystals form as the water evaporates"; }
+                    double n = c.B == null ? Get(c.A) : Math.Min(Get(c.A), Get(c.B));
+                    if (n > 0) { Add(c.A, -n); if (c.B != null) Add(c.B, -n); Add(c.Xtal, n); WaterMl = Math.Max(0, WaterMl - n * c.HydrateWaterG); LastReaction = "Crystals form as the water evaporates"; }
                 }
                 return;
             }
-            // Saturated solutions start to crystallise.
-            foreach (var (a, b, xtal, sol) in new[] { ("Na+", "Cl-", "NaCl_s", 6.1), ("Cu2+", "SO4", "CuSO4_s", 1.4) })
+            double rate = Math.Min(1, 0.5 * dt);
+            foreach (var c in Crystals)
             {
-                double n = Math.Min(Get(a), Get(b));
-                double max = sol * WaterMl / 1000;
-                if (n > max) { Add(a, -(n - max)); Add(b, -(n - max)); Add(xtal, n - max); LastReaction = "Crystals start to form"; }
+                double n = c.B == null ? Get(c.A) : Math.Min(Get(c.A), Get(c.B));
+                double max = c.At(TemperatureC) * WaterMl / 1000, xtal = Get(c.Xtal);
+                if (n > max * 1.001)
+                {
+                    double d = (n - max) * rate;
+                    Add(c.A, -d); if (c.B != null) Add(c.B, -d); Add(c.Xtal, d);
+                    WaterMl = Math.Max(0, WaterMl - d * c.HydrateWaterG);
+                    if (xtal <= 1e-6) LastReaction = "Crystals start to form";
+                }
+                else if (xtal > 0 && n < max)
+                {
+                    // Dissolving takes time: first order in the crystals left, faster when stirred and when hot.
+                    double tau = c.DissolveS / (Shaken ? 6 : 1) / Chem.Q10(TemperatureC);
+                    double d = Math.Min(Math.Min(xtal, max - n), xtal * Math.Min(1, dt / tau) * (1 - n / max) + 1e-12);
+                    Add(c.Xtal, -d); Add(c.A, d); if (c.B != null) Add(c.B, d);
+                    WaterMl += d * c.HydrateWaterG;
+                }
             }
         }
 
@@ -824,7 +1123,8 @@ namespace ECHLabs.Sim
                 foreach (var kv in Amount)
                 {
                     var s = Chem.Get(kv.Key);
-                    if (s != null && s.Kind == SpeciesKind.Precipitate) c += kv.Value / L * (kv.Key == "S" ? 25 : kv.Key == "CaCO3_ppt" ? 120 : 60);
+                    if (kv.Key == "protein") c += kv.Value / L * 0.03; // egg-white suspension is cloudy; it clears as protease digests it
+                    if (s != null && s.Kind == SpeciesKind.Precipitate) c += kv.Value / L * (kv.Key == "S" ? 100 : kv.Key == "CaCO3_ppt" ? 120 : kv.Key == "silt" ? 0.5 : kv.Key == "scum" ? 200 : 60);
                 }
                 if (Emulsion) c += 0.8;
                 return Math.Min(1, c);
@@ -833,7 +1133,9 @@ namespace ECHLabs.Sim
 
         public bool Emulsion => Get("lipid") > 0.005 && Get("ethanol") > 0 && WaterMl > Get("ethanol") * 58.4;
         public bool StarchPresent => LiquidMl > 0.01 && Conc("starch") > 0.05;
-        public bool ProteinPresent => Get("protein") > 0.002;
+        /// <summary>Biuret detects about 3 g/L of protein: egg white and milk go purple, cassava flour or butter
+        /// (about 1 % protein) shaken in water stay blue.</summary>
+        public bool ProteinPresent => Conc("protein") > 3;
 
         public string MainPrecipitate
         {
@@ -863,6 +1165,8 @@ namespace ECHLabs.Sim
             Blend(new[] { 0.85f, 0.9f, 0.65f, 0.55f }, Get("yeast") / Math.Max(LiquidMl, 1) * 40); // yeast: creamy
             Blend(new[] { 0.95f, 0.85f, 0.55f, 0.55f }, Get("lipid") > 0 && Get("ethanol") <= 0 ? 0.35 : 0); // oil layer
             Blend(new[] { 0.25f, 0.45f, 0.95f, 0.65f }, Conc("benedict") * 25);        // Benedict's: blue
+            Blend(new[] { 0.08f, 0.15f, 0.8f, 0.85f }, Conc("CuNH3") * 30);              // copper–ammonia: deep blue
+            Blend(new[] { 0.55f, 0.38f, 0.15f, 0.55f }, Conc("dye") * 2500);            // tea-coloured river water
             // Benedict's result: green → yellow → orange → brick red as more Cu2O forms.
             if (Get("Cu2O") > 0)
             {
@@ -883,7 +1187,8 @@ namespace ECHLabs.Sim
                 "FeOH2" => new[] { 0.35f, 0.5f, 0.3f, 0.9f }, "FeOH3" => new[] { 0.65f, 0.3f, 0.1f, 0.92f }, "S" => new[] { 0.95f, 0.93f, 0.7f, 0.92f },
                 "Cu2O" => new[] { 0.72f, 0.16f, 0.08f, 0.9f }, "AgBr" => new[] { 0.95f, 0.92f, 0.75f, 0.9f }, "PbI2" => new[] { 0.98f, 0.85f, 0.1f, 0.95f },
                 "PbCl2" => new[] { 0.96f, 0.96f, 0.96f, 0.9f }, "PbSO4" => new[] { 0.96f, 0.96f, 0.96f, 0.9f }, "ZnOH2" => new[] { 0.94f, 0.94f, 0.94f, 0.88f },
-                "AlOH3" => new[] { 0.94f, 0.94f, 0.95f, 0.85f }, "Pb" => new[] { 0.5f, 0.5f, 0.52f, 0.9f }, _ => null,
+                "AlOH3" => new[] { 0.94f, 0.94f, 0.95f, 0.85f }, "Pb" => new[] { 0.5f, 0.5f, 0.52f, 0.9f },
+                "silt" => new[] { 0.5f, 0.38f, 0.24f, 0.92f }, "scum" => new[] { 0.9f, 0.9f, 0.86f, 0.85f }, _ => null,
             };
             if (pc != null) Blend(pc, Cloudiness);
             if (Emulsion) Blend(new[] { 0.97f, 0.97f, 0.95f, 0.9f }, 0.8);
@@ -897,10 +1202,26 @@ namespace ECHLabs.Sim
             float r = c[0], g = c[1], b = c[2];
             float max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
             if (max < 0.25f) return "blue-black";
-            if (max - min < 0.08f) return max > 0.8f ? (Cloudiness > 0.3 ? "white (cloudy)" : "colourless") : "grey";
-            if (r >= g && r >= b) return g > 0.7f * r ? "yellow" : g > 0.4f * r ? "orange" : b > 0.5f * r ? "pink" : "red";
-            if (g >= r && g >= b) return b > 0.8f * g ? "turquoise" : r > 0.8f * g ? "yellow-green" : "green";
-            return r > 0.6f * b ? "purple" : "blue";
+            float sat = max > 0 ? (max - min) / max : 0;
+            if (sat < 0.1f) return max > 0.8f ? (Cloudiness > 0.3 ? "white (cloudy)" : "colourless") : "grey";
+            // Hue (degrees) decides the name; low saturation makes it "pale".
+            float d = max - min, hue;
+            if (max == r) hue = 60 * (((g - b) / d) % 6);
+            else if (max == g) hue = 60 * ((b - r) / d + 2);
+            else hue = 60 * ((r - g) / d + 4);
+            if (hue < 0) hue += 360;
+            string name;
+            if (hue < 15 || hue >= 345) name = "red";
+            else if (hue < 32) name = max < 0.65f ? "brown" : "orange";
+            else if (hue < 45) name = max < 0.65f ? "brown" : "yellow-orange"; // iron(III), dilute iodine
+            else if (hue < 68) name = max < 0.6f ? "brown" : "yellow";
+            else if (hue < 90) name = "yellow-green";
+            else if (hue < 160) name = "green";
+            else if (hue < 195) name = "turquoise";
+            else if (hue < 250) name = "blue";
+            else if (hue < 290) name = "purple";
+            else name = max > 0.8f && sat < 0.7f ? "pink" : "purple";
+            return sat < 0.3f && name != "brown" ? "pale " + name : name;
         }
 
         /// <summary>One line describing what you would notice.</summary>
@@ -915,9 +1236,19 @@ namespace ECHLabs.Sim
             if (Get("I2") > 0) parts.Add(StarchPresent ? "blue-black (starch present)" : "orange-brown iodine (no starch)");
             if (Get("biuret") > 0) parts.Add(ProteinPresent ? "purple (protein present)" : "stays blue (no protein)");
             if (LiquidMl >= 0.01 && parts.Count == 0) parts.Add(ColourName() + " liquid");
-            if (WaterMl <= 0 && (Get("NaCl_s") > 0 || Get("CuSO4_s") > 0)) parts.Add("crystals left in the dish");
-            if (TemperatureC >= 99.5 && WaterMl > 0) parts.Add("boiling");
+            bool crystals = Crystals.Any(c => Get(c.Xtal) > 1e-6);
+            if (WaterMl <= 0 && crystals) parts.Add("crystals left in the dish");
+            else if (crystals) parts.Add(string.Join(", ", Crystals.Where(c => Get(c.Xtal) > 1e-6).Select(c => Chem.Get(c.Xtal).Name)) + " in the liquid");
+            if (TemperatureC >= Chem.BoilingC - 0.5 && WaterMl > 0) parts.Add("boiling");
             if (Get("ice") > 0) parts.Add("ice floating");
+            if (Shaken && (Get("fattyAcid") > 0 || Get("scum") > 0)) parts.Add(LatherCm >= 0.5 ? $"a lasting lather {LatherCm:0.0} cm high" : "little or no lather");
+            if (Get("caramel") > 0.01) parts.Add("brown, sticky caramel with a burnt-sugar smell");
+            if (Get("char") > 0.01) parts.Add("black, crumbly carbon (charred sugar)");
+            if (Get("rust") > 0.03) parts.Add("lots of orange-brown rust on the nail");
+            else if (Get("rust") > 0.005) parts.Add("a little orange-brown rust on the nail");
+            else if (Get("nail") > 0) parts.Add("the nail is still shiny");
+            if (Get("sediment") > 0.002) parts.Add("mud settled at the bottom");
+            if (Get("charcoal") > 0) parts.Add("black charcoal");
             if (Get("dibromo") > 0 && Get("Br2") <= 0) parts.Add("bromine water decolourised");
             if (Get("CuO") > 0 && Get("CuCO3") <= 0 && WaterMl <= 0) parts.Add("black powder (copper(II) oxide)");
             return string.Join(", ", parts);

@@ -3,15 +3,14 @@
  *
  *   GET  /api/app/version            public: per platform latest + minimum version and store link
  *   PUT  /api/app/version            super admin: set them after publishing a release
- *   POST /api/app/version/announce   super admin: push "update available" to every device
- *                                    (reaches old installs that do not ask yet)
+ *   POST /api/app/version/announce   super admin: tell every user (push topic + tokens + bell + email)
+ *   GET  /api/app/version/announce   super admin: progress / result of the last announcement
  *
  * Below `minVersion` the app blocks with "Update required"; below
  * `latestVersion` it suggests the update (dismissible).
  * Versions look like "1.8.0" or "1.8.0+47" (build number after +).
  */
 const PlatformSettings = require('../models/PlatformSettings');
-const User = require('../models/User');
 
 const PLATFORMS = ['android', 'windows', 'ios'];
 const DEFAULT_STORE = {
@@ -123,32 +122,40 @@ const updateVersion = async (req, res) => {
 };
 
 /**
- * POST /api/app/version/announce { title?, message? } — push to every device
- * with a token, in batches of 500 (FCM multicast limit).
+ * POST /api/app/version/announce { title?, message?, email? }
+ * Reaches every user by topic push + every known token + in-app bell (+ email).
+ * Runs in the background; GET /api/app/version/announce shows progress.
  */
-const announce = async (req, res) => {
+const announce = async (req, res, deps) => {
   try {
-    const admin = require('../config/firebase');
-    const title = String(req.body?.title || 'A new version of ECH is available').slice(0, 120);
-    const body = String(req.body?.message || 'Update the ECH app from the Play Store or Microsoft Store to get the latest features.').slice(0, 300);
-    const users = await User.find({ isActive: { $ne: false }, fcmToken: { $nin: [null, ''] } }).select('fcmToken').lean();
-    const tokens = [...new Set(users.map((u) => u.fcmToken).filter(Boolean))];
-    let sent = 0;
-    let failed = 0;
-    for (let i = 0; i < tokens.length; i += 500) {
-      const r = await admin.messaging().sendEachForMulticast({
-        tokens: tokens.slice(i, i + 500),
-        notification: { title, body },
-        data: { type: 'app_update', click_action: 'FLUTTER_NOTIFICATION_CLICK' },
-      });
-      sent += r.successCount || 0;
-      failed += r.failureCount || 0;
+    const s = await settingsDoc();
+    const v = view(s);
+    const version = v.android.latestVersion || v.windows.latestVersion;
+    if (!version) {
+      return res.status(400).json({ success: false, message: 'Save the newest version first, so the apps know what to update to' });
     }
-    res.json({ success: true, message: `Sent to ${sent} device${sent === 1 ? '' : 's'}`, data: { devices: tokens.length, sent, failed } });
+    const title = String(req.body?.title || 'A new version of ECH is available').trim().slice(0, 120);
+    const body = String(req.body?.message || v.message || 'Update the ECH app from the Play Store or Microsoft Store to get the latest features.').trim().slice(0, 300);
+    const svc = require('../services/appUpdateAnnounce.service');
+    const r = svc.start({ title, body, version, email: req.body?.email !== false, by: req.user?.id || null }, deps);
+    if (!r.started) return res.status(409).json({ success: false, message: r.reason });
+    if (req.waitForAnnounce) await r.done; // tests
+    res.status(202).json({ success: true, message: 'Sending to everyone now. This can take a few minutes.', data: { status: 'sending' } });
   } catch (e) {
     console.error('[app-version] announce failed:', e.message);
-    res.status(500).json({ success: false, message: 'Could not send the announcement' });
+    res.status(500).json({ success: false, message: `Could not send the announcement: ${e.message}` });
   }
 };
 
-module.exports = { getVersion, updateVersion, announce, compareVersions, parseVersion };
+/** GET /api/app/version/announce: result of the last announcement. */
+const announceStatus = async (req, res) => {
+  try {
+    const s = await settingsDoc();
+    const r = s.appRelease?.toObject ? s.appRelease.toObject() : (s.appRelease || {});
+    res.json({ success: true, data: r.lastAnnounce || null });
+  } catch (e) {
+    res.status(500).json({ success: false, message: 'Could not read the announcement status' });
+  }
+};
+
+module.exports = { getVersion, updateVersion, announce, announceStatus, compareVersions, parseVersion };

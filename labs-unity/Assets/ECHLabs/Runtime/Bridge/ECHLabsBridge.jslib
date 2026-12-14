@@ -10,6 +10,9 @@ mergeInto(LibraryManager.library, {
   ECHLabs_ClearFragment: function () {
     try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
   },
+  ECHLabs_HasHost: function () {
+    try { return (window.parent && window.parent !== window) || typeof ECHLabsHost !== 'undefined' ? 1 : 0; } catch (e) { return 1; }
+  },
   ECHLabs_PostToHost: function (jsonPtr) {
     var json = UTF8ToString(jsonPtr);
     try {

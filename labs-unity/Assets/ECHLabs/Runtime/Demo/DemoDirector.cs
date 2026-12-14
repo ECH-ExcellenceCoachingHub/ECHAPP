@@ -295,7 +295,17 @@ namespace ECHLabs.Runtime.Demo
             StartFrom(index > 0 && snapshots.TryGetValue(index, out var json) ? json : null);
         }
 
-        void ApplyTimeScale() => Time.timeScale = paused ? 0f : speed * (fastForward ? 4f : 1f);
+        void ApplyTimeScale() => Time.timeScale = paused || held ? 0f : speed * (fastForward ? 4f : 1f);
+
+        bool held;
+        /// <summary>The lab menu or "leave the lab?" is open: the demonstrator stands still until it closes.</summary>
+        public void Hold(bool on)
+        {
+            if (!Running || held == on) return;
+            held = on;
+            if (on) Speech.Stop();
+            ApplyTimeScale();
+        }
 
         public void Stop()
         {
@@ -306,6 +316,7 @@ namespace ECHLabs.Runtime.Demo
             Running = false;
             fastForward = false;
             paused = false;
+            held = false;
             Time.timeScale = 1f;
             Speech.Stop();
             session.hands?.StopAll();

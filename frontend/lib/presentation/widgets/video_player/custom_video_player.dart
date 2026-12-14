@@ -16,6 +16,7 @@ import 'package:excellencecoachinghub/models/lesson_video.dart';
 import 'package:excellencecoachinghub/presentation/widgets/video_player/video_checkpoints.dart';
 import 'package:excellencecoachinghub/presentation/widgets/video_player/video_playback_requests.dart';
 import 'dart:io';
+import 'video_watermark.dart';
 import 'dart:async';
 
 class CustomVideoPlayer extends StatefulWidget {
@@ -358,6 +359,8 @@ class _CustomVideoPlayerState extends State<CustomVideoPlayer> {
         autoPlay: false,
         looping: false,
         showControls: true,
+        // ECH logo watermark, drawn inline and in full screen.
+        overlay: const VideoWatermarkLayer(),
         // Left at the default on purpose: with allowedScreenSleep: false Chewie
         // disables the wakelock when it leaves full screen, which would let the
         // screen sleep while the video keeps playing inline. _wakelock owns it.
@@ -953,6 +956,8 @@ class _CustomVideoPlayerState extends State<CustomVideoPlayer> {
               controller: _mkVideoController!,
               fit: BoxFit.contain,
               fill: Colors.black,
+              // Default controls + the ECH logo; media_kit's full screen uses these too.
+              controls: _mkControlsWithWatermark,
             ),
             if (_isOffline && (widget.videoUrl?.startsWith('http') ?? false || kIsWeb))
               _buildErrorPlaceholder(
@@ -1119,6 +1124,11 @@ class _CustomVideoPlayerState extends State<CustomVideoPlayer> {
       ),
     );
   }
+
+  static Widget _mkControlsWithWatermark(mkv.VideoState state) => Stack(
+        fit: StackFit.expand,
+        children: [mkv.AdaptiveVideoControls(state), const VideoWatermark()],
+      );
 
   void _toggleFullscreen() {
     if (widget.onFullScreen != null) {

@@ -12,7 +12,7 @@
  */
 const { ARCH, num, sel } = require('./dsl');
 const general = require('./general');
-const { SOLUTIONS } = require('./chemicals');
+const { EMPTY, SOLUTIONS } = require('./chemicals');
 
 const { C, B, P, N } = general;
 const LISTS = [general.ITEMS, require('./chemistry').ITEMS, require('./biology').ITEMS, require('./physics').ITEMS, require('./nursing').ITEMS];
@@ -44,7 +44,7 @@ function vesselParams(it) {
   const cap = it.capacityMl || 250;
   const def = it.init && it.init.volume != null ? it.init.volume : Math.round(cap * 0.4);
   return [
-    sel('solution', 'Contains', SOLUTIONS, (it.init && it.init.solution) || 'water'),
+    sel('solution', 'Contains', [EMPTY, ...SOLUTIONS], (it.init && it.init.solution) || 'empty'),
     num('conc', 'Concentration', 'mol/dm³', 0.01, 2, 0.1, 0.01),
     num('volume', 'Volume', 'mL', 0, cap, Math.min(def, cap), cap <= 25 ? 0.5 : 1),
     num('temperature', 'Starting temperature', '°C', 0, 90, 20, 1),

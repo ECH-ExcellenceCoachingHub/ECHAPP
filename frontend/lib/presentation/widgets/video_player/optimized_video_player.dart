@@ -9,6 +9,7 @@ import 'package:excellencecoachinghub/utils/screen_wakelock.dart';
 import 'package:excellencecoachinghub/models/lesson_video.dart';
 import 'package:excellencecoachinghub/presentation/widgets/video_player/video_checkpoints.dart';
 import 'package:excellencecoachinghub/presentation/widgets/video_player/video_playback_requests.dart';
+import 'video_watermark.dart';
 import 'dart:async';
 
 class OptimizedVideoPlayer extends StatefulWidget {
@@ -226,6 +227,8 @@ class _OptimizedVideoPlayerState extends State<OptimizedVideoPlayer> {
       looping: false,
       aspectRatio: widget.aspectRatio,
       fit: BoxFit.contain,
+      // ECH logo watermark, drawn inline and in full screen.
+      overlay: const VideoWatermarkLayer(),
       controlsConfiguration: BetterPlayerControlsConfiguration(
         enablePlayPause: true,
         enableMute: true,

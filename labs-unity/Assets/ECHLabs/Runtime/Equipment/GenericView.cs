@@ -103,7 +103,7 @@ namespace ECHLabs.Runtime.Equipment
         {
             if (autoDisplayTried || display || World == null) return;
             autoDisplayTried = true;
-            if (!Inventory.IsArchetype(Type) || !World.Equipment.TryGetValue(EquipmentId, out var st) || !st.ContainsKey("display")) return;
+            if (!Inventory.IsArchetype(Type) || !World.Equipment.TryGetValue(EquipmentId, out var st) || !(st.ContainsKey("display") || st.ContainsKey("clock"))) return;
             var go = new GameObject("Readout");
             go.transform.SetParent(transform, false);
             var b = EquipmentGeometry.BoundsOf(this);
@@ -133,7 +133,7 @@ namespace ECHLabs.Runtime.Equipment
             {
                 var cam = Camera.main;
                 if (cam) autoDisplay.rotation = Quaternion.LookRotation(autoDisplay.position - cam.transform.position, Vector3.up);
-                autoDisplay.gameObject.SetActive(!string.IsNullOrEmpty(Str("display")));
+                autoDisplay.gameObject.SetActive(!string.IsNullOrEmpty(Str("display")) || !string.IsNullOrEmpty(Str("clock")));
             }
             if (display)
             {
@@ -146,6 +146,9 @@ namespace ECHLabs.Runtime.Equipment
                     "battery" => Fmt(Num("emfV"), "0.#") + " V",
                     _ => Str("display") ?? display.text, // inventory items publish what their screen shows
                 };
+                // Patients and cultures run on a fast clock: always say how fast.
+                string clock = Str("clock");
+                if (!string.IsNullOrEmpty(clock)) display.text = string.IsNullOrEmpty(display.text) ? clock : display.text + "\n<size=70%>" + clock + "</size>";
             }
             if (glow || glowLight)
             {

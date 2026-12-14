@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ECHLabs.Core;
+using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEngine;
 
@@ -116,7 +117,8 @@ namespace ECHLabs.Runtime.Equipment
                 range = new ValueRange
                 {
                     Min = min, Max = max, Step = (float)it.RangeNumber("step", 1), Default = (float)Num(it.Arch == "optics" ? "angleDeg" : "setting", it.RangeNumber("default", min)),
-                    Unit = (string)it.Range["unit"] ?? "", Label = (string)it.Range["label"] ?? "Setting", Live = true,
+                    Unit = (string)it.Range["unit"] ?? "", Label = (string)it.Range["label"] ?? "Setting",
+                    Live = !(it.Range["live"] is JValue lv && lv.Type == JTokenType.Boolean && !(bool)lv), // e.g. hand-wash time: one action, not a dial
                 };
                 return true;
             }

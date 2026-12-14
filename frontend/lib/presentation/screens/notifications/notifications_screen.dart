@@ -7,6 +7,7 @@ import 'package:excellencecoachinghub/models/notification.dart' as app_notificat
 import 'package:excellencecoachinghub/utils/responsive_utils.dart';
 import 'package:excellencecoachinghub/l10n/app_localizations.dart';
 import 'package:excellencecoachinghub/presentation/widgets/eexams_section.dart';
+import 'package:excellencecoachinghub/widgets/app_update_gate.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -622,6 +623,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   }
 
   void _handleNotificationAction(app_notification.Notification notification) {
+    if (notification.data?['type'] == 'app_update') {
+      AppUpdateService.instance.openStoreForThisDevice();
+      return;
+    }
     switch (notification.type) {
       case 'payment':
         context.push('/payments/history');

@@ -179,7 +179,64 @@ namespace ECHLabs.Runtime.Interaction
             CancelPending();
             if (!src) return;
             if (receiver == src) receiver = null;
+            if (intent == IntentType.Pour && receiver && src.World != null && AskAmount(src, receiver)) return;
+            if (intent == IntentType.Connect && receiver && src.World != null && AskJoin(src, receiver)) return;
             Perform(Intent.Of(intent, src.EquipmentId, receiver ? receiver.EquipmentId : null), src, receiver);
+        }
+
+        /// <summary>
+        /// Pouring / adding: the student chooses how much (mL, g or drops) before anything moves —
+        /// at most what the source holds and what still fits in the receiver.
+        /// </summary>
+        bool AskAmount(EquipmentView src, EquipmentView receiver)
+        {
+            var choice = Materials.PourAmount(src.World, src.EquipmentId, receiver.EquipmentId);
+            if (choice == null) return false;
+            double def = choice.Default;
+            // Guided steps that ask for a particular amount start the slider there.
+            var step = currentStep();
+            var want = guided && step?.Expect != null && step.Expect.Target == src.EquipmentId ? step.Expect.Value : null;
+            if (want != null && (want.Min.HasValue || want.Max.HasValue))
+                def = ((want.Min ?? want.Max.Value) + (want.Max ?? want.Min.Value)) / 2 / choice.ToValue;
+            var range = new ValueRange
+            {
+                Min = (float)choice.Min, Max = (float)choice.Max, Step = (float)choice.Step,
+                Default = (float)Math.Min(Math.Max(def, choice.Min), choice.Max),
+                Unit = choice.Unit, Label = $"{choice.Label} into the {receiver.Label}", Live = false,
+            };
+            string verb = choice.Unit == "g" ? "Add" : choice.Unit == "drops" ? "Add drops" : choice.Label.StartsWith("Volume to draw") ? "Draw up" : "Pour";
+            string note = choice.ReceiverFull ? $"The {receiver.Label} is already full — it will overflow." : null;
+            receiver.SetHighlight(true);
+            hud.ShowValue(src.Label, range, null, v =>
+            {
+                receiver.SetHighlight(false);
+                Perform(Intent.Of(IntentType.Pour, src.EquipmentId, receiver.EquipmentId, Math.Round(v * choice.ToValue, 4)), src, receiver);
+            }, verb, note);
+            return true;
+        }
+
+        /// <summary>
+        /// Wiring one component to another: in series with it (same branch, same current) or
+        /// across it (in parallel, same voltage). Meters keep their own meaning (ammeter in series,
+        /// voltmeter across), so they are not asked.
+        /// </summary>
+        bool AskJoin(EquipmentView src, EquipmentView receiver)
+        {
+            if (!CircuitBoardLogic.IsElement(src.World, src.EquipmentId) || !CircuitBoardLogic.IsElement(src.World, receiver.EquipmentId)) return false;
+            // A guided step that asks for exactly this connection is not interrupted.
+            var step = currentStep();
+            if (guided && step?.Expect != null && step.Expect.Target == src.EquipmentId && step.Expect.Into == receiver.EquipmentId) return false;
+            receiver.SetHighlight(true);
+            hud.ShowChoice($"Connect the {src.Label}", $"How should the {src.Label} join the {receiver.Label}?", new[]
+            {
+                ("In parallel (across it)", "Side by side: both get the same voltage; the current splits."),
+                ("In series (in its branch)", "One after the other: the same current flows through both."),
+            }, k =>
+            {
+                receiver.SetHighlight(false);
+                Perform(Intent.Of(IntentType.Connect, src.EquipmentId, receiver.EquipmentId, null, k == 0 ? "parallel" : "series"), src, receiver);
+            });
+            return true;
         }
 
         /// <summary>

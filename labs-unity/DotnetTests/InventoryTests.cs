@@ -291,16 +291,16 @@ public class InventoryTests
         EnsureLoaded();
         var w = new LabWorld(Def("NursingLab", "guided", ("p", "patient_manikin", new { condition = "sepsis" }), ("can", "iv_cannula", null), ("bag", "iv_fluid_bag", new { fluid = "NS", volume = 1000 }), ("stand", "iv_stand", null)), 4);
         Run(w, 10);
-        double hr0 = w.Num("p", "hr");
+        double hr0 = w.Num("p", "hr"), sbp0 = w.Num("p", "sbp");
         w.Apply(Intent.Of(IntentType.Connect, "can", "p"));
         w.Apply(Intent.Of(IntentType.Grab, "bag", "stand"));
         w.Apply(Intent.Of(IntentType.Connect, "bag", "p"));
         w.Apply(Intent.Of(IntentType.Rotate, "bag", null, 999));
         w.Apply(Intent.Of(IntentType.Toggle, "bag"));
-        Run(w, 30);
-        Assert.True(w.Num("p", "fluidInMl") > 500);
+        Run(w, 70); // 999 mL/h for 70 ward minutes: the whole 1 L bag (real rate, no hidden speed-up)
+        Assert.True(w.Num("p", "fluidInMl") > 990, $"{w.Num("p", "fluidInMl")}");
         Assert.True(w.Num("p", "hr") < hr0 - 5, $"hr {hr0} → {w.Num("p", "hr")}");
-        Assert.True(w.Num("p", "sbp") > 100);
+        Assert.True(w.Num("p", "sbp") > sbp0 + 4, $"sbp {sbp0} → {w.Num("p", "sbp")}");
     }
 
     // ─── New chemistry ───────────────────────────────────────────────────

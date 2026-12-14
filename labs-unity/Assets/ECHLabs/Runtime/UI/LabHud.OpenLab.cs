@@ -26,6 +26,7 @@ namespace ECHLabs.Runtime.UI
         Func<IEnumerable<(string id, string label)>> benchItems;
         string storeSection, storeSearch = "", notebookTab = "readings";
 
+        bool finishAsked;
         public bool StoreOpen => storePanel != null && !storePanel.ClassListContains("hidden");
 
         void BuildOpenLab()
@@ -196,10 +197,18 @@ namespace ECHLabs.Runtime.UI
             Btn("‹ Back", () => RenderStore(), back, "btn", "small");
             back.Add(new Label(it.Title).With("step-title", "grow"));
             if (!string.IsNullOrEmpty(it.Desc)) c.Add(new Label(it.Desc).With("step-text"));
+            // "Empty (clean and dry)": how much / how strong / how warm do not apply.
+            var contentsOnly = new List<VisualElement>();
+            void UpdateEmpty()
+            {
+                bool empty = choices.TryGetValue("solution", out var sol) && sol.Type == JTokenType.String && (string)sol == Materials.Empty;
+                foreach (var b in contentsOnly) b.style.display = empty ? DisplayStyle.None : DisplayStyle.Flex;
+            }
             foreach (var p in it.Params)
             {
                 string key = (string)p["key"], label = (string)p["label"] ?? key, unit = (string)p["unit"] ?? "";
                 var box = El("store-param", c);
+                if (key == "conc" || key == "volume" || key == "temperature") contentsOnly.Add(box);
                 box.Add(new Label(label.ToUpperInvariant()).With("tiny", "muted", "bold"));
                 if ((string)p["type"] == "select" && p["options"] is JArray opts)
                 {
@@ -217,6 +226,7 @@ namespace ECHLabs.Runtime.UI
                         {
                             choices[key] = v.DeepClone();
                             foreach (var (bb, vv) in buttons) bb.EnableInClassList("btn-suggested", JToken.DeepEquals(vv, choices[key]));
+                            UpdateEmpty();
                         };
                         b.userData = (Action)(() => { choices[key] = v.DeepClone(); foreach (var (bb, vv) in buttons) bb.EnableInClassList("btn-suggested", JToken.DeepEquals(vv, choices[key])); });
                         b.EnableInClassList("btn-suggested", choices.TryGetValue(key, out var cur) && JToken.DeepEquals(cur, v));
@@ -243,6 +253,7 @@ namespace ECHLabs.Runtime.UI
                     Set(val);
                 }
             }
+            UpdateEmpty();
             var go = El("row", c);
             go.style.justifyContent = Justify.FlexEnd;
             Btn("Take it to my bench", () => Take(type, choices), go, "btn", "btn-primary");
@@ -409,14 +420,15 @@ namespace ECHLabs.Runtime.UI
             HideStore(); HideNotebook();
             quizPanel.Clear();
             IsBlockingModal = true;
+            finishAsked = true;
             quizPanel.Add(new Label("FINISH THE LAB?").With("tiny", "emerald", "bold"));
             var nb = openLab?.Notebook;
             string missing = nb == null ? "" : string.IsNullOrWhiteSpace(nb.Conclusion) || nb.Conclusion.Length < 10 ? "You haven't written a conclusion yet — it counts towards your score." : nb.Readings.Count + nb.Notes.Count == 0 ? "Your notebook is empty — record some readings or notes first." : "Your notebook will be handed in to your teacher.";
             quizPanel.Add(new Label(missing).With("quiz-prompt"));
             var row = El("row", quizPanel);
-            Btn("Keep working", () => { quizPanel.AddToClassList("hidden"); IsBlockingModal = false; }, row, "btn", "grow");
-            if (nb != null && (string.IsNullOrWhiteSpace(nb.Conclusion) || nb.Conclusion.Length < 10)) Btn("Write conclusion", () => { quizPanel.AddToClassList("hidden"); IsBlockingModal = false; notebookTab = "conclusion"; ShowNotebook(); }, row, "btn", "btn-blue", "grow");
-            Btn("Finish", () => { quizPanel.AddToClassList("hidden"); IsBlockingModal = false; finish(); }, row, "btn", "btn-primary", "grow");
+            Btn("Keep working", () => { quizPanel.AddToClassList("hidden"); IsBlockingModal = false; finishAsked = false; }, row, "btn", "grow");
+            if (nb != null && (string.IsNullOrWhiteSpace(nb.Conclusion) || nb.Conclusion.Length < 10)) Btn("Write conclusion", () => { quizPanel.AddToClassList("hidden"); IsBlockingModal = false; finishAsked = false; notebookTab = "conclusion"; ShowNotebook(); }, row, "btn", "btn-blue", "grow");
+            Btn("Finish", () => { quizPanel.AddToClassList("hidden"); IsBlockingModal = false; finishAsked = false; finish(); }, row, "btn", "btn-primary", "grow");
             quizPanel.RemoveFromClassList("hidden");
         }
 

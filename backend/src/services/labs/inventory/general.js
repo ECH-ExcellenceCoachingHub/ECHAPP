@@ -23,8 +23,8 @@ const EXISTING = {
   solid_jar: { section: 'Solids', labs: [C, B, P], desc: 'Jar of a solid or food sample with its own spatula.' },
   dropper_bottle: { section: 'Indicators & test reagents', labs: [C, B], desc: 'Dropping bottle of a reagent or indicator (≈1 mL per use).' },
   indicator: { section: 'Indicators & test reagents', labs: [C], desc: 'Acid–base indicator for titrations.' },
-  funnel: { section: 'Glassware', labs: [C], desc: 'Fill a burette without spilling.' },
-  white_tile: { section: 'Clamps & supports', labs: [C, B], desc: 'Makes colour changes easy to see.' },
+  funnel: { section: 'Glassware', labs: [C, B], desc: 'Fill a burette without spilling.' },
+  white_tile: { section: 'Clamps & supports', labs: [C, B, P], desc: 'Makes colour changes easy to see.' },
   retort_stand: { section: 'Clamps & supports', labs: [C, B, P], desc: 'Stand, boss and clamp to hold apparatus.' },
   splint: { section: 'Gas & reactions', labs: [C, B], desc: 'Lit or glowing splint to test for hydrogen and oxygen.' },
   delivery_tube: { section: 'Gas & reactions', labs: [C, B], desc: 'Bung and tube to lead a gas into another container.' },
@@ -82,6 +82,11 @@ const ITEMS = [
   { type: 'eye_wash', title: 'Eye-wash bottle', section: 'Safety equipment', labs: [C, B, N], arch: 'tool', small: true, desc: 'Sterile saline to rinse an eye for at least 10 minutes.', model: M.bottle(0.17, 0.035, 'green', 'white', { liquid: false, label: 'EYE WASH' }) },
   { type: 'spill_kit', title: 'Chemical spill kit', section: 'Safety equipment', labs: [C, B], arch: 'tool', desc: 'Absorbent and neutraliser for spills.', model: M.custom([['box', [0.3, 0.25, 0.2], 'yellow', [0, 0.125, 0], null, 0.01], ['text', 'SPILL KIT', [0, 0.17, -0.101], 0.3, '#111111']], [0, 0.25, 0], [0, 0.125, 0], 0.6) },
   { type: 'first_aid_kit', title: 'First-aid kit', section: 'Safety equipment', labs: [C, B, P, N], arch: 'tool', desc: 'Plasters, dressings, eye pads and burn gel.', model: M.custom([['box', [0.26, 0.17, 0.09], 'green', [0, 0.085, 0], null, 0.012], ['box', [0.05, 0.015, 0.002], 'white', [0, 0.1, -0.046]], ['box', [0.015, 0.05, 0.002], 'white', [0, 0.1, -0.046]], ['box', [0.08, 0.02, 0.02], 'black', [0, 0.18, 0]]], [0, 0.17, 0], [0, 0.085, 0], 0.5) },
+  // ── Bench basics (every lab) ──
+  { type: 'white_paper', title: 'White paper (A4 sheet)', section: 'Clamps & supports', labs: [C, B, P, N], arch: 'support', small: true, desc: 'Put it under a flask to see colour changes, trace light rays, or tip crystals onto it.', model: M.slab(0.21, 0.001, 0.297, 'paper') },
+  { type: 'ruler_30', title: 'Ruler (30 cm)', section: 'Measuring', labs: [C, B, P, N], arch: 'tool', small: true, desc: 'Measures lengths to the nearest millimetre.', sim: { kind: 'ruler' }, model: M.custom([['box', [0.32, 0.003, 0.03], 'clear', [0, 0.0015, 0]], ['text', '0   5   10   15   20   25   30', [0, 0.0032, 0.006], 0.05, '#111111', [90, 0, 0]]], [0, 0.003, 0], [0, 0.0015, 0], 0.35) },
+  { type: 'bench_mat', title: 'Absorbent bench mat', section: 'Clamps & supports', labs: [C, B, P, N], arch: 'support', desc: 'Soaks up small spills — work on it with chemicals, stains and body fluids.', model: M.slab(0.4, 0.003, 0.3, 'white') },
+  { type: 'light_proof_box', title: 'Light-proof box (black cloth cover)', section: 'Clamps & supports', labs: [C, B, P], arch: 'support', desc: 'Put things inside to keep them in the dark: leaves for the dark control, an LDR or solar cell at 0 lux, seeds germinating in darkness.', sim: { dark: true }, model: M.custom([['box', [0.3, 0.004, 0.24], 'graphite', [0, 0.002, 0]], ['shell', [0, 0, 0.15, 0, 0.15, 0.22], 0.004, 'graphite']], [0, 0.22, 0], [0, 0.01, 0], 0.4) },
   { type: 'safety_screen', title: 'Safety screen', section: 'Safety equipment', labs: [C, P], arch: 'support', desc: 'Clear shield between you and a vigorous reaction.', model: M.custom([['box', [0.5, 0.4, 0.006], 'clear', [0, 0.2, 0]], ['box', [0.5, 0.02, 0.12], 'graphite', [0, 0.01, 0]]], [0, 0.02, -0.08], [0, 0.2, 0], 0.8) },
 ];
 
