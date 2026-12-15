@@ -1,4 +1,8 @@
+const mongoose = require('mongoose');
 const User = require('../models/User');
+// Registered for the school/class names on the Students list.
+require('../models/School');
+require('../models/Classroom');
 const Course = require('../models/Course');
 const Enrollment = require('../models/Enrollment');
 const Payment = require('../models/Payment');
@@ -15,6 +19,27 @@ const { describe: describeAdminLimits } = require('../services/adminLimits.servi
 // Helper function to escape special regex characters
 const escapeRegex = (string) => {
   return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+};
+
+// Firebase returns at most 1000 users per listUsers() call. Walk every page,
+// otherwise anything past the first 1000 accounts silently disappears.
+const listAllFirebaseUsers = async () => {
+  const users = [];
+  let pageToken;
+  do {
+    const page = await admin.auth().listUsers(1000, pageToken);
+    users.push(...page.users);
+    pageToken = page.pageToken;
+  } while (pageToken);
+  return users;
+};
+
+// Admin screens may pass either a MongoDB id or a Firebase uid.
+const findUserByAnyId = async (id, select) => {
+  let user = null;
+  if (/^[a-f0-9]{24}$/i.test(String(id))) user = await User.findById(id).select(select || '');
+  if (!user) user = await User.findOne({ firebaseUid: id }).select(select || '');
+  return user;
 };
 
 // Sync Firebase user to MongoDB
@@ -101,144 +126,58 @@ const deleteUserSync = async (req, res) => {
   }
 };
 
-// Get all students from Firebase with MongoDB backup
+// Students list for the admin dashboard. MongoDB is the single source: every
+// app user (Firebase sign-in, school PIN sign-in, parent) has a Mongo record,
+// and paging happens in the database, so the list never stops at Firebase's
+// 1000-user page. Query: page, limit, search (name/email/phone/student code),
+// type=school|private, schoolId, classroomId.
 const getStudents = async (req, res) => {
   try {
-    const { page = 1, limit = 20, search, source = 'firebase' } = req.query;
-    
-    if (source === 'firebase') {
-      // Fetch from Firebase
-      let firebaseUsers = [];
-      let total = 0;
-      
-      try {
-        // Get all users from Firebase
-        const userList = await admin.auth().listUsers();
-        let filteredUsers = userList.users.filter(user => 
-          user.customClaims?.role !== 'admin'
-        );
-        
-        // Apply search filter (name, email, or phone)
-        if (search) {
-          const searchLower = search.toLowerCase();
-          filteredUsers = filteredUsers.filter(user => 
-            (user.displayName?.toLowerCase().includes(searchLower) ||
-             user.email?.toLowerCase().includes(searchLower) ||
-             user.phoneNumber?.toLowerCase().includes(searchLower))
-          );
-        }
-        
-        total = filteredUsers.length;
-        
-        // Apply pagination
-        const startIndex = (page - 1) * limit;
-        const endIndex = startIndex + parseInt(limit);
-        const paginatedUsers = filteredUsers.slice(startIndex, endIndex);
-        
-        // Transform Firebase users to match our format
-        firebaseUsers = paginatedUsers.map(user => ({
-          id: user.uid,
-          firebaseUid: user.uid,
-          fullName: user.displayName || 'Unknown User',
-          email: user.email || 'No email',
-          phone: user.phoneNumber,
-          role: user.customClaims?.role || 'student',
-          provider: user.providerData[0]?.providerId || 'unknown',
-          createdAt: user.metadata.creationTime ? 
-            new Date(user.metadata.creationTime) : new Date(),
-          lastLogin: user.metadata.lastSignInTime ? 
-            new Date(user.metadata.lastSignInTime) : null,
-          emailVerified: user.emailVerified,
-          disabled: user.disabled
-        }));
-        
-        sendSuccess(res, {
-          students: firebaseUsers,
-          totalPages: Math.ceil(total / limit),
-          currentPage: Number(page),
-          total,
-          source: 'firebase'
-        }, 'Students retrieved from Firebase successfully');
-        
-      } catch (firebaseError) {
-        console.error('Firebase error, falling back to MongoDB:', firebaseError.message);
-        // Fallback to MongoDB
-        const filter = { role: 'student' };
-        
-        if (search) {
-          const escapedSearch = escapeRegex(search);
-          filter.$or = [
-            { fullName: { $regex: escapedSearch, $options: 'i' } },
-            { email: { $regex: escapedSearch, $options: 'i' } },
-            { phone: { $regex: escapedSearch, $options: 'i' } }
-          ];
-        }
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const { search, type, schoolId, classroomId } = req.query;
 
-        const students = await User.find(filter)
-          .select('-password')
-          .limit(limit * 1)
-          .skip((page - 1) * limit)
-          .sort({ createdAt: -1 });
-
-        // Map isActive (MongoDB) to disabled (Firebase)
-        const mappedStudents = students.map(user => {
-          const userObj = user.toObject();
-          return {
-            ...userObj,
-            id: userObj._id,
-            disabled: userObj.isActive === false
-          };
-        });
-
-        const total = await User.countDocuments(filter);
-
-        sendSuccess(res, {
-          students: mappedStudents,
-          totalPages: Math.ceil(total / limit),
-          currentPage: Number(page),
-          total,
-          source: 'mongodb-fallback'
-        }, 'Students retrieved from MongoDB (fallback)');
-      }
-    } else {
-      // Original MongoDB approach
-      const filter = { role: 'student' };
-
-      if (search) {
-        const escapedSearch = escapeRegex(search);
-        filter.$or = [
-          { fullName: { $regex: escapedSearch, $options: 'i' } },
-          { email: { $regex: escapedSearch, $options: 'i' } },
-          { phone: { $regex: escapedSearch, $options: 'i' } }
-        ];
-      }
-
-      const students = await User.find(filter)
-        .select('-password')
-        .limit(limit * 1)
-        .skip((page - 1) * limit)
-        .sort({ createdAt: -1 });
-      
-      // Map isActive (MongoDB) to disabled (Firebase)
-      const mappedStudents = students.map(user => {
-        const userObj = user.toObject();
-        return {
-          ...userObj,
-          id: userObj._id,
-          disabled: userObj.isActive === false
-        };
-      });
-      
-      const total = await User.countDocuments(filter);
-      
-      sendSuccess(res, {
-        students: mappedStudents,
-        totalPages: Math.ceil(total / limit),
-        currentPage: Number(page),
-        total,
-        source: 'mongodb'
-      }, 'Students retrieved from MongoDB');
+    const filter = { role: 'student' };
+    const term = typeof search === 'string' ? search.trim() : '';
+    if (term) {
+      const rx = { $regex: escapeRegex(term), $options: 'i' };
+      filter.$or = [{ fullName: rx }, { email: rx }, { phone: rx }, { studentCode: rx }];
     }
+    if (type === 'school') filter.schoolId = { $ne: null };
+    else if (type === 'private') filter.schoolId = null; // also matches a missing field
+    if (schoolId && mongoose.Types.ObjectId.isValid(schoolId)) filter.schoolId = schoolId;
+    if (classroomId && mongoose.Types.ObjectId.isValid(classroomId)) filter.classroomId = classroomId;
+
+    const [students, total] = await Promise.all([
+      User.find(filter)
+        .select('-password -resetPasswordToken -resetPasswordExpires -fcmToken')
+        .populate('schoolId', 'name')
+        .populate('classroomId', 'name')
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      User.countDocuments(filter),
+    ]);
+
+    const mapped = students.map((u) => ({
+      ...u,
+      id: u._id,
+      // Keep schoolId/classroomId as plain ids (the app parses them as strings).
+      schoolId: u.schoolId?._id || u.schoolId || null,
+      classroomId: u.classroomId?._id || u.classroomId || null,
+      schoolName: u.schoolId?.name || null,
+      className: u.classroomId?.name || null,
+      disabled: u.isActive === false,
+    }));
+
+    sendSuccess(res, {
+      students: mapped,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      currentPage: page,
+      total,
+      source: 'mongodb',
+    }, 'Students retrieved successfully');
   } catch (error) {
     sendError(res, 'Failed to retrieve students', 500, error.message);
   }
@@ -251,7 +190,7 @@ const getAdmins = async (req, res) => {
     
     if (source === 'firebase') {
       try {
-        const userList = await admin.auth().listUsers();
+        const userList = { users: await listAllFirebaseUsers() };
         let filteredUsers = userList.users.filter(user => 
           user.customClaims?.role === 'admin'
         );
@@ -516,7 +455,7 @@ const manualSyncAllUsers = async (req, res) => {
     console.log('Manual user sync initiated');
     
     // Get all users from Firebase
-    const userList = await admin.auth().listUsers();
+    const userList = { users: await listAllFirebaseUsers() };
     
     // Filter out admin users
     const studentUsers = userList.users.filter(userRecord => userRecord.customClaims?.role !== 'admin');
@@ -549,13 +488,14 @@ const manualSyncAllUsers = async (req, res) => {
           let user = await User.findOne({ firebaseUid: userRecord.uid });
           
           if (user) {
-            // Update existing user
-            user.fullName = userData.fullName;
-            user.email = userData.email;
-            user.phone = userData.phone;
-            user.role = userData.role;
-            user.lastLogin = new Date();
-            await user.save();
+            // Existing user: only fill in what MongoDB is missing. Never
+            // overwrite the role (school admins, teachers and parents often
+            // have no Firebase claim and would be demoted to student), and
+            // don't pretend the user signed in.
+            if (userRecord.displayName && !user.fullName) user.fullName = userRecord.displayName;
+            if (userRecord.email && !user.email) user.email = userRecord.email;
+            if (userRecord.phoneNumber && !user.phone) user.phone = userRecord.phoneNumber;
+            if (user.isModified()) await user.save();
           } else {
             // Create new user
             await User.create({
@@ -797,16 +737,9 @@ const getStudentDetail = async (req, res) => {
 // Get student analytics data
 const getStudentAnalytics = async (req, res) => {
   try {
-    // Get total students from both Firebase and MongoDB
-    const firebaseUsers = await admin.auth().listUsers();
-    const mongoUsers = await User.countDocuments({ role: 'student' });
-    
-    // Count Firebase users excluding admins
-    const firebaseStudentCount = firebaseUsers.users.filter(user => 
-      user.customClaims?.role !== 'admin'
-    ).length;
-    
-    const totalStudents = firebaseStudentCount + mongoUsers;
+    // Every student has a MongoDB record, so count there only. (Adding the
+    // Firebase count on top counted the same people twice.)
+    const totalStudents = await User.countDocuments({ role: 'student' });
     
     // Get active students (those who logged in recently)
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -1343,28 +1276,28 @@ const toggleStudentStatus = async (req, res) => {
       return sendError(res, 'Status (disabled) is required and must be a boolean', 400);
     }
     
-    // First, try to update in Firebase
+    // The list sends MongoDB ids; Firebase needs the account's uid.
+    let mongoUser = null;
+    try {
+      mongoUser = await findUserByAnyId(id);
+    } catch (lookupError) {
+      console.log(`MongoDB lookup for ${id} failed:`, lookupError.message);
+    }
+    const firebaseUid = mongoUser?.firebaseUid || id;
+
     let firebaseUpdated = false;
     try {
-      await admin.auth().updateUser(id, { disabled });
+      await admin.auth().updateUser(firebaseUid, { disabled });
       firebaseUpdated = true;
-      console.log(`Firebase user ${id} ${disabled ? 'disabled' : 'enabled'} successfully`);
+      console.log(`Firebase user ${firebaseUid} ${disabled ? 'disabled' : 'enabled'} successfully`);
     } catch (firebaseError) {
-      console.log(`Firebase user ${id} not found or update failed:`, firebaseError.message);
+      console.log(`Firebase user ${firebaseUid} not found or update failed:`, firebaseError.message);
     }
-    
+
     // Update in MongoDB if possible
     let mongoUpdated = false;
-    let mongoUser = null;
-    
+
     try {
-      // First try to find by MongoDB ObjectId
-      mongoUser = await User.findById(id);
-      if (!mongoUser) {
-        // If that fails, try to find by firebaseUid
-        mongoUser = await User.findOne({ firebaseUid: id });
-      }
-      
       if (mongoUser) {
         // Update the isActive field in MongoDB to match Firebase's disabled status
         // Firebase disabled: true means MongoDB isActive: false
@@ -1576,34 +1509,20 @@ const deleteStudent = async (req, res) => {
     let deletedUserData = null;
     let mongoUser = null;
     
+    // Find the MongoDB record first (the list sends MongoDB ids), so the
+    // Firebase account is deleted by its real uid and can't sign back in.
+    mongoUser = await findUserByAnyId(id, '-password');
+    const firebaseUid = mongoUser?.firebaseUid || id;
+
     try {
-      // Try to delete from Firebase
-      await admin.auth().deleteUser(id);
+      await admin.auth().deleteUser(firebaseUid);
       firebaseDeleted = true;
-      console.log(`Firebase user ${id} deleted successfully`);
+      console.log(`Firebase user ${firebaseUid} deleted successfully`);
     } catch (firebaseError) {
-      console.log(`Firebase user ${id} not found or deletion failed:`, firebaseError.message);
+      console.log(`Firebase user ${firebaseUid} not found or deletion failed:`, firebaseError.message);
       // Continue with MongoDB deletion
     }
-    
-    // Find the user in MongoDB to get complete data before deletion
-    // First try to find by MongoDB ObjectId
-    try {
-      mongoUser = await User.findById(id).select('-password');
-    } catch (mongoError) {
-      // If that fails, try to find by firebaseUid
-      if (mongoError.name === 'CastError') {
-        mongoUser = await User.findOne({ firebaseUid: id }).select('-password');
-      } else {
-        throw mongoError;
-      }
-    }
-    
-    // If not found by ObjectId, try finding by firebaseUid
-    if (!mongoUser) {
-      mongoUser = await User.findOne({ firebaseUid: id }).select('-password');
-    }
-    
+
     if (mongoUser) {
       deletedUserData = {
         id: mongoUser._id,

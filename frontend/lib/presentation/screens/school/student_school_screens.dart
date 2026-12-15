@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../services/api/school_service.dart';
+import '../../../services/infrastructure/api_client.dart';
 import '../../../services/api/eexams_service.dart';
 import '../../widgets/eexams_section.dart';
 import '../../../widgets/forms/password_field.dart';
@@ -653,11 +654,14 @@ class _SectionLabel extends StatelessWidget {
 /// Students open school courses only at school: when today's courses are not
 /// open yet, the school internet opens them, otherwise the class code does.
 /// Parents ([asParent]) open their child's courses anywhere, on their one phone.
-Future<void> openClassCourse(BuildContext context, Map<String, dynamic> course, bool paid, {bool asParent = false}) async {
+/// [forStudentId]: the child a parent is studying for, so the time and the
+/// lessons count on the child's own progress.
+Future<void> openClassCourse(BuildContext context, Map<String, dynamic> course, bool paid, {bool asParent = false, String? forStudentId}) async {
   if (!paid) {
     showSnack(context, 'Your school has not paid this term yet.', error: true);
     return;
   }
+  ApiClient.studyingForStudentId = asParent ? forStudentId : null;
   if (!asParent && !SchoolService.coursesOpenNow) {
     // On the school internet no code is needed.
     try {
@@ -1243,7 +1247,7 @@ class StudentOverviewView extends StatelessWidget {
                   scrollDirection: Axis.horizontal,
                   itemCount: courses.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 12),
-                  itemBuilder: (_, i) => SizedBox(width: 228, child: CourseCard(course: courses[i], onTap: () => openClassCourse(context, courses[i], paid, asParent: true))),
+                  itemBuilder: (_, i) => SizedBox(width: 228, child: CourseCard(course: courses[i], onTap: () => openClassCourse(context, courses[i], paid, asParent: true, forStudentId: student['id']?.toString()))),
                 ),
               );
             }
@@ -1251,7 +1255,7 @@ class StudentOverviewView extends StatelessWidget {
             final w = (c.maxWidth - (cols - 1) * 12) / cols;
             return Wrap(spacing: 12, runSpacing: 12, children: [
               for (final course in courses)
-                SizedBox(width: w, child: CourseCard(course: course, onTap: () => openClassCourse(context, course, paid, asParent: true))),
+                SizedBox(width: w, child: CourseCard(course: course, onTap: () => openClassCourse(context, course, paid, asParent: true, forStudentId: student['id']?.toString()))),
             ]);
           }),
         ),

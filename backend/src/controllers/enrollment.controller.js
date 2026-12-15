@@ -12,6 +12,7 @@ const notificationController = require('./notification.controller');
 const CertificatePDFService = require('../services/certificate_pdf_service');
 const { sendSuccess, sendError, sendNotFound } = require('../utils/response.utils');
 const { transformUrls } = require('../utils/url.utils');
+const { recordStudyTime, noteCompletedLessons } = require('../services/learning/activity.service');
 
 // Helper function to check if enrollment access has expired
 const isEnrollmentExpired = (enrollment) => {
@@ -531,6 +532,12 @@ const updateEnrollmentProgress = async (req, res) => {
 
     await enrollment.save();
 
+    // Count the lesson for reports; a parent studying at home also gives it
+    // to the child's own enrollment.
+    if (completed && !alreadyCompleted) {
+      await noteCompletedLessons(req.user, enrollment.courseId, [lessonId], req.get('X-ECH-For-Student'));
+    }
+
     // Update last active status for user
     await User.findByIdAndUpdate(userId, { lastActive: new Date() });
     
@@ -575,10 +582,12 @@ const completeSection = async (req, res) => {
     
     // Mark all lessons in this section as complete
     let addedCount = 0;
+    const addedLessonIds = [];
     sectionLessonIds.forEach(lessonId => {
       const alreadyCompleted = enrollment.completedLessons.some(id => id.toString() === lessonId);
       if (!alreadyCompleted) {
         enrollment.completedLessons.push(lessonId);
+        addedLessonIds.push(lessonId);
         addedCount++;
       }
     });
@@ -602,6 +611,7 @@ const completeSection = async (req, res) => {
     }
     
     await enrollment.save();
+    await noteCompletedLessons(req.user, enrollment.courseId, addedLessonIds, req.get('X-ECH-For-Student'));
     
     sendSuccess(res, transformUrls(enrollment), 'Section marked as completed');
   } catch (error) {
@@ -980,7 +990,25 @@ const generateCertificateManually = async (req, res) => {
   }
 };
 
+// Heartbeat from an open lesson (every minute): adds study time to the
+// learner's day for this course. Parents studying at home count for their
+// child (X-ECH-For-Student names which child).
+const recordLearningActivity = async (req, res) => {
+  try {
+    const result = await recordStudyTime(req.user, {
+      courseId: req.body.courseId,
+      lessonId: req.body.lessonId,
+      seconds: req.body.seconds,
+      forStudentId: req.get('X-ECH-For-Student') || req.body.forStudentId,
+    });
+    sendSuccess(res, result, 'Study time recorded');
+  } catch (error) {
+    sendError(res, error.status ? error.message : 'Failed to record study time', error.status || 500);
+  }
+};
+
 module.exports = {
+  recordLearningActivity,
   enrollInCourse,
   unenrollFromCourse,
   getEnrollmentStatus,

@@ -432,6 +432,8 @@ class _CustomVideoPlayerState extends State<CustomVideoPlayer> {
       _wakelock.release();
     }
 
+    videoProgressService.report(widget.videoId, position, _vpController!.value.duration);
+
     // Save progress periodically (every 5 seconds)
     if (widget.videoId != null && position.inSeconds % 5 == 0 && position.inSeconds > 0) {
       videoProgressService.saveProgress(widget.videoId!, position);
@@ -617,6 +619,7 @@ class _CustomVideoPlayerState extends State<CustomVideoPlayer> {
       _mkPlayer!.stream.position.listen((position) {
         if (attempt != _attempt) return;
         _handleCheckpoint(position);
+        videoProgressService.report(widget.videoId, position, _mkPlayer?.state.duration);
         later(() {
           setState(() => _position = position);
           if (widget.videoId != null && position.inSeconds % 5 == 0 && position.inSeconds > 0) {

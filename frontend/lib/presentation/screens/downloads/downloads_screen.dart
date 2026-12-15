@@ -706,6 +706,12 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> with TickerPr
   }
 
   void _openContent(Download download) {
+    if (!DownloadService.canOpen(download)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(DownloadService.courseDownloadsBlockedMessage)),
+      );
+      return;
+    }
     switch (download.type) {
       case DownloadType.video:
         _playVideo(download);

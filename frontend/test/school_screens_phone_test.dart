@@ -18,6 +18,7 @@ import 'package:excellencecoachinghub/presentation/screens/school_admin/sections
 import 'package:excellencecoachinghub/presentation/screens/school_admin/sections/billing_section.dart';
 import 'package:excellencecoachinghub/presentation/screens/school_admin/sections/parents_section.dart';
 import 'package:excellencecoachinghub/presentation/screens/school_admin/sections/progress_section.dart';
+import 'package:excellencecoachinghub/presentation/screens/school_admin/sections/learning_section.dart';
 import 'package:excellencecoachinghub/presentation/screens/school_admin/sections/results_section.dart';
 import 'package:excellencecoachinghub/presentation/screens/school_admin/sections/signins_section.dart';
 import 'package:excellencecoachinghub/presentation/screens/school/group_screens.dart';
@@ -62,6 +63,8 @@ class _FakeApi extends ApiClient {
       if (path.endsWith(e.key)) name = e.value;
     }
     if (RegExp(r'/students/[^/]+/report$').hasMatch(path)) name = 'student_report';
+    if (RegExp(r'/schools/[^/]+/learning$').hasMatch(path)) name = 'learning';
+    if (RegExp(r'/students/[^/]+/learning$').hasMatch(path)) name = 'student_learning';
     if (name != null) {
       // matched above
     } else if (RegExp(r'/school/teaching/assessments/[^/]+$').hasMatch(path)) {
@@ -178,6 +181,8 @@ void main() {
     'student_form': () => const StudentFormScreen(schoolId: 's1'),
     'admin_progress': () => _section(ProgressSection(c: _ctx())),
     'admin_results': () => _section(ResultsSection(c: _ctx())),
+    'admin_learning': () => _section(LearningSection(c: _ctx())),
+    'student_learning': () => StudentLearningScreen(svc: SchoolService(), schoolId: 's1', userId: 'u1', name: 'Amina Kayitesi Uwimana'),
     'admin_signins': () => _section(SignInsSection(c: _ctx())),
     'admin_parents': () => _section(ParentsSection(c: _ctx())),
     'admin_billing': () => _section(BillingSection(c: _ctx())),

@@ -1,0 +1,12 @@
+{"success":true,"message":"OK","data":{
+ "term":{"id":"t3","label":"Term 3 2026","startDate":"2026-09-08T00:00:00.000Z","endDate":"2026-12-18T00:00:00.000Z"},
+ "terms":[{"id":"t3","label":"Term 3 2026"},{"id":"t2","label":"Term 2 2026"}],
+ "range":{"from":"2026-09-08","to":"2026-12-18"},
+ "classes":[{"id":"c1","name":"S3 A"},{"id":"c2","name":"S5 MPC A"}],
+ "summary":{"students":3,"activeStudents":2,"totalSeconds":51300,"schoolSeconds":38100,"homeSeconds":13200,"averageSecondsPerStudent":17100},
+ "students":[
+  {"id":"u1","fullName":"Amina Kayitesi Uwimana","studentCode":"GHS260001","classId":"c1","className":"S3 A","coursesStarted":3,"coursesCompleted":1,"averageProgress":64,"seconds":36000,"schoolSeconds":25200,"homeSeconds":10800,"lessonsCompleted":27,"activeDays":31,"quizAverage":78.5,"quizCount":6,"lastLearningAt":"2026-12-15T08:10:00.000Z","lastActiveAt":"2026-12-15T08:10:00.000Z"},
+  {"id":"u2","fullName":"Bosco Mugisha","studentCode":"GHS260002","classId":"c1","className":"S3 A","coursesStarted":1,"coursesCompleted":0,"averageProgress":12,"seconds":15300,"schoolSeconds":12900,"homeSeconds":2400,"lessonsCompleted":4,"activeDays":9,"quizAverage":null,"quizCount":0,"lastLearningAt":"2026-12-01T10:00:00.000Z","lastActiveAt":"2026-12-01T10:00:00.000Z"},
+  {"id":"u3","fullName":"Claudine Ingabire","studentCode":"GHS260003","classId":"c2","className":"S5 MPC A","coursesStarted":0,"coursesCompleted":0,"averageProgress":0,"seconds":0,"schoolSeconds":0,"homeSeconds":0,"lessonsCompleted":0,"activeDays":0,"quizAverage":null,"quizCount":0,"lastLearningAt":null,"lastActiveAt":null}
+ ],
+ "total":3,"currentPage":1,"totalPages":1}}

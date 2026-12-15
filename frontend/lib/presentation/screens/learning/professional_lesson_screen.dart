@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../widgets/labs/lab_widgets.dart';
 import 'dart:ui' as ui;
 import 'dart:math' as math;
@@ -40,6 +41,8 @@ import 'package:excellencecoachinghub/presentation/widgets/document_viewer/paged
 import 'package:excellencecoachinghub/widgets/rich_message_content.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:excellencecoachinghub/models/download.dart';
+import 'package:excellencecoachinghub/services/download_service.dart';
+import 'package:excellencecoachinghub/services/study_time_tracker.dart';
 import 'package:excellencecoachinghub/services/api/video_api_service.dart';
 import 'package:excellencecoachinghub/services/api/enrollment_service.dart';
 import 'package:excellencecoachinghub/services/api/quiz_service.dart';
@@ -208,10 +211,74 @@ class _ProfessionalLessonScreenState
   bool _isSpeaking = false;
 
   // ─────────────────────────────────────────────────────────────────────────
+  /// Reports the time this lesson is open (school learning reports).
+  late final StudyTimeTracker _studyTime = StudyTimeTracker(() {
+    final lesson = _lesson;
+    return lesson == null ? null : (courseId: lesson.courseId, lessonId: lesson.id);
+  });
+
+  // ── Saving the lesson as done without the "Next" button ──────────────────
+  // Students often leave a lesson another way (back to the course page, the
+  // phone's back button, closing the app). The lesson is saved as done once
+  // it has been open for a minute in the foreground, or once 80% of its video
+  // has been watched, whichever comes first.
+  static const _autoCompleteAfter = Duration(minutes: 1);
+  static const _autoCompleteVideoShare = 0.8;
+  Timer? _autoCompleteTimer;
+  StreamSubscription<VideoPosition>? _videoWatch;
+  bool _completionChecked = false; // server answer known (done before?)
+  bool _checkingCompletion = false;
+  DateTime? _nextAutoTry; // after a failed save (e.g. no internet)
+
+  void _startAutoComplete() {
+    _autoCompleteTimer = Timer.periodic(const Duration(seconds: 5), (_) => _checkAutoComplete());
+    _videoWatch = videoProgressService.positions.listen((p) {
+      if (p.fraction >= _autoCompleteVideoShare) _checkAutoComplete(videoWatched: true);
+    });
+  }
+
+  Future<void> _loadCompletionState(String lessonId, String courseId) async {
+    _checkingCompletion = true;
+    try {
+      final access = await ref.read(courseAccessProvider(courseId).future);
+      final done = ((access?['completedLessons'] as List?) ?? const [])
+          .map((e) => e is Map ? '${e['_id'] ?? e['id']}' : '$e')
+          .contains(lessonId);
+      if (mounted && _lesson?.id == lessonId) {
+        setState(() {
+          if (done) {
+            _isLessonCompleted = true;
+            _checklist['complete'] = true;
+          }
+          _completionChecked = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) _completionChecked = true; // saving again is harmless
+    } finally {
+      _checkingCompletion = false;
+    }
+  }
+
+  void _checkAutoComplete({bool videoWatched = false}) {
+    final lesson = _lesson;
+    if (!mounted || lesson == null || _isDraftPreview || _isLessonCompleted || _isCompletingLesson) return;
+    if (!_completionChecked) {
+      if (!_checkingCompletion) _loadCompletionState(lesson.id, lesson.courseId);
+      return;
+    }
+    if (_nextAutoTry != null && DateTime.now().isBefore(_nextAutoTry!)) return;
+    if (videoWatched || _studyTime.openFor >= _autoCompleteAfter) {
+      _markComplete(auto: true);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _wakelock.acquire();
+    _studyTime.start();
+    _startAutoComplete();
     _loadLessonData();
     // Listen to download service changes
     final downloadService = ref.read(downloadServiceProvider);
@@ -220,6 +287,9 @@ class _ProfessionalLessonScreenState
 
   @override
   void dispose() {
+    _autoCompleteTimer?.cancel();
+    _videoWatch?.cancel();
+    _studyTime.stop();
     _wakelock.release();
     final downloadService = ref.read(downloadServiceProvider);
     downloadService.removeListener(_onDownloadsChanged);
@@ -4736,27 +4806,48 @@ class _ProfessionalLessonScreenState
   // Actions
   // ─────────────────────────────────────────────────────────────────────────
 
-  Future<void> _markComplete() async {
+  /// [auto]: saved by the 1-minute / 80%-of-video rule, quietly.
+  Future<void> _markComplete({bool auto = false}) async {
     if (_isLessonCompleted || _isCompletingLesson || _lesson == null) return;
-    if (_isDraftPreview) return _previewOnly();
+    if (_isDraftPreview) {
+      if (!auto) _previewOnly();
+      return;
+    }
     setState(() => _isCompletingLesson = true);
     try {
       final enrollmentNotifier = ref.read(enrollmentNotifierProvider.notifier);
       await enrollmentNotifier.markLessonComplete(_lesson!.id, _lesson!.courseId);
+      if (!mounted) return;
       setState(() {
         _isLessonCompleted = true;
         _checklist['complete'] = true;
+        _nextAutoTry = null;
       });
-      AchievementSoundService.instance.play(AchievementSound.lessonComplete);
-      _showSnack('Lesson marked as completed!');
+      if (auto) {
+        _showSnack('Lesson saved to your progress');
+      } else {
+        AchievementSoundService.instance.play(AchievementSound.lessonComplete);
+        _showSnack('Lesson marked as completed!');
+      }
     } catch (e) {
-      _showSnack('Failed to mark complete: $e', isError: true);
+      if (auto) {
+        // Try again in 30 seconds (the internet may be back by then).
+        _nextAutoTry = DateTime.now().add(const Duration(seconds: 30));
+      } else {
+        _showSnack('Could not save this lesson. Check your internet and try again.', isError: true);
+      }
     } finally {
       if (mounted) setState(() => _isCompletingLesson = false);
     }
   }
 
   Future<void> _downloadVideo() async {
+    if (DownloadService.courseDownloadsBlocked) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(DownloadService.courseDownloadsBlockedMessage)),
+      );
+      return;
+    }
     print('_downloadVideo method called');
     print('Lesson: ${_lesson?.title}, hasVideo: ${_lesson?.hasVideo}');
     
@@ -4978,6 +5069,12 @@ class _ProfessionalLessonScreenState
 
   void _downloadMaterial(String url) {
     if (url.isEmpty) return;
+    if (DownloadService.courseDownloadsBlocked) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(DownloadService.courseDownloadsBlockedMessage)),
+      );
+      return;
+    }
     final downloadService = ref.read(downloadServiceProvider);
     downloadService.downloadNotesOrMaterial(
       url: url,

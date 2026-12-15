@@ -1017,6 +1017,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> logout({bool callServer = true}) async {
     debugPrint('AuthProvider: Starting logout process');
+    ApiClient.studyingForStudentId = null;
     final wasSingleSession = state.user?.isSchoolStudent == true;
     state = state.copyWith(isLoading: true, isEmailLoading: false, isGoogleLoading: false, error: null);
 

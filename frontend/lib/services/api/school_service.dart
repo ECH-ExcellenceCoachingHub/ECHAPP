@@ -206,6 +206,15 @@ class SchoolService {
       _get('/schools/$schoolId/teachers/$userId/activity', {'days': days});
   Future<Map<String, dynamic>> results(String schoolId, String classId) => _get('/schools/$schoolId/results', {'classId': classId});
 
+  /// ECH course learning this term: one row per student with progress and study time
+  /// (at school / at home on the parent's phone). Super admin and school admin.
+  Future<Map<String, dynamic>> learningReport(String schoolId, {String? termId, String? classId, String? search, int page = 1}) =>
+      _get('/schools/$schoolId/learning', {'termId': termId, 'classId': classId, 'search': search, 'page': page, 'limit': 100});
+
+  /// One student's ECH courses this term: progress, chapters, time and quizzes.
+  Future<Map<String, dynamic>> studentLearning(String schoolId, String userId, {String? termId}) =>
+      _get('/schools/$schoolId/students/$userId/learning', {'termId': termId});
+
   /// Full details of one student (profile, parents, marks, homework, exams, sign-ins).
   /// School admin or the class teacher of the student.
   Future<Map<String, dynamic>> studentReport(String schoolId, String userId) => _get('/schools/$schoolId/students/$userId/report');

@@ -183,7 +183,11 @@ class ExcellenceCoachingHubApp extends ConsumerWidget {
     // Signed out while using the app (session ended on the server, e.g. a school
     // student signed in on another device or the school day ended): leave the
     // current screen for the sign-in screen, which shows the reason.
+    // School students can't keep school-course lessons offline (see
+    // DownloadService.courseDownloadsBlocked).
+    DownloadService.courseDownloadsBlocked = ref.read(authProvider).user?.isSchoolStudent == true;
     ref.listen(authProvider, (prev, next) {
+      DownloadService.courseDownloadsBlocked = next.user?.isSchoolStudent == true;
       final was = prev?.user;
       if (was == null || next.user != null || next.isLoading) return;
       final schoolAccount = was.isSchoolStudent || was.role == 'parent';

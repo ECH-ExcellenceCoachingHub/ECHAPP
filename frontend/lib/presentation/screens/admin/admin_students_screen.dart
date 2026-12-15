@@ -28,6 +28,9 @@ class _AdminStudentsScreenState extends ConsumerState<AdminStudentsScreen> {
   final AdminService _adminService = AdminService();
   bool _isLoading = false;
   List<User> _students = [];
+  Map<String, String> _schoolLabels = {};
+  /// null = all students, 'school' or 'private'.
+  String? _typeFilter;
   String? _errorMessage;
   int _currentPage = 1;
   int _totalPages = 1;
@@ -86,11 +89,13 @@ class _AdminStudentsScreenState extends ConsumerState<AdminStudentsScreen> {
         page: _currentPage,
         search: searchQuery,
         source: source ?? 'mongodb',
+        type: _typeFilter,
       );
       
       if (!mounted) return;
       setState(() {
         _students = studentsData.students;
+        _schoolLabels = studentsData.schoolLabels;
         _totalPages = studentsData.totalPages;
         _isLoading = false;
       });
@@ -786,7 +791,7 @@ class _AdminStudentsScreenState extends ConsumerState<AdminStudentsScreen> {
                   child: TextField(
                     controller: _searchController,
                     decoration: InputDecoration(
-                      hintText: 'Search by name, email, or phone...',
+                      hintText: 'Search by name, email, phone or student code...',
                       prefixIcon: const Icon(Icons.search),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -804,6 +809,25 @@ class _AdminStudentsScreenState extends ConsumerState<AdminStudentsScreen> {
                     _searchStudents('');
                   },
                 ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (value, label) in const [(null, 'All'), ('private', 'Private'), ('school', 'School')])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _typeFilter == value,
+                    onSelected: (_) {
+                      setState(() {
+                        _typeFilter = value;
+                        _currentPage = 1;
+                      });
+                      _loadStudents(searchQuery: _searchController.text);
+                    },
+                  ),
               ],
             ),
             
@@ -946,11 +970,31 @@ class _AdminStudentsScreenState extends ConsumerState<AdminStudentsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 5),
-                Text(
-                  student.email,
-                  style: const TextStyle(fontSize: 14),
-                  overflow: TextOverflow.ellipsis,
-                ),
+                if (student.email.isNotEmpty)
+                  Text(
+                    student.email,
+                    style: const TextStyle(fontSize: 14),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                if (student.isSchoolStudent) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(Icons.school, size: 14, color: AppTheme.primaryGreen),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          [
+                            if ((student.studentCode ?? '').isNotEmpty) student.studentCode!,
+                            _schoolLabels[student.id] ?? 'School student',
+                          ].join(' · '),
+                          style: const TextStyle(fontSize: 13),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 if (student.phone != null && student.phone!.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Row(

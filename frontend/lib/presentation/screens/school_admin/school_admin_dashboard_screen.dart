@@ -10,6 +10,7 @@ import 'sections/access_section.dart';
 import 'sections/attendance_section.dart';
 import 'sections/billing_section.dart';
 import 'sections/classes_section.dart';
+import 'sections/learning_section.dart';
 import 'sections/parents_section.dart';
 import 'sections/profile_section.dart';
 import 'sections/progress_section.dart';
@@ -43,6 +44,7 @@ class _Section {
   _Section('staff', 'Teachers & staff', Icons.co_present_outlined),
   _Section('students', 'Students', Icons.groups_outlined),
   _Section('parents', 'Parents', Icons.family_restroom_outlined),
+  _Section('learning', 'Course learning', Icons.play_lesson_outlined),
   _Section('progress', 'Lesson progress', Icons.fact_check_outlined),
   _Section('results', 'Results', Icons.insights_outlined),
   _Section('attendance', 'Attendance', Icons.check_circle_outline),
@@ -145,6 +147,8 @@ class _SchoolAdminDashboardScreenState extends ConsumerState<SchoolAdminDashboar
         return StudentsSection(c: c);
       case 'parents':
         return ParentsSection(c: c);
+      case 'learning':
+        return LearningSection(c: c);
       case 'progress':
         return ProgressSection(c: c);
       case 'results':

@@ -259,6 +259,12 @@ class DownloadsSection extends ConsumerWidget {
   }
 
   void _openDownloadedContent(BuildContext context, Download download) {
+    if (!DownloadService.canOpen(download)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(DownloadService.courseDownloadsBlockedMessage)),
+      );
+      return;
+    }
     switch (download.type) {
       case DownloadType.video:
         _playDownloadedVideo(context, download);

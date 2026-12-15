@@ -328,6 +328,7 @@ class _OptimizedVideoPlayerState extends State<OptimizedVideoPlayer> {
           case BetterPlayerEventType.progress:
             final position = _betterPlayerController!.videoPlayerController!.value.position;
             _handleCheckpoint(position);
+            videoProgressService.report(widget.videoId, position, _betterPlayerController!.videoPlayerController!.value.duration);
             if (widget.videoId != null && position.inSeconds % 5 == 0 && position.inSeconds > 0) {
               videoProgressService.saveProgress(widget.videoId!, position);
             }

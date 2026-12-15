@@ -32,6 +32,15 @@ class ApiClient {
       _sessionReplaced.add(message);
     }
   }
+  /// Set while a parent studies a school course for their child at home:
+  /// sent as X-ECH-For-Student so the time and lessons count for that child.
+  static String? studyingForStudentId;
+
+  static Map<String, String> _withLearner(Map<String, String> headers) {
+    final child = studyingForStudentId;
+    return child == null || child.isEmpty ? headers : {...headers, 'X-ECH-For-Student': child};
+  }
+
   final http.Client _httpClient;
   
   ApiClient({http.Client? httpClient}) 
@@ -58,10 +67,10 @@ class ApiClient {
         final token = await user.getIdToken(forceRefresh);
         if (token != null) {
           print('ApiClient: Using Firebase token (refreshed: $forceRefresh)');
-          return {
+          return _withLearner({
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $token',
-          };
+          });
         }
       }
     } catch (e) {
@@ -73,10 +82,10 @@ class ApiClient {
       final storedToken = await _storage.read(key: 'access_token');
       if (storedToken != null && storedToken.isNotEmpty) {
         print('ApiClient: Using stored backend JWT token');
-        return {
+        return _withLearner({
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $storedToken',
-        };
+        });
       }
     } catch (e) {
       print('ApiClient: Error reading stored token: $e');

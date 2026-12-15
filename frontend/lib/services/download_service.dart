@@ -17,6 +17,19 @@ class DownloadService extends ChangeNotifier {
   factory DownloadService() => _instance;
   DownloadService._internal();
 
+  /// True while a school student is signed in (set from the auth state in
+  /// main.dart). School courses may only be studied at school, so these
+  /// accounts can't save course lessons for offline use or open ones saved
+  /// earlier: a download made on the school internet would otherwise play at
+  /// home. Library books are not school courses and stay available.
+  static bool courseDownloadsBlocked = false;
+
+  static const courseDownloadsBlockedMessage =
+      'School courses can only be studied at school, so they can\'t be downloaded.';
+
+  /// Whether [download] may be opened by the signed-in user.
+  static bool canOpen(Download download) => !courseDownloadsBlocked || download.isBook;
+
   @override
   void notifyListeners() {
     // Safely notify listeners, ignoring errors when widgets are disposed
@@ -674,6 +687,7 @@ class DownloadService extends ChangeNotifier {
     Function()? onSuccess,
     Function(String)? onError,
   }) async {
+    if (courseDownloadsBlocked) throw Exception(courseDownloadsBlockedMessage);
     // Web has no file system to write to — trigger a browser download instead.
     // This lets users download videos/notes directly in the browser.
     if (kIsWeb) {
@@ -1264,6 +1278,10 @@ class DownloadService extends ChangeNotifier {
     Function()? onSuccess,
     Function(String)? onError,
   }) async {
+    // Books from the Library use a "book_<id>" lesson id and stay allowed.
+    if (courseDownloadsBlocked && !lessonId.startsWith('book_')) {
+      throw Exception(courseDownloadsBlockedMessage);
+    }
     // Web has no file system to write to — trigger a browser download instead.
     // This lets users download PDFs/notes/materials directly in the browser.
     if (kIsWeb) {

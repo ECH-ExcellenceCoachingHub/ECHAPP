@@ -1,0 +1,10 @@
+{"success":true,"message":"OK","data":{
+ "student":{"id":"u1","fullName":"Amina Kayitesi Uwimana","studentCode":"GHS260001","className":"S3 A","lastActiveAt":"2026-12-15T08:10:00.000Z"},
+ "term":{"id":"t3","label":"Term 3 2026"},"terms":[{"id":"t3","label":"Term 3 2026"}],"range":{"from":"2026-09-08","to":"2026-12-18"},
+ "totals":{"seconds":36000,"schoolSeconds":25200,"homeSeconds":10800,"lessonsCompleted":27,"activeDays":31},
+ "courses":[
+  {"id":"k1","title":"Physics S3: Motion, Forces and Energy","progress":80,"completionStatus":"in-progress","completedLessons":16,"totalLessons":20,"seconds":21600,"schoolSeconds":14400,"homeSeconds":7200,"lessonsCompletedThisTerm":16,"lastStudiedAt":"2026-12-15T08:10:00.000Z","quizAverage":81,"quizCount":4,
+   "chapters":[{"title":"Motion in a straight line","progress":100,"completedLessons":8,"totalLessons":8},{"title":"Newton's laws of motion","progress":67,"completedLessons":8,"totalLessons":12}]},
+  {"id":"k2","title":"Mathematics S3","progress":100,"completionStatus":"completed","completedLessons":10,"totalLessons":10,"seconds":14400,"schoolSeconds":10800,"homeSeconds":3600,"lessonsCompletedThisTerm":11,"lastStudiedAt":"2026-11-20T09:00:00.000Z","quizAverage":null,"quizCount":0,"chapters":[]}
+ ],
+ "days":[{"day":"2026-12-10","seconds":3600,"school":2400,"home":1200},{"day":"2026-12-11","seconds":5400,"school":5400,"home":0},{"day":"2026-12-15","seconds":1800,"school":600,"home":1200}]}}

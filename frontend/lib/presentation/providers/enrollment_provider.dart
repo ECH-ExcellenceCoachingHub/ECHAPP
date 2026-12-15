@@ -177,6 +177,8 @@ class EnrollmentNotifier extends AsyncNotifier<void> {
       ref.invalidate(userEnrollmentsProvider);
     } catch (e) {
       state = AsyncValue.error(e, StackTrace.current);
+      // Let the caller know: the lesson was NOT saved (e.g. no internet).
+      rethrow;
     }
   }
 

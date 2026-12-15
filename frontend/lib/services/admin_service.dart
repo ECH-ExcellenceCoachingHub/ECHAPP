@@ -136,7 +136,7 @@ class AdminService {
   /// Get user statistics
   Future<UserStats> _getUserStats() async {
     try {
-      final response = await _apiClient.get('${ApiConfig.admin}/students?page=1&limit=1&source=firebase');
+      final response = await _apiClient.get('${ApiConfig.admin}/students?page=1&limit=1');
       response.validateStatus();
       
       // Parse the response directly
@@ -155,13 +155,15 @@ class AdminService {
   }
 
   /// Get students with pagination and search
-  Future<StudentListResponse> getStudents({int page = 1, int limit = 10, String? search, String? source}) async {
+  /// [type]: null = everyone, 'school' or 'private'.
+  Future<StudentListResponse> getStudents({int page = 1, int limit = 10, String? search, String? source, String? type}) async {
     try {
       final queryParams = {
         'page': page.toString(),
         'limit': limit.toString(),
         if (search != null && search.isNotEmpty) 'search': search,
         if (source != null) 'source': source,
+        if (type != null) 'type': type,
       };
       
       final response = await _apiClient.get('${ApiConfig.admin}/students', queryParams: queryParams);
@@ -170,12 +172,20 @@ class AdminService {
       final jsonBody = jsonDecode(response.body) as Map<String, dynamic>;
       final data = jsonBody['data'] as Map<String, dynamic>;
       
-      final students = (data['students'] as List)
-          .map((item) => User.fromJson(item as Map<String, dynamic>))
-          .toList();
+      final rawStudents = (data['students'] as List).cast<Map<String, dynamic>>();
+      final students = rawStudents.map(User.fromJson).toList();
+      // "Green Hills · S3 A" for school students, keyed by student id.
+      final schoolLabels = <String, String>{};
+      for (var i = 0; i < rawStudents.length; i++) {
+        final parts = [rawStudents[i]['schoolName'], rawStudents[i]['className']]
+            .whereType<String>()
+            .where((p) => p.isNotEmpty);
+        if (parts.isNotEmpty) schoolLabels[students[i].id] = parts.join(' · ');
+      }
       
       return StudentListResponse(
         students: students,
+        schoolLabels: schoolLabels,
         totalPages: _toInt(data['totalPages']) > 0 ? _toInt(data['totalPages']) : 1,
         currentPage: _toInt(data['currentPage']) > 0 ? _toInt(data['currentPage']) : 1,
         total: _toInt(data['total']),
@@ -775,6 +785,8 @@ class AdminService {
 
 class StudentListResponse {
   final List<User> students;
+  /// School and class name per school student id.
+  final Map<String, String> schoolLabels;
   final int totalPages;
   final int currentPage;
   final int total;
@@ -782,6 +794,7 @@ class StudentListResponse {
 
   StudentListResponse({
     required this.students,
+    this.schoolLabels = const {},
     required this.totalPages,
     required this.currentPage,
     required this.total,

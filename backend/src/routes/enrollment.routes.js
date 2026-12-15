@@ -18,7 +18,8 @@ const {
   checkCourseAccess,
   downloadCertificateFile,
   verifyCertificate,
-  generateCertificateManually
+  generateCertificateManually,
+  recordLearningActivity,
 } = require('../controllers/enrollment.controller');
 const { protect } = require('../middleware/auth.middleware');
 const { authorize } = require('../middleware/role.middleware');
@@ -29,6 +30,8 @@ router.get('/verify/:serialNumber', verifyCertificate);
 // Protected routes
 router.post('/', protect, enrollInCourse);
 router.get('/my-courses', protect, getMyCourses);
+// Study-time heartbeat from an open lesson (school learning reports)
+router.post('/activity', protect, recordLearningActivity);
 router.get('/course/:courseId/status', protect, getEnrollmentStatus);
 router.post('/course/:courseId/unenroll', protect, unenrollFromCourse);
 

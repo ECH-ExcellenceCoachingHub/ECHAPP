@@ -4616,6 +4616,12 @@ class _ProfessionalLearningScreenState
   // ─────────────────────────────────────────────
   Future<void> _downloadWholeCourse() async {
     if (_isCourseDownloading) return;
+    if (DownloadService.courseDownloadsBlocked) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(DownloadService.courseDownloadsBlockedMessage)),
+      );
+      return;
+    }
     if (_chapters == null || _chapters!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
