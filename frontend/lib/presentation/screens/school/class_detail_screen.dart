@@ -1,4 +1,6 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../config/app_theme.dart';
@@ -422,7 +424,8 @@ class _ExistingStudentDialogState extends State<_ExistingStudentDialog> {
   }
 }
 
-/// Paste a class list: one student per line → registered with codes + PINs.
+/// Bulk import: upload a PDF / Word / Excel / CSV class list or paste names from
+/// anywhere. The server reads the list, the user checks the rows, then imports.
 class ImportStudentsDialog extends StatefulWidget {
   const ImportStudentsDialog({super.key, required this.svc, required this.schoolId, required this.classroomId, required this.className});
   final SchoolService svc;
@@ -437,42 +440,197 @@ class ImportStudentsDialog extends StatefulWidget {
 class _ImportStudentsDialogState extends State<ImportStudentsDialog> {
   final _text = TextEditingController();
   bool _busy = false;
+  String? _busyLabel;
+  List<Map<String, dynamic>>? _preview; // rows read from the list, each with a 'keep' flag
+  int _skipped = 0;
+  String? _source;
   List<Map<String, dynamic>>? _results;
 
-  List<Map<String, dynamic>> _parse() {
-    final rows = <Map<String, dynamic>>[];
-    for (final raw in _text.text.split('\n')) {
-      final line = raw.trim();
-      if (line.isEmpty) continue;
-      final p = line.split(RegExp(r'[,;\t]')).map((e) => e.trim()).toList();
-      String? gender;
-      if (p.length > 1) {
-        final g = p[1].toLowerCase();
-        gender = g.startsWith('f') ? 'female' : g.startsWith('m') ? 'male' : null;
-      }
-      rows.add({
-        'fullName': p[0],
-        if (gender != null) 'gender': gender,
-        if (p.length > 2 && p[2].isNotEmpty) 'dateOfBirth': p[2],
-        if (p.length > 3 && (p[3].isNotEmpty || (p.length > 4 && p[4].isNotEmpty)))
-          'guardians': [{'name': p[3], if (p.length > 4) 'phone': p[4]}],
-      });
-    }
-    return rows;
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
   }
 
-  Future<void> _run() async {
-    final rows = _parse();
-    if (rows.isEmpty) return showSnack(context, 'Paste at least one student', error: true);
-    setState(() => _busy = true);
+  void _showPreview(Map<String, dynamic> r, String source) {
+    final rows = SchoolService.list(r['rows']).map((e) => {...e, 'keep': true}).toList();
+    setState(() {
+      _preview = rows;
+      _skipped = SchoolService.list(r['skipped']).length;
+      _source = source;
+    });
+    if (r['truncated'] == true) showSnack(context, 'Only the first ${r['max'] ?? 500} students were read. Import the rest in a second list.');
+  }
+
+  Future<void> _work(String label, Future<void> Function() fn) async {
+    setState(() {
+      _busy = true;
+      _busyLabel = label;
+    });
     try {
-      final r = await widget.svc.importStudents(widget.schoolId, widget.classroomId, rows);
-      setState(() => _results = SchoolService.list(r['results']));
+      await fn();
     } catch (e) {
-      if (mounted) showSnack(context, e.toString(), error: true);
+      if (mounted) showSnack(context, e is SchoolApiError ? e.message : e.toString(), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _pickFile() async {
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf', 'docx', 'xlsx', 'csv', 'txt', 'tsv'],
+      withData: true,
+    );
+    final f = picked?.files.single;
+    if (f == null || f.bytes == null) return;
+    await _work('Reading ${f.name}…', () async {
+      final r = await widget.svc.parseStudentListFile(widget.schoolId, f.bytes!, f.name);
+      if (mounted) _showPreview(r, f.name);
+    });
+  }
+
+  Future<void> _pasteClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final t = data?.text?.trim() ?? '';
+    if (t.isEmpty) {
+      if (mounted) showSnack(context, 'Nothing to paste. Copy the list first.', error: true);
+      return;
+    }
+    _text.text = _text.text.trim().isEmpty ? t : '${_text.text.trim()}\n$t';
+    await _checkText();
+  }
+
+  Future<void> _checkText() async {
+    final t = _text.text.trim();
+    if (t.isEmpty) return showSnack(context, 'Upload a file or paste the list first', error: true);
+    await _work('Reading the list…', () async {
+      final r = await widget.svc.parseStudentList(widget.schoolId, t);
+      if (mounted) _showPreview(r, 'pasted list');
+    });
+  }
+
+  Future<void> _run() async {
+    final rows = [
+      for (final r in _preview ?? const <Map<String, dynamic>>[])
+        if (r['keep'] == true) Map<String, dynamic>.from(r)..remove('keep'),
+    ];
+    if (rows.isEmpty) return showSnack(context, 'Tick at least one student', error: true);
+    await _work('Registering ${rows.length} students…', () async {
+      final r = await widget.svc.importStudents(widget.schoolId, widget.classroomId, rows);
+      if (mounted) setState(() => _results = SchoolService.list(r['results']));
+    });
+  }
+
+  Future<void> _editName(Map<String, dynamic> row) async {
+    final c = TextEditingController(text: '${row['fullName']}');
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const T('Edit name'),
+        content: TextField(controller: c, autofocus: true, textCapitalization: TextCapitalization.words, onSubmitted: (s) => Navigator.pop(ctx, s)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const T('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const T('Save')),
+        ],
+      ),
+    );
+    c.dispose();
+    if (v != null && v.trim().length >= 2) setState(() => row['fullName'] = v.trim().replaceAll(RegExp(r'\s+'), ' '));
+  }
+
+  String _details(Map<String, dynamic> r) {
+    final g = SchoolService.list(r['guardians']);
+    final parent = g.isEmpty ? null : g.first;
+    return [
+      if (r['gender'] == 'female') 'Girl' else if (r['gender'] == 'male') 'Boy',
+      if (r['dateOfBirth'] != null) 'Born ${r['dateOfBirth']}',
+      if (parent?['name'] != null) 'Parent ${parent!['name']}',
+      if (parent?['phone'] != null) '${parent!['phone']}',
+    ].join(' · ');
+  }
+
+  Widget _busyButton(Widget child) => _busy
+      ? Row(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+          const SizedBox(width: 10),
+          T(_busyLabel ?? 'Working…'),
+        ])
+      : child;
+
+  Widget _previewDialog(BuildContext context) {
+    final muted = AppTheme.getSecondaryTextColor(context);
+    final rows = _preview!;
+    final kept = rows.where((r) => r['keep'] == true).length;
+    final allKept = kept == rows.length;
+    return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      title: T('${rows.length} students found'),
+      content: SizedBox(
+        width: 560,
+        height: (MediaQuery.sizeOf(context).height * 0.55).clamp(260.0, 520.0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          T(
+            'From $_source. Untick anyone who should not be imported; use the pencil to fix a name.'
+            '${_skipped > 0 ? ' $_skipped other line${_skipped == 1 ? '' : 's'} (titles, totals) were left out.' : ''}',
+            style: TextStyle(fontSize: 12.5, color: muted),
+          ),
+          const SizedBox(height: 4),
+          InkWell(
+            onTap: () => setState(() {
+              for (final r in rows) {
+                r['keep'] = !allKept;
+              }
+            }),
+            child: Row(children: [
+              Checkbox(
+                value: allKept,
+                visualDensity: VisualDensity.compact,
+                onChanged: (v) => setState(() {
+                  for (final r in rows) {
+                    r['keep'] = v == true;
+                  }
+                }),
+              ),
+              T(allKept ? 'All selected' : '$kept of ${rows.length} selected', style: const TextStyle(fontWeight: FontWeight.w600)),
+            ]),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: ListView.builder(
+              itemCount: rows.length,
+              itemBuilder: (_, i) {
+                final r = rows[i];
+                final details = _details(r);
+                final keep = r['keep'] == true;
+                return InkWell(
+                  onTap: () => setState(() => r['keep'] = !keep),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(children: [
+                      Checkbox(value: keep, visualDensity: VisualDensity.compact, onChanged: (v) => setState(() => r['keep'] = v == true)),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          Text('${i + 1}. ${r['fullName']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: keep ? null : muted, decoration: keep ? null : TextDecoration.lineThrough)),
+                          if (details.isNotEmpty) Text(details, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: muted)),
+                        ]),
+                      ),
+                      IconButton(tooltip: 'Edit name', visualDensity: VisualDensity.compact, icon: const Icon(Icons.edit_outlined, size: 18), onPressed: () => _editName(r)),
+                    ]),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 6),
+          T('Names that already exist in the school are skipped so nobody is registered twice.', style: TextStyle(fontSize: 12, color: muted)),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => setState(() => _preview = null), child: const T('Back')),
+        FilledButton(onPressed: _busy || kept == 0 ? null : _run, child: _busyButton(T('Import $kept student${kept == 1 ? '' : 's'}'))),
+      ],
+    );
   }
 
   String _sheet() {
@@ -542,30 +700,47 @@ class _ImportStudentsDialogState extends State<ImportStudentsDialog> {
         ],
       );
     }
+    if (_preview != null) return _previewDialog(context);
     return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       title: T('Import students into ${widget.className}'),
       content: SizedBox(
-        width: 520,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          T('One student per line, separated by commas:', style: TextStyle(color: muted)),
-          const SizedBox(height: 4),
-          T('Full name, Gender (M/F), Date of birth (YYYY-MM-DD), Parent name, Parent phone', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.getTextColor(context))),
-          const SizedBox(height: 4),
-          T('Only the name is required. You can paste straight from Excel.', style: TextStyle(fontSize: 12, color: muted)),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _text,
-            minLines: 8,
-            maxLines: 14,
-            decoration: const InputDecoration(hintText: 'Aline Mukamana, F, 2011-03-02, Paul Habimana, 0788123456\nEric Niyonzima, M'),
-          ),
-          const SizedBox(height: 8),
-          T('Names that already exist in the school are skipped so nobody is registered twice.', style: TextStyle(fontSize: 12, color: muted)),
-        ]),
+        width: 540,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            T('Upload the class list you already have, or paste it. You will check the names before anyone is registered.', style: TextStyle(color: muted)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              FilledButton.icon(
+                onPressed: _busy ? null : _pickFile,
+                icon: const Icon(Icons.upload_file),
+                label: const T('Upload a file'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _pasteClipboard,
+                icon: const Icon(Icons.content_paste),
+                label: const T('Paste copied list'),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            T('PDF, Word (.docx), Excel (.xlsx), CSV or text. Scanned photos cannot be read.', style: TextStyle(fontSize: 12, color: muted)),
+            const SizedBox(height: 14),
+            T('Or type / paste here — one student per line:', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.getTextColor(context))),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _text,
+              minLines: 6,
+              maxLines: 12,
+              decoration: const InputDecoration(hintText: '1. Aline Mukamana  F  02/03/2011  Paul Habimana  0788123456\n2. Eric Niyonzima  M\nGrace Uwase'),
+            ),
+            const SizedBox(height: 6),
+            T('Only the name is needed. Gender, date of birth, parent name and phone are picked up when they are there. Numbers, titles and totals are ignored.', style: TextStyle(fontSize: 12, color: muted)),
+          ]),
+        ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const T('Cancel')),
-        FilledButton(onPressed: _busy ? null : _run, child: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const T('Import')),
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const T('Cancel')),
+        FilledButton(onPressed: _busy ? null : _checkText, child: _busyButton(const T('Check list'))),
       ],
     );
   }

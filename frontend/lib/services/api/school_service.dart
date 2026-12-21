@@ -179,6 +179,21 @@ class SchoolService {
   Future<Map<String, dynamic>> addStudent(String schoolId, Map<String, dynamic> body) => _send('POST', '/schools/$schoolId/students', body);
   Future<Map<String, dynamic>> importStudents(String schoolId, String classroomId, List<Map<String, dynamic>> rows) =>
       _send('POST', '/schools/$schoolId/students/import', {'classroomId': classroomId, 'students': rows});
+  /// Reads a pasted class list into rows for review (nobody is registered).
+  Future<Map<String, dynamic>> parseStudentList(String schoolId, String text) =>
+      _send('POST', '/schools/$schoolId/students/parse-list', {'text': text});
+
+  /// Reads a class-list file (PDF, Word .docx, Excel .xlsx, CSV, text) into rows for review.
+  Future<Map<String, dynamic>> parseStudentListFile(String schoolId, List<int> bytes, String filename) async {
+    final headers = await _api.authHeaders();
+    headers.remove('Content-Type');
+    final req = http.MultipartRequest('POST', Uri.parse('$_base/schools/$schoolId/students/parse-list'))
+      ..headers.addAll(headers)
+      ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
+    final streamed = await req.send().timeout(const Duration(minutes: 2));
+    return _decode(await http.Response.fromStream(streamed));
+  }
+
   Future<Map<String, dynamic>> enrollStudent(String schoolId, String userId, String classroomId) =>
       _send('POST', '/schools/$schoolId/students/$userId/enroll', {'classroomId': classroomId});
 

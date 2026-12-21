@@ -6,6 +6,7 @@ const Classroom = require('../../models/Classroom');
 const ClassSubject = require('../../models/ClassSubject');
 const cred = require('../../services/school/credentials.service');
 const people = require('../../services/school/people.service');
+const studentList = require('../../services/school/studentList.service');
 const { seatsLeft } = require('../../services/school/subscription.service');
 const { canManageSchool, isSchoolTeacher, teacherLoad, same } = require('../../services/school/access.service');
 const { HttpError, ok, wrap, requireId, schoolFor, paging, pageResult } = require('./helpers');
@@ -143,6 +144,28 @@ const importStudents = wrap(async (req, res) => {
     }
   }
   ok(res, { results, created: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length }, 'Import finished');
+});
+
+/**
+ * POST /schools/:schoolId/students/parse-list — multipart `file` (PDF, Word, Excel, CSV, text) or JSON { text }.
+ * Reads a class list into rows for review. Registers nobody.
+ */
+const parseStudentList = wrap(async (req, res) => {
+  const school = await schoolFor(req, { manage: false });
+  if (!canManageSchool(req.user, school._id) && !isSchoolTeacher(req.user, school._id)) throw new HttpError('Access denied', 403);
+  let text = typeof req.body?.text === 'string' ? req.body.text : '';
+  if (req.file) {
+    try {
+      text = await studentList.extractText(req.file.buffer, req.file.originalname, req.file.mimetype || '');
+    } catch (e) {
+      if (e instanceof studentList.ListFileError) throw new HttpError(e.message, 422);
+      throw new HttpError('This file could not be read. Try saving it as PDF, Excel (.xlsx) or Word (.docx), or copy and paste the names.', 422);
+    }
+  }
+  if (!text.trim()) throw new HttpError('Choose a file or paste the list first.');
+  const parsed = studentList.parseStudentList(text.slice(0, 2_000_000));
+  if (!parsed.rows.length) throw new HttpError('No student names were found. Put one student per line, or use a file with a Names column.', 422);
+  ok(res, { ...parsed, max: studentList.MAX_ROWS });
 });
 
 /** POST /schools/:schoolId/students/:userId/enroll { classroomId } — put an existing student in a class. */
@@ -373,6 +396,7 @@ module.exports = {
   lookupStudents,
   addStudent,
   importStudents,
+  parseStudentList,
   enrollExistingStudent,
   getMember,
   updateMember,

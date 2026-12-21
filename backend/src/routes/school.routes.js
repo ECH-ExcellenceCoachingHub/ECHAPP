@@ -10,6 +10,7 @@
  * Every route carries its own middleware (this router is mounted at /api).
  */
 const express = require('express');
+const multer = require('multer');
 const router = express.Router();
 const { protect } = require('../middleware/auth.middleware');
 const { authorize } = require('../middleware/role.middleware');
@@ -103,6 +104,10 @@ router.get('/schools/:schoolId/students', ...staff, members.listStudents);
 router.get('/schools/:schoolId/students/lookup', ...staff, members.lookupStudents);
 router.post('/schools/:schoolId/students', ...staff, members.addStudent);
 router.post('/schools/:schoolId/students/import', ...staff, members.importStudents);
+const listUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } }).single('file');
+router.post('/schools/:schoolId/students/parse-list', ...staff, (req, res, next) => listUpload(req, res, (err) => (
+  err ? res.status(400).json({ success: false, message: err.code === 'LIMIT_FILE_SIZE' ? 'The file is too big (15 MB max).' : 'The file could not be uploaded.' }) : next()
+)), members.parseStudentList);
 router.post('/schools/:schoolId/students/:userId/enroll', ...staff, members.enrollExistingStudent);
 router.get('/schools/:schoolId/members/:userId', ...staff, members.getMember);
 router.get('/schools/:schoolId/students/:userId/report', ...staff, studentReports.studentReport);
