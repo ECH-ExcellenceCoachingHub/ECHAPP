@@ -67,7 +67,9 @@ const courseBuildJobSchema = new mongoose.Schema({
     includeFlashcards: { type: Boolean, default: true },
     autoGenerate: { type: Boolean, default: false },
     instructions: { type: String, default: '' },
-    language: { type: String, default: 'English' },
+    // "auto" = the book's own language. A code ("fr") or any language name.
+    // (The bare word "English" was the old default and also means auto.)
+    language: { type: String, default: 'auto' },
     // Automatic lesson videos (explainer + experiment demos for science).
     generateVideos: { type: Boolean, default: true },
     videoLanguage: { type: String, default: '' },
@@ -90,6 +92,10 @@ const courseBuildJobSchema = new mongoose.Schema({
     level: String,
     description: String,
     chapters: [outlineChapterSchema],
+    // The language the course is written in, and the fixed words shown with
+    // its content (headings, buttons, True/False…) in that language.
+    language: { code: String, name: String },
+    labels: { type: mongoose.Schema.Types.Mixed, default: undefined },
   },
 
   progress: {

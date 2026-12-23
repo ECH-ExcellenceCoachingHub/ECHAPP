@@ -8,12 +8,36 @@ import '../../services/api/school_service.dart';
 import '../../services/api/teacher_tools_service.dart' show saveAndOpenDocument;
 import 'school_ui.dart';
 
+/// A parent's sign-in details printed on their child's card.
+class CardParent {
+  const CardParent({this.name, this.relationship, required this.phone, required this.pin});
+  final String? name;
+  final String? relationship;
+  final String phone;
+  final String pin;
+
+  factory CardParent.fromJson(Map<String, dynamic> j) => CardParent(
+        name: j['name'] as String?,
+        relationship: j['relationship'] as String?,
+        phone: '${j['phone'] ?? ''}',
+        pin: '${j['pin'] ?? ''}',
+      );
+}
+
 /// One printable login card.
 class LoginCard {
-  const LoginCard({required this.fullName, required this.studentCode, this.pin});
+  const LoginCard({required this.fullName, required this.studentCode, this.pin, this.parents = const []});
   final String fullName;
   final String studentCode;
   final String? pin;
+  final List<CardParent> parents;
+
+  factory LoginCard.fromJson(Map<String, dynamic> j) => LoginCard(
+        fullName: '${j['fullName']}',
+        studentCode: '${j['studentCode']}',
+        pin: j['pin'] as String?,
+        parents: [for (final p in (j['parents'] as List? ?? const [])) CardParent.fromJson(Map<String, dynamic>.from(p as Map))],
+      );
 }
 
 /// A4 sheet of login cards (2 × 5 per page), cut along the dashed lines.
@@ -41,19 +65,18 @@ Future<Uint8List> buildLoginCardsPdf({
   }
 
   pw.Widget card(LoginCard c) => pw.Container(
-        padding: const pw.EdgeInsets.all(10),
+        padding: const pw.EdgeInsets.all(9),
         decoration: pw.BoxDecoration(
           border: pw.Border.all(color: PdfColors.grey500, width: 0.6, style: pw.BorderStyle.dashed),
         ),
         child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
           pw.Row(children: [
-            pw.Expanded(child: pw.Text(schoolName, maxLines: 1, style: pw.TextStyle(fontSize: 8, color: grey))),
+            pw.Expanded(child: pw.Text([if (schoolName.isNotEmpty) schoolName, className].join('  |  '), maxLines: 1, style: pw.TextStyle(fontSize: 8, color: grey))),
             pw.Text('ECH', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: green)),
           ]),
-          pw.SizedBox(height: 4),
+          pw.SizedBox(height: 3),
           pw.Text(c.fullName, maxLines: 1, style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-          pw.Text(className, style: pw.TextStyle(fontSize: 9, color: grey)),
-          pw.SizedBox(height: 8),
+          pw.SizedBox(height: 4),
           pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
             pw.Expanded(
               child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
@@ -67,10 +90,34 @@ Future<Uint8List> buildLoginCardsPdf({
                 pw.Text(c.pin!, style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, font: pw.Font.courierBold())),
               ]),
           ]),
+          // Parent sign-in (School code & PIN > Parent): phone + parent PIN. At most 2 fit.
+          if (c.parents.isNotEmpty) ...[
+            pw.SizedBox(height: 3),
+            pw.Container(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              color: const PdfColor.fromInt(0xFFECFDF5),
+              child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                for (final p in c.parents.take(2))
+                  pw.Row(children: [
+                    pw.Expanded(
+                      child: pw.Text(
+                        ['Parent:', if ((p.name ?? '').isNotEmpty) p.name!, if ((p.relationship ?? '').isNotEmpty) '(${p.relationship})'].join(' '),
+                        maxLines: 1,
+                        style: const pw.TextStyle(fontSize: 7.5),
+                      ),
+                    ),
+                    pw.Text(p.phone, style: pw.TextStyle(fontSize: 8.5, font: pw.Font.courierBold())),
+                    pw.SizedBox(width: 6),
+                    pw.Text('PIN ', style: pw.TextStyle(fontSize: 6.5, color: grey)),
+                    pw.Text(p.pin, style: pw.TextStyle(fontSize: 8.5, font: pw.Font.courierBold())),
+                  ]),
+              ]),
+            ),
+          ],
           pw.Spacer(),
-          pw.Text(howTo(), style: const pw.TextStyle(fontSize: 6.8)),
+          pw.Text(c.parents.isEmpty ? howTo() : '${howTo()} Parent: tap Parent, phone + PIN.', style: const pw.TextStyle(fontSize: 6.8)),
           pw.SizedBox(height: 2),
-          pw.Text(howToRw(), style: pw.TextStyle(fontSize: 6.8, color: grey)),
+          pw.Text(c.parents.isEmpty ? howToRw() : '${howToRw()} Umubyeyi: Parent, telefoni + PIN.', style: pw.TextStyle(fontSize: 6.8, color: grey)),
           pw.SizedBox(height: 2),
           pw.Text(c.pin != null ? 'Keep your PIN secret. Lost it? Ask your class teacher.' : 'Lost this card? Ask your class teacher.',
               style: pw.TextStyle(fontSize: 6.5, fontStyle: pw.FontStyle.italic, color: grey)),
@@ -112,13 +159,13 @@ Future<void> printClassLoginCards(BuildContext context, SchoolService svc, {requ
   final ok = await confirm(
     context,
     title: 'Print login cards for $className?',
-    message: 'ECH creates NEW PINs for ${studentIds == null ? 'every student of the class' : 'the chosen students'}. Old cards and PINs stop working, and students are signed out. Hand out the new cards right after printing.',
+    message: 'ECH creates NEW PINs for ${studentIds == null ? 'every student of the class' : 'the chosen students'} and their parents. The parent phone and PIN are printed on the card. Old cards and PINs stop working (also for parents with children in other classes), and students are signed out. Hand out the new cards right after printing.',
     confirmLabel: 'Create cards',
   );
   if (!ok || !context.mounted) return;
   try {
     final r = await svc.loginCards(classId, studentIds: studentIds);
-    final cards = SchoolService.list(r['cards']).map((c) => LoginCard(fullName: '${c['fullName']}', studentCode: '${c['studentCode']}', pin: c['pin'] as String?)).toList();
+    final cards = SchoolService.list(r['cards']).map(LoginCard.fromJson).toList();
     final bytes = await buildLoginCardsPdf(
       schoolName: '${r['schoolName'] ?? ''}',
       className: '${r['className'] ?? className}',

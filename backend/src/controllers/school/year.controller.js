@@ -2,7 +2,7 @@
  * Login cards and year-end promotion.
  *
  *   POST /school/classes/:classId/login-cards { studentIds? }
- *        New PINs for the class (or the chosen students) to print on cards.
+ *        New PINs for the class (or the chosen students) and their parents, to print on cards.
  *   GET  /schools/:schoolId/promotion/preview?fromYear=
  *        Classes of the year with the suggested next class (S3 A → S4 A, S6 → graduate).
  *   POST /schools/:schoolId/promotion
@@ -62,6 +62,22 @@ const loginCards = wrap(async (req, res) => {
 
   const policy = access.policyOf(school);
   const pinless = access.isPinlessLevel(policy, room.level) && policy.mode === 'code';
+  // Parents get a new PIN too, printed on their child's card. One PIN per parent
+  // for the whole batch, so brothers and sisters in the class show the same PIN.
+  const parentIds = [...new Set(students.flatMap((st) => (st.guardians || []).map((g) => g.userId && String(g.userId)).filter(Boolean)))];
+  const parentAccounts = parentIds.length
+    ? await User.find({ _id: { $in: parentIds }, role: 'parent' }).select('+pinHash +pinFailedCount +pinLockedUntil')
+    : [];
+  const parentPins = new Map();
+  for (const p of parentAccounts) {
+    const pin = cred.generatePin();
+    p.pinHash = await cred.hashPin(pin);
+    p.pinFailedCount = 0;
+    p.pinLockedUntil = null;
+    await p.save();
+    parentPins.set(String(p._id), { phone: p.phone, pin });
+  }
+
   const cards = [];
   for (const st of students) {
     let pin = null;
@@ -73,7 +89,13 @@ const loginCards = wrap(async (req, res) => {
       st.activeSessionId = null; // old cards stop working right away
       await st.save();
     }
-    cards.push({ id: String(st._id), fullName: st.fullName, studentCode: st.studentCode, pin });
+    const parents = (st.guardians || [])
+      .filter((g) => g.userId && parentPins.has(String(g.userId)))
+      .map((g) => {
+        const p = parentPins.get(String(g.userId));
+        return { name: g.name || null, relationship: g.relationship || null, phone: p.phone || g.phone, pin: p.pin };
+      });
+    cards.push({ id: String(st._id), fullName: st.fullName, studentCode: st.studentCode, pin, parents });
   }
   ok(res, {
     schoolName: school?.name,

@@ -10,6 +10,7 @@ const { checkContent } = require('./integrity.service');
 const { attachFigures } = require('./figure-selection.service');
 const figures = require('./figures.service');
 const videoJobs = require('../video/video-jobs.service');
+const language = require('./language.service');
 
 /**
  * In-process pipeline for AI course building.
@@ -180,6 +181,9 @@ class CourseBuilderRunner {
     job = await CourseBuildJob.findById(jobId);
 
     let outline;
+    // The teacher's choice, else the language the book is written in
+    let courseLang = language.explicitLanguage(job.options) || language.detectFromPages(pages);
+    let aiLanguage = null;
     try {
       const raw = await ai.generateOutline({
         fileName: job.source.fileName,
@@ -187,14 +191,20 @@ class CourseBuilderRunner {
         bookmarks: extracted.bookmarks,
         headings,
         unit: extracted.pageUnit,
+        language: courseLang,
         log: (msg, level) => this.log(jobId, msg, level),
       });
+      aiLanguage = language.normalizeLanguage(raw.language);
       outline = normalizeOutline(raw, pages.length);
       if (!outline.chapters.length) throw new Error('AI outline had no chapters');
     } catch (err) {
       await this.log(jobId, `AI outline failed (${err.message}) — using detected headings instead`, 'warn');
       outline = heuristicOutline({ fileName: job.source.fileName, pageCount: pages.length, bookmarks: extracted.bookmarks, headings });
     }
+    courseLang = courseLang || aiLanguage || { code: 'en', name: 'English' };
+    outline.language = { code: courseLang.code, name: courseLang.name, chosen: !!language.explicitLanguage(job.options) };
+    outline.labels = await this.labelsFor(jobId, courseLang);
+    await this.log(jobId, `Course language: ${courseLang.name}${language.explicitLanguage(job.options) ? ' (chosen)' : ' (detected from the book)'}`);
 
     const lessonCount = outline.chapters.reduce((s, c) => s + c.lessons.length, 0);
     await CourseBuildJob.updateOne({ _id: jobId }, {
@@ -210,6 +220,37 @@ class CourseBuilderRunner {
       this.running.delete(String(jobId));
       this.startGeneration(jobId);
     }
+  }
+
+  /** Labels in the course language (AI-translated for languages without built-in ones; English if that fails). */
+  async labelsFor(jobId, lang) {
+    try {
+      return await language.translateLabels(lang, ai.completeJson);
+    } catch (err) {
+      await this.log(jobId, `Could not translate the course labels into ${lang.name} (${err.message}) — using English labels`, 'warn');
+      return { ...language.LABELS.en };
+    }
+  }
+
+  /**
+   * Make sure the job knows its course language and labels (older builds, or
+   * the teacher changed the language after the outline was made). Mutates job.
+   */
+  async ensureLanguage(job, pages) {
+    const stored = job.outline?.language;
+    const chosen = language.explicitLanguage(job.options);
+    const upToDate = stored?.name && job.outline?.labels && (chosen ? chosen.code === stored.code : !stored.chosen);
+    if (upToDate) return;
+    const detected = stored?.name && !stored.chosen ? stored : language.detectFromPages(pages);
+    const lang = chosen || detected || { code: 'en', name: 'English' };
+    const labels = await this.labelsFor(job._id, { code: lang.code, name: lang.name });
+    const value = { code: lang.code, name: lang.name, chosen: !!chosen };
+    await CourseBuildJob.updateOne({ _id: job._id }, { $set: { 'outline.language': value, 'outline.labels': labels } });
+    if (job.outline) {
+      job.outline.language = value;
+      job.outline.labels = labels;
+    }
+    await this.log(job._id, `Course language: ${lang.name}`);
   }
 
   // ─── Phase 2: generation ──────────────────────────────────────────────────

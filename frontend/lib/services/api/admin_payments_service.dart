@@ -15,7 +15,12 @@ class AdminPaymentsQuery {
   final bool attention;
   final String search;
 
-  const AdminPaymentsQuery({this.status, this.purpose, this.channel, this.method, this.attention = false, this.search = ''});
+  /// Date range on when the payment was started, inclusive, as calendar days
+  /// in local time (only the date part is used).
+  final DateTime? from;
+  final DateTime? to;
+
+  const AdminPaymentsQuery({this.status, this.purpose, this.channel, this.method, this.attention = false, this.search = '', this.from, this.to});
 
   AdminPaymentsQuery copyWith({
     Object? status = _keep,
@@ -24,6 +29,8 @@ class AdminPaymentsQuery {
     Object? method = _keep,
     bool? attention,
     String? search,
+    Object? from = _keep,
+    Object? to = _keep,
   }) =>
       AdminPaymentsQuery(
         status: status == _keep ? this.status : status as String?,
@@ -32,9 +39,14 @@ class AdminPaymentsQuery {
         method: method == _keep ? this.method : method as String?,
         attention: attention ?? this.attention,
         search: search ?? this.search,
+        from: from == _keep ? this.from : from as DateTime?,
+        to: to == _keep ? this.to : to as DateTime?,
       );
 
-  bool get isFiltered => status != null || purpose != null || channel != null || method != null || attention || search.trim().isNotEmpty;
+  bool get hasDates => from != null || to != null;
+
+  bool get isFiltered =>
+      status != null || purpose != null || channel != null || method != null || attention || search.trim().isNotEmpty || hasDates;
 
   Map<String, String> toParams() => {
         if (status != null) 'status': status!,
@@ -43,6 +55,9 @@ class AdminPaymentsQuery {
         if (method != null) 'method': method!,
         if (attention) 'attention': '1',
         if (search.trim().isNotEmpty) 'search': search.trim(),
+        // Whole local days: from 00:00 on the first day to 23:59:59.999 on the last.
+        if (from != null) 'from': DateTime(from!.year, from!.month, from!.day).toUtc().toIso8601String(),
+        if (to != null) 'to': DateTime(to!.year, to!.month, to!.day + 1).subtract(const Duration(milliseconds: 1)).toUtc().toIso8601String(),
       };
 }
 
@@ -176,6 +191,28 @@ class AdminPaymentsService {
       (d['currentPage'] as num?)?.toInt() ?? page,
       (d['totalPages'] as num?)?.toInt() ?? 1,
     );
+  }
+
+  /// Every payment that matches [q] (for reports), fetched page by page.
+  /// Stops at [max] rows; [onProgress] gets (loaded, total).
+  Future<AdminPaymentsPage> listAll(AdminPaymentsQuery q, {int max = 5000, void Function(int loaded, int total)? onProgress}) async {
+    const limit = 100; // the server's largest page
+    final all = <Payment>[];
+    final seen = <String>{};
+    var page = 1;
+    var total = 0;
+    var pages = 1;
+    do {
+      final r = await list(q, page: page, limit: limit);
+      total = r.total;
+      pages = r.totalPages;
+      for (final p in r.payments) {
+        if (seen.add(p.id)) all.add(p);
+      }
+      onProgress?.call(all.length, total);
+      page++;
+    } while (page <= pages && all.length < max);
+    return AdminPaymentsPage(all.length > max ? all.sublist(0, max) : all, total, 1, 1);
   }
 
   /// Revenue overview. Falls back to the older /payments/stats endpoint when the

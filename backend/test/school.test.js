@@ -675,6 +675,28 @@ test('login cards: class teacher gets new PINs for the class; old PIN stops work
   if (oldPin !== card.pin) assert.equal(oldLogin.status, 401);
   const newLogin = await call(pinAuth.pinLogin, { body: { identifier: card.studentCode, pin: card.pin } });
   assert.equal(newLogin.status, 200);
+  assert.deepEqual(card.parents, []);
+});
+
+test('login cards: parent phone + new parent PIN on the card, shared by brothers and sisters', async () => {
+  const s = await setupSchool();
+  const a = await addStudent(s.head, s.schoolId, { fullName: 'Aline Mukamana', classroomId: s.s3a.id, guardians: [{ name: 'Paul', phone: '0788123456', relationship: 'Father' }] });
+  await addStudent(s.head, s.schoolId, { fullName: 'Eric Habimana', classroomId: s.s3a.id, guardians: [{ name: 'Paul', phone: '0788123456' }] });
+  const oldParentPin = a.body.data.parents[0].pin;
+  const r = await call(yearCtl.loginCards, { user: s.classTeacher, params: { classId: s.s3a.id } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const [c1, c2] = r.body.data.cards;
+  assert.equal(c1.parents.length, 1);
+  assert.equal(c1.parents[0].name, 'Paul');
+  assert.match(c1.parents[0].phone, /788123456/);
+  assert.match(c1.parents[0].pin, /^\d{6}$/);
+  assert.equal(c2.parents[0].pin, c1.parents[0].pin);
+  const login = await call(pinAuth.pinLogin, { body: { identifier: '0788123456', pin: c1.parents[0].pin, deviceId: 'parent-phone' }, ip: '10.0.9.1' });
+  assert.equal(login.status, 200, JSON.stringify(login.body));
+  if (oldParentPin !== c1.parents[0].pin) {
+    const old = await call(pinAuth.pinLogin, { body: { identifier: '0788123456', pin: oldParentPin, deviceId: 'parent-phone' }, ip: '10.0.9.2' });
+    assert.equal(old.status, 401);
+  }
 });
 
 test('year-end promotion: promote, repeat, leave, graduate, copy subjects, archive', async () => {

@@ -10,7 +10,9 @@ import '../../../models/payment_status.dart';
 import '../../../services/api/admin_payments_service.dart';
 import '../../../services/api/checkout_service.dart';
 import '../../../services/api/payment_api_service.dart';
+import '../../../services/api/teacher_tools_service.dart' show saveAndOpenDocument;
 import 'payments/payment_presentation.dart';
+import 'payments/payments_report_pdf.dart';
 
 /// Super-admin payments: revenue at a glance, what needs attention, and every
 /// payment (courses, teacher's guides, school terms; online via iTechPay or
@@ -55,6 +57,58 @@ class _PaymentManagementScreenState extends State<PaymentManagementScreen> {
   DateTime? _updatedAt;
   final Set<String> _busy = {};
   int _loadToken = 0;
+
+  /// Building the PDF report: null when idle, else "loaded/total".
+  String? _exporting;
+
+  /// Selection mode: payments picked by hand for a PDF report (kept across
+  /// filter and search changes, so people can be picked from several searches).
+  bool _selecting = false;
+  final Map<String, Payment> _selected = {};
+
+  void _startSelecting([Payment? first]) => setState(() {
+        _selecting = true;
+        if (first != null) _selected[first.id] = first;
+      });
+
+  void _stopSelecting() => setState(() {
+        _selecting = false;
+        _selected.clear();
+      });
+
+  void _toggle(Payment p) => setState(() {
+        if (_selected.remove(p.id) == null) _selected[p.id] = p;
+      });
+
+  bool get _allShownSelected => _items.isNotEmpty && _items.every((p) => _selected.containsKey(p.id));
+
+  void _toggleAllShown() => setState(() {
+        if (_allShownSelected) {
+          for (final p in _items) {
+            _selected.remove(p.id);
+          }
+        } else {
+          for (final p in _items) {
+            _selected[p.id] = p;
+          }
+        }
+      });
+
+  /// PDF of only the payments ticked in selection mode, newest first.
+  Future<void> _exportSelected() async {
+    if (_exporting != null || _selected.isEmpty) return;
+    final list = _selected.values.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    setState(() => _exporting = '');
+    try {
+      final bytes = await buildPaymentsReportPdf(payments: list, query: _query, total: list.length, handPicked: true);
+      final where = await saveAndOpenDocument(bytes, paymentsReportFileName(_query, handPicked: true));
+      if (mounted) _snack(where == null ? 'Report of ${list.length} payments downloaded.' : 'Report saved to $where', success: true);
+    } catch (e) {
+      if (mounted) _snack('Could not create the report: ${e.toString().replaceFirst('Exception: ', '')}', error: true);
+    } finally {
+      if (mounted) setState(() => _exporting = null);
+    }
+  }
 
   @override
   void initState() {
@@ -166,6 +220,25 @@ class _PaymentManagementScreenState extends State<PaymentManagementScreen> {
   void _clearFilters() {
     _search.clear();
     _setQuery(const AdminPaymentsQuery());
+  }
+
+  /// PDF of every payment matching the current filters and dates.
+  Future<void> _exportReport() async {
+    if (_exporting != null) return;
+    final q = _query;
+    setState(() => _exporting = '');
+    try {
+      final r = await _svc.listAll(q, onProgress: (n, t) {
+        if (mounted) setState(() => _exporting = '$n/$t');
+      });
+      final bytes = await buildPaymentsReportPdf(payments: r.payments, query: q, total: r.total);
+      final where = await saveAndOpenDocument(bytes, paymentsReportFileName(q));
+      if (mounted) _snack(where == null ? 'Report downloaded.' : 'Report saved to $where', success: true);
+    } catch (e) {
+      if (mounted) _snack('Could not create the report: ${e.toString().replaceFirst('Exception: ', '')}', error: true);
+    } finally {
+      if (mounted) setState(() => _exporting = null);
+    }
   }
 
   // ── Actions ────────────────────────────────────────────────────────────────
@@ -363,82 +436,113 @@ class _PaymentManagementScreenState extends State<PaymentManagementScreen> {
     final router = GoRouter.maybeOf(context);
     final canPop = router?.canPop() ?? Navigator.of(context).canPop();
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).brightness == Brightness.dark ? cs.surface : const Color(0xFFF6F7FB),
-      appBar: AppBar(
-        leading: canPop
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                onPressed: () => router != null ? router.pop() : Navigator.of(context).pop(),
-                tooltip: 'Back')
+    return PopScope(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selecting) _stopSelecting();
+      },
+      child: Scaffold(
+        bottomNavigationBar: _selecting
+            ? _SelectionBar(
+                count: _selected.length,
+                total: _selected.values.fold<num>(0, (a, p) => a + p.amount),
+                allShown: _allShownSelected,
+                shown: _items.length,
+                busy: _exporting != null,
+                onToggleAll: _toggleAllShown,
+                onClear: _selected.isEmpty ? null : () => setState(_selected.clear),
+                onDownload: _selected.isEmpty ? null : _exportSelected,
+                onClose: _stopSelecting,
+              )
             : null,
-        titleSpacing: canPop ? 0 : null,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Payments', style: TextStyle(fontWeight: FontWeight.w800)),
-          if (_updatedAt != null)
-            Text('Updated ${DateFormat('HH:mm').format(_updatedAt!)} · refreshes every minute',
-                style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant, fontWeight: FontWeight.w400)),
-        ]),
-        actions: [
-          IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _reload, icon: const Icon(Icons.refresh_rounded)),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _reload,
-        child: CustomScrollView(
-          controller: _scroll,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: _Centered(
-                padding: EdgeInsets.fromLTRB(pad, 16, pad, 8),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  if ((_overview?.needsAttention ?? 0) > 0 && !_query.attention) ...[
-                    _AttentionBanner(count: _overview!.needsAttention, onTap: () => _setQuery(const AdminPaymentsQuery(attention: true))),
-                    const SizedBox(height: 12),
-                  ],
-                  if (_overview == null && _overviewError != null) ...[
-                    _Notice(
-                      icon: Icons.error_outline,
-                      color: Colors.red.shade700,
-                      text: 'The revenue summary could not be loaded: $_overviewError',
-                      action: TextButton(onPressed: _loadOverview, child: const Text('Retry')),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (_overview?.partial == true) ...[
-                    _Notice(
-                      icon: Icons.info_outline,
-                      color: const Color(0xFF2563EB),
-                      text: 'The server is running an older version: search, filters, monthly figures, the chart and breakdowns work once the latest backend is deployed. Showing basic totals only.',
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  _Kpis(overview: _overview, failed: _overviewError != null && _overview == null, onAttention: () => _setQuery(const AdminPaymentsQuery(attention: true))),
-                  const SizedBox(height: 12),
-                  if (_overview != null && !_overview!.partial)
-                    _Insights(
-                      overview: _overview!,
-                      onPurpose: (v) => _setQuery(_query.copyWith(purpose: v, status: 'completed,approved', attention: false)),
-                      onMethod: (v) => _setQuery(_query.copyWith(method: v, status: 'completed,approved', attention: false)),
-                    ),
-                  const SizedBox(height: 20),
-                  _FilterBar(
-                    query: _query,
-                    overview: _overview,
-                    search: _search,
-                    onSearch: _onSearch,
-                    onChanged: _setQuery,
-                    onClear: _clearFilters,
-                    total: _loading ? null : _total,
-                  ),
-                  const SizedBox(height: 12),
-                ]),
+        backgroundColor: Theme.of(context).brightness == Brightness.dark ? cs.surface : const Color(0xFFF6F7FB),
+        appBar: AppBar(
+          leading: canPop
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                  onPressed: () => router != null ? router.pop() : Navigator.of(context).pop(),
+                  tooltip: 'Back')
+              : null,
+          titleSpacing: canPop ? 0 : null,
+          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Payments', style: TextStyle(fontWeight: FontWeight.w800)),
+            if (_updatedAt != null)
+              Text('Updated ${DateFormat('HH:mm').format(_updatedAt!)} · refreshes every minute',
+                  style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant, fontWeight: FontWeight.w400)),
+          ]),
+          actions: [
+            IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _reload, icon: const Icon(Icons.refresh_rounded)),
+            const SizedBox(width: 4),
+            if (!_selecting)
+              IconButton(
+                tooltip: 'Select payments for a report',
+                onPressed: () => _startSelecting(),
+                icon: const Icon(Icons.checklist_rounded),
               ),
-            ),
-            ..._listSlivers(pad, width),
+            _ReportButton(progress: _selecting ? null : _exporting, compact: width < 600, onPressed: _exportReport, filtered: _query.isFiltered),
+            const SizedBox(width: 12),
           ],
+        ),
+        body: RefreshIndicator(
+          onRefresh: _reload,
+          child: CustomScrollView(
+            controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: _Centered(
+                  padding: EdgeInsets.fromLTRB(pad, 16, pad, 8),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if ((_overview?.needsAttention ?? 0) > 0 && !_query.attention) ...[
+                      _AttentionBanner(count: _overview!.needsAttention, onTap: () => _setQuery(const AdminPaymentsQuery(attention: true))),
+                      const SizedBox(height: 12),
+                    ],
+                    if (_overview == null && _overviewError != null) ...[
+                      _Notice(
+                        icon: Icons.error_outline,
+                        color: Colors.red.shade700,
+                        text: 'The revenue summary could not be loaded: $_overviewError',
+                        action: TextButton(onPressed: _loadOverview, child: const Text('Retry')),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (_overview?.partial == true) ...[
+                      _Notice(
+                        icon: Icons.info_outline,
+                        color: const Color(0xFF2563EB),
+                        text:
+                            'The server is running an older version: search, filters, monthly figures, the chart and breakdowns work once the latest backend is deployed. Showing basic totals only.',
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    _Kpis(
+                        overview: _overview,
+                        failed: _overviewError != null && _overview == null,
+                        onAttention: () => _setQuery(const AdminPaymentsQuery(attention: true))),
+                    const SizedBox(height: 12),
+                    if (_overview != null && !_overview!.partial)
+                      _Insights(
+                        overview: _overview!,
+                        onPurpose: (v) => _setQuery(_query.copyWith(purpose: v, status: 'completed,approved', attention: false)),
+                        onMethod: (v) => _setQuery(_query.copyWith(method: v, status: 'completed,approved', attention: false)),
+                      ),
+                    const SizedBox(height: 20),
+                    _FilterBar(
+                      query: _query,
+                      overview: _overview,
+                      search: _search,
+                      onSearch: _onSearch,
+                      onChanged: _setQuery,
+                      onClear: _clearFilters,
+                      total: _loading ? null : _total,
+                    ),
+                    const SizedBox(height: 12),
+                  ]),
+                ),
+              ),
+              ..._listSlivers(pad, width),
+            ],
+          ),
         ),
       ),
     );
@@ -481,18 +585,35 @@ class _PaymentManagementScreenState extends State<PaymentManagementScreen> {
 
     final table = width >= 1000;
     return [
-      if (table) SliverToBoxAdapter(child: _Centered(padding: EdgeInsets.symmetric(horizontal: pad), child: const _TableHeader())),
+      if (table)
+        SliverToBoxAdapter(
+          child: _Centered(
+            padding: EdgeInsets.symmetric(horizontal: pad),
+            child: _TableHeader(selectAll: _selecting ? (_allShownSelected ? true : null) : false, onSelectAll: _toggleAllShown, selecting: _selecting),
+          ),
+        ),
       SliverList.builder(
         itemCount: _items.length,
         itemBuilder: (context, i) {
           final p = _items[i];
           final actions = _actionsFor(p);
           final busy = _busy.contains(p.id);
+          final selected = _selecting ? _selected.containsKey(p.id) : null;
+          void onTap() => _selecting ? _toggle(p) : _open(p);
+          void onLongPress() => _selecting ? _toggle(p) : _startSelecting(p);
           return _Centered(
             padding: EdgeInsets.symmetric(horizontal: pad),
             child: table
-                ? _TableRow(payment: p, actions: actions, busy: busy, onTap: () => _open(p), first: i == 0, last: i == _items.length - 1)
-                : _PaymentCard(payment: p, actions: actions, busy: busy, onTap: () => _open(p)),
+                ? _TableRow(
+                    payment: p,
+                    actions: actions,
+                    busy: busy,
+                    onTap: onTap,
+                    onLongPress: onLongPress,
+                    selected: selected,
+                    first: i == 0,
+                    last: i == _items.length - 1)
+                : _PaymentCard(payment: p, actions: actions, busy: busy, onTap: onTap, onLongPress: onLongPress, selected: selected),
           );
         },
       ),
@@ -576,6 +697,7 @@ class _AttentionBanner extends StatelessWidget {
 class _Kpis extends StatelessWidget {
   const _Kpis({required this.overview, required this.onAttention, this.failed = false});
   final PaymentsOverview? overview;
+
   /// The summary could not be loaded: show "—" instead of loading placeholders.
   final bool failed;
   final VoidCallback onAttention;
@@ -585,8 +707,7 @@ class _Kpis extends StatelessWidget {
     final o = overview;
     final change = o == null || o.partial ? null : o.monthChange;
     // "—" when the summary failed, or for figures a partial summary doesn't have.
-    String? v(String? Function(PaymentsOverview o) f, {bool needsFull = false}) =>
-        o == null ? (failed ? '—' : null) : (needsFull && o.partial ? '—' : f(o));
+    String? v(String? Function(PaymentsOverview o) f, {bool needsFull = false}) => o == null ? (failed ? '—' : null) : (needsFull && o.partial ? '—' : f(o));
     final tiles = [
       _Kpi(
         icon: Icons.account_balance_wallet_outlined,
@@ -980,6 +1101,8 @@ class _FilterBar extends StatelessWidget {
             const SizedBox(width: 12),
             Wrap(spacing: 8, children: serviceChips),
             const SizedBox(width: 12),
+            _DateRangeButton(query: query, onChanged: onChanged),
+            const SizedBox(width: 8),
             more,
           ])
         else ...[
@@ -988,6 +1111,8 @@ class _FilterBar extends StatelessWidget {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(children: [
+              _DateRangeButton(query: query, onChanged: onChanged),
+              const SizedBox(width: 8),
               for (final w in serviceChips) Padding(padding: const EdgeInsets.only(right: 8), child: w),
               more,
             ]),
@@ -1012,8 +1137,14 @@ class _FilterBar extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Row(children: [
-          Text(total == null ? 'Loading…' : '$total payment${total == 1 ? '' : 's'}',
-              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5, fontWeight: FontWeight.w600)),
+          Flexible(
+            child: Text(
+                total == null
+                    ? 'Loading…'
+                    : '$total payment${total == 1 ? '' : 's'}${query.hasDates ? ' · ${periodLabel(query).replaceAll(' - ', ' – ')}' : ''}',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5, fontWeight: FontWeight.w600)),
+          ),
           const Spacer(),
           if (query.isFiltered)
             TextButton.icon(onPressed: onClear, icon: const Icon(Icons.filter_alt_off_outlined, size: 16), label: const Text('Clear filters')),
@@ -1025,6 +1156,224 @@ class _FilterBar extends StatelessWidget {
 
 extension on String {
   String ifEmpty(String other) => isEmpty ? other : this;
+}
+
+/// Date filter: quick ranges plus a custom range picker.
+class _DateRangeButton extends StatelessWidget {
+  const _DateRangeButton({required this.query, required this.onChanged});
+  final AdminPaymentsQuery query;
+  final ValueChanged<AdminPaymentsQuery> onChanged;
+
+  static DateTime _today() {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  static List<(String, DateTime?, DateTime?)> _presets() {
+    final t = _today();
+    final monday = t.subtract(Duration(days: t.weekday - 1));
+    return [
+      ('Today', t, t),
+      ('Yesterday', t.subtract(const Duration(days: 1)), t.subtract(const Duration(days: 1))),
+      ('This week', monday, t),
+      ('Last 7 days', t.subtract(const Duration(days: 6)), t),
+      ('Last 30 days', t.subtract(const Duration(days: 29)), t),
+      ('This month', DateTime(t.year, t.month, 1), t),
+      ('Last month', DateTime(t.year, t.month - 1, 1), DateTime(t.year, t.month, 0)),
+      ('This year', DateTime(t.year, 1, 1), t),
+      ('Last year', DateTime(t.year - 1, 1, 1), DateTime(t.year - 1, 12, 31)),
+    ];
+  }
+
+  static bool _same(DateTime? a, DateTime? b) => a == null ? b == null : b != null && a.year == b.year && a.month == b.month && a.day == b.day;
+
+  String _label() {
+    if (!query.hasDates) return 'Any date';
+    for (final p in _presets()) {
+      if (_same(p.$2, query.from) && _same(p.$3, query.to)) return p.$1;
+    }
+    final short = DateFormat('d MMM');
+    final long = DateFormat('d MMM yyyy');
+    final f = query.from, t = query.to;
+    if (f != null && t != null) {
+      if (_same(f, t)) return long.format(f);
+      return f.year == t.year ? '${short.format(f)} – ${long.format(t)}' : '${long.format(f)} – ${long.format(t)}';
+    }
+    return f != null ? 'Since ${long.format(f)}' : 'Until ${long.format(t!)}';
+  }
+
+  Future<void> _custom(BuildContext context) async {
+    final t = _today();
+    final r = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: t,
+      initialDateRange: query.from != null && query.to != null ? DateTimeRange(start: query.from!, end: query.to!) : null,
+      helpText: 'Payments between',
+      saveText: 'Apply',
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
+    );
+    if (r != null) onChanged(query.copyWith(from: r.start, to: r.end));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final active = query.hasDates;
+    return PopupMenuButton<int>(
+      tooltip: 'Date range',
+      onSelected: (i) {
+        final presets = _presets();
+        if (i == -1) {
+          onChanged(query.copyWith(from: null, to: null));
+        } else if (i == -2) {
+          _custom(context);
+        } else {
+          onChanged(query.copyWith(from: presets[i].$2, to: presets[i].$3));
+        }
+      },
+      itemBuilder: (_) {
+        final presets = _presets();
+        return [
+          CheckedPopupMenuItem(value: -1, checked: !active, child: const Text('Any date')),
+          const PopupMenuDivider(),
+          for (var i = 0; i < presets.length; i++)
+            CheckedPopupMenuItem(
+              value: i,
+              checked: active && _same(presets[i].$2, query.from) && _same(presets[i].$3, query.to),
+              child: Text(presets[i].$1),
+            ),
+          const PopupMenuDivider(),
+          const PopupMenuItem(
+            value: -2,
+            child: Row(children: [Icon(Icons.date_range_outlined, size: 18), SizedBox(width: 10), Text('Custom range…')]),
+          ),
+        ];
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: active ? cs.primary.withValues(alpha: 0.1) : Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: active ? cs.primary.withValues(alpha: 0.5) : cs.outlineVariant),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.calendar_today_outlined, size: 16, color: active ? cs.primary : null),
+          const SizedBox(width: 6),
+          Text(_label(), style: TextStyle(fontWeight: FontWeight.w600, color: active ? cs.primary : null)),
+          const SizedBox(width: 2),
+          Icon(Icons.arrow_drop_down, size: 20, color: active ? cs.primary : null),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Bottom bar in selection mode: count, select all shown, clear, download.
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({
+    required this.count,
+    required this.total,
+    required this.allShown,
+    required this.shown,
+    required this.busy,
+    required this.onToggleAll,
+    required this.onClear,
+    required this.onDownload,
+    required this.onClose,
+  });
+  final int count;
+  final num total;
+  final bool allShown;
+  final int shown;
+  final bool busy;
+  final VoidCallback onToggleAll;
+  final VoidCallback? onClear;
+  final VoidCallback? onDownload;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final download = FilledButton.icon(
+      onPressed: busy ? null : onDownload,
+      icon: busy
+          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+          : const Icon(Icons.picture_as_pdf_outlined, size: 18),
+      label: Text(narrow ? 'PDF ($count)' : 'Download PDF ($count)'),
+    );
+    return Material(
+      elevation: 8,
+      color: Theme.of(context).cardColor,
+      child: SafeArea(
+        top: false,
+        child: Align(
+          heightFactor: 1, // size to the bar, not the screen
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1280),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+              child: Row(children: [
+                IconButton(tooltip: 'Stop selecting', onPressed: onClose, icon: const Icon(Icons.close)),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(count == 0 ? 'Tap payments to select them' : '$count selected',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    if (count > 0) Text(rwf(total), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                  ]),
+                ),
+                if (shown > 0)
+                  narrow
+                      ? IconButton(
+                          tooltip: allShown ? 'Unselect all shown' : 'Select all shown ($shown)',
+                          onPressed: onToggleAll,
+                          icon: Icon(allShown ? Icons.deselect : Icons.select_all),
+                        )
+                      : TextButton.icon(
+                          onPressed: onToggleAll,
+                          icon: Icon(allShown ? Icons.deselect : Icons.select_all, size: 18),
+                          label: Text(allShown ? 'Unselect shown' : 'Select all shown ($shown)'),
+                        ),
+                if (!narrow && onClear != null) TextButton(onPressed: onClear, child: const Text('Clear')),
+                const SizedBox(width: 8),
+                download,
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// App bar button that builds the PDF report for the current filters.
+class _ReportButton extends StatelessWidget {
+  const _ReportButton({required this.progress, required this.onPressed, required this.compact, required this.filtered});
+  final String? progress;
+  final VoidCallback onPressed;
+  final bool compact;
+  final bool filtered;
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = progress != null;
+    final tip = filtered ? 'Download a PDF report of the payments matching your filters and dates' : 'Download a PDF report of all payments';
+    final icon =
+        busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.picture_as_pdf_outlined, size: 18);
+    if (compact) {
+      return IconButton(tooltip: tip, onPressed: busy ? null : onPressed, icon: icon);
+    }
+    return Tooltip(
+      message: tip,
+      child: FilledButton.tonalIcon(
+        onPressed: busy ? null : onPressed,
+        icon: icon,
+        label: Text(busy ? (progress!.isEmpty ? 'Preparing…' : 'Loading ${progress!}') : 'PDF report'),
+      ),
+    );
+  }
 }
 
 // ── Rows & cards ────────────────────────────────────────────────────────────
@@ -1093,14 +1442,24 @@ class _Actions extends StatelessWidget {
 }
 
 class _TableHeader extends StatelessWidget {
-  const _TableHeader();
+  const _TableHeader({this.selecting = false, this.selectAll, this.onSelectAll});
+  final bool selecting;
+
+  /// true: every shown row ticked; null: not all.
+  final bool? selectAll;
+  final VoidCallback? onSelectAll;
 
   @override
   Widget build(BuildContext context) {
     final style = TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurfaceVariant, letterSpacing: 0.4);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: EdgeInsets.fromLTRB(selecting ? 4 : 16, 0, 16, 8),
       child: Row(children: [
+        if (selecting)
+          SizedBox(
+            width: 40,
+            child: Checkbox(value: selectAll ?? false, onChanged: (_) => onSelectAll?.call(), visualDensity: VisualDensity.compact),
+          ),
         Expanded(flex: 26, child: Text('CUSTOMER', style: style)),
         Expanded(flex: 25, child: Text('FOR', style: style)),
         Expanded(flex: 14, child: Text('AMOUNT', style: style, textAlign: TextAlign.right)),
@@ -1115,11 +1474,23 @@ class _TableHeader extends StatelessWidget {
 }
 
 class _TableRow extends StatelessWidget {
-  const _TableRow({required this.payment, required this.actions, required this.busy, required this.onTap, required this.first, required this.last});
+  const _TableRow(
+      {required this.payment,
+      required this.actions,
+      required this.busy,
+      required this.onTap,
+      required this.first,
+      required this.last,
+      this.onLongPress,
+      this.selected});
   final Payment payment;
   final List<_Action> actions;
   final bool busy;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  /// null: not selecting; else whether this row is ticked.
+  final bool? selected;
   final bool first;
   final bool last;
 
@@ -1131,11 +1502,12 @@ class _TableRow extends StatelessWidget {
     final radius = BorderRadius.vertical(top: Radius.circular(first ? 16 : 0), bottom: Radius.circular(last ? 16 : 0));
     final attention = needsAttention(p);
     return Material(
-      color: Theme.of(context).cardColor,
+      color: selected == true ? cs.primary.withValues(alpha: 0.07) : Theme.of(context).cardColor,
       borderRadius: radius,
       child: InkWell(
         borderRadius: radius,
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Container(
           decoration: BoxDecoration(
             borderRadius: radius,
@@ -1152,12 +1524,13 @@ class _TableRow extends StatelessWidget {
             Container(
               width: 3,
               height: 36,
-              margin: const EdgeInsets.only(right: 13),
+              margin: EdgeInsets.only(right: selected == null ? 13 : 1),
               decoration: BoxDecoration(
                 color: attention ? const Color(0xFFEA580C) : Colors.transparent,
                 borderRadius: const BorderRadius.horizontal(right: Radius.circular(3)),
               ),
             ),
+            if (selected != null) SizedBox(width: 40, child: Checkbox(value: selected, onChanged: (_) => onTap(), visualDensity: VisualDensity.compact)),
             Expanded(
               flex: 26,
               child: Row(children: [
@@ -1187,7 +1560,9 @@ class _TableRow extends StatelessWidget {
             Expanded(flex: 21, child: Align(alignment: Alignment.centerLeft, child: MethodLine(p))),
             Expanded(flex: 18, child: Align(alignment: Alignment.centerLeft, child: StatusPill(statusLook(p), dense: true))),
             Expanded(flex: 11, child: Tooltip(message: fullDate(p.createdAt), child: Text(relativeDate(p.createdAt), style: muted))),
-            SizedBox(width: 200, child: Align(alignment: Alignment.centerRight, child: _Actions(actions: actions, busy: busy))),
+            SizedBox(
+                width: 200,
+                child: Align(alignment: Alignment.centerRight, child: selected != null ? const SizedBox.shrink() : _Actions(actions: actions, busy: busy))),
           ]),
         ),
       ),
@@ -1196,11 +1571,15 @@ class _TableRow extends StatelessWidget {
 }
 
 class _PaymentCard extends StatelessWidget {
-  const _PaymentCard({required this.payment, required this.actions, required this.busy, required this.onTap});
+  const _PaymentCard({required this.payment, required this.actions, required this.busy, required this.onTap, this.onLongPress, this.selected});
   final Payment payment;
   final List<_Action> actions;
   final bool busy;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  /// null: not selecting; else whether this card is ticked.
+  final bool? selected;
 
   @override
   Widget build(BuildContext context) {
@@ -1213,13 +1592,22 @@ class _PaymentCard extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
+          onLongPress: onLongPress,
           borderRadius: BorderRadius.circular(16),
           child: Ink(
-            decoration: _card(context, border: attention ? const Color(0xFFEA580C).withValues(alpha: 0.5) : null),
+            decoration: selected == true
+                ? _card(context, border: cs.primary).copyWith(color: Color.alphaBlend(cs.primary.withValues(alpha: 0.07), Theme.of(context).cardColor))
+                : _card(context, border: attention ? const Color(0xFFEA580C).withValues(alpha: 0.5) : null),
             padding: const EdgeInsets.fromLTRB(14, 12, 6, 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Initials(customerName(p), size: 38),
+                if (selected != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: SizedBox(width: 38, height: 38, child: Checkbox(value: selected, onChanged: (_) => onTap(), visualDensity: VisualDensity.compact)),
+                  )
+                else
+                  Initials(customerName(p), size: 38),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1250,7 +1638,7 @@ class _PaymentCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                _Actions(actions: actions, busy: busy, compact: true),
+                if (selected == null) _Actions(actions: actions, busy: busy, compact: true),
               ]),
             ]),
           ),
@@ -1433,10 +1821,7 @@ class _PaymentDetails extends StatelessWidget {
             if (p.isSchoolTerm) ...[
               row('School', p.schoolName),
               row('Term', p.termLabel),
-              if (p.schoolCourseTitles.isNotEmpty)
-                row('Courses', p.schoolCourseTitles.join(', '))
-              else
-                row('Student places', '${p.seats ?? 0}'),
+              if (p.schoolCourseTitles.isNotEmpty) row('Courses', p.schoolCourseTitles.join(', ')) else row('Student places', '${p.seats ?? 0}'),
             ] else
               row('Course', p.course?.title),
           ]),

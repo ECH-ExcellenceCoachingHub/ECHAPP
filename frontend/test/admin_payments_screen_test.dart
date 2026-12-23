@@ -272,6 +272,27 @@ void main() {
     expect(o.needsAttention, 4);
   });
 
+  for (final (name, size) in const [('desktop', Size(1440, 1500)), ('phone', Size(390, 2200))]) {
+    testWidgets('selection mode keeps the list visible and ticks single payments ($name)', (tester) async {
+      await _pumpScreen(tester, size);
+      await tester.tap(find.byTooltip('Select payments for a report'));
+      await tester.pump(const Duration(milliseconds: 300));
+      // Every payment still shows, each with its own checkbox (+ header "all" on desktop).
+      expect(find.text('Alice Uwase'), findsOneWidget);
+      expect(find.byType(Checkbox), findsAtLeastNWidgets(3));
+      final bar = tester.getRect(find.text('Tap payments to select them'));
+      expect(bar.top, greaterThan(size.height - 120), reason: 'selection bar must sit at the bottom, not fill the screen');
+      await tester.tap(find.text('Alice Uwase'));
+      await tester.pump();
+      expect(find.text('1 selected'), findsOneWidget);
+      await tester.tap(find.text('Teacher Claudine'));
+      await tester.pump();
+      expect(find.text('2 selected'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('a failed summary shows the error and a retry, not endless placeholders', (tester) async {
     await _pumpScreen(tester, const Size(1440, 1500), svc: BrokenOverview());
     expect(tester.takeException(), isNull);

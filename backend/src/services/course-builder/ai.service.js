@@ -1,5 +1,6 @@
 const GrokService = require('../grok_service');
 const { sleep, runPool } = require('./extraction.service');
+const lang$ = require('./language.service');
 
 // Upper bound of source characters sent with a single generation request.
 const LESSON_SOURCE_CHARS = 14000;
@@ -15,14 +16,18 @@ const QUESTION_TYPES = ['mcq', 'true_false', 'short_answer', 'calculation', 'sce
 
 let jsonModeSupported = true;
 
-async function completeJson(prompt, { maxTokens = 4096, temperature = 0.3, system, onUsage } = {}) {
+async function completeJson(prompt, { maxTokens = 4096, temperature = 0.3, system, onUsage, language } = {}) {
   if (!GrokService.isConfigured()) {
     throw new Error('AI is not configured on the server (GROQ_API_KEY missing).');
   }
   const messages = [];
   messages.push({
     role: 'system',
-    content: system || 'You are an expert instructional designer and examiner. You only use facts from the provided source text. You always answer with a single valid JSON object and nothing else.',
+    content: [
+      system || 'You are an expert instructional designer and examiner. You only use facts from the provided source text. You always answer with a single valid JSON object and nothing else.',
+      // The course language is repeated here so it outranks the English wording of the prompt.
+      language ? lang$.languageRule(language) : '',
+    ].filter(Boolean).join('\n\n'),
   });
   messages.push({ role: 'user', content: prompt });
 
@@ -182,8 +187,8 @@ function findTocPages(pages) {
   return pages.filter(p => p.n >= first && p.n <= Math.min(last, first + 12));
 }
 
-async function generateOutline({ fileName, pages, bookmarks, headings, unit, log = () => {} }) {
-  const skeleton = await generateChapterSkeleton({ fileName, pages, bookmarks, headings, unit });
+async function generateOutline({ fileName, pages, bookmarks, headings, unit, language = null, log = () => {} }) {
+  const skeleton = await generateChapterSkeleton({ fileName, pages, bookmarks, headings, unit, language });
   let chapters = (Array.isArray(skeleton.chapters) ? skeleton.chapters : [])
     .filter(c => c && c.title && Number.isFinite(Number(c.pageStart)))
     .map(c => ({ title: String(c.title).trim(), summary: String(c.summary || '').trim(), pageStart: Math.round(Number(c.pageStart)) }))
@@ -201,7 +206,7 @@ async function generateOutline({ fileName, pages, bookmarks, headings, unit, log
     const c = chapters[i];
     const pageEnd = i + 1 < chapters.length ? Math.max(c.pageStart, chapters[i + 1].pageStart - 1) : pages.length;
     try {
-      c.lessons = await generateChapterLessons({ chapter: c, pageEnd, pages, bookmarks, headings, unit, skeleton });
+      c.lessons = await generateChapterLessons({ chapter: c, pageEnd, pages, bookmarks, headings, unit, skeleton, language });
     } catch (err) {
       log(`Lessons for "${c.title}" fell back to detected headings (${err.message})`, 'warn');
       c.lessons = numberedSections(headings, c.pageStart, pageEnd + 1);
@@ -212,7 +217,10 @@ async function generateOutline({ fileName, pages, bookmarks, headings, unit, log
 }
 
 /** Pass 1: every chapter of the whole book, with its start page. */
-async function generateChapterSkeleton({ fileName, pages, bookmarks, headings, unit }) {
+async function generateChapterSkeleton({ fileName, pages, bookmarks, headings, unit, language }) {
+  const languageTask = language
+    ? `The course is in ${language.name}: write "description" and every "summary" in ${language.name}.`
+    : 'Write "description" and every "summary" in the main language the book is written in.';
   const label = unit === 'segment' ? 'Part' : 'Page';
   const lc = label.toLowerCase();
   const budget = OUTLINE_INPUT_CHARS;
@@ -250,22 +258,25 @@ TASK:
 - List EVERY real chapter / unit / module from the first to the last one in the book — the book is ${pages.length} ${lc}s long, so chapters continue until near the end. Do not stop early and do not merge chapters. If the table of contents lists 13 units, return 13 chapters.
 - Skip cover, preface, acknowledgements, index, bibliography, glossary and answers appendix.
 - pageStart is the ${lc} number in THIS FILE where the chapter starts. The printed numbers in the table of contents are often offset from file ${lc}s — prefer the heading candidates' p-numbers, and when only the TOC has a chapter, apply the same offset you see for the other chapters.
-- Keep the book's own numbering and wording in titles (e.g. "Unit 11: Public Finance").
+- Keep the book's own numbering and wording in titles (e.g. "Unit 11: Public Finance"), in the book's own language — never translate titles.
+- ${languageTask}
+- "language": the main language the book's text is written in, as an English name (e.g. "French", "Kinyarwanda", "English").
 
 Return JSON:
 {
   "bookTitle": "...",
+  "language": "French",
   "subject": "...",
   "level": "beginner | intermediate | advanced",
   "description": "2-3 sentence course description",
   "chapters": [ { "title": "Unit 1: ...", "summary": "one sentence", "pageStart": 5 } ]
 }`;
 
-  return completeJson(prompt, { maxTokens: 6000, temperature: 0.1 });
+  return completeJson(prompt, { maxTokens: 6000, temperature: 0.1, language });
 }
 
 /** Pass 2: the lessons of one chapter, from that chapter's own headings. */
-async function generateChapterLessons({ chapter, pageEnd, pages, bookmarks, headings, unit, skeleton }) {
+async function generateChapterLessons({ chapter, pageEnd, pages, bookmarks, headings, unit, skeleton, language }) {
   const label = unit === 'segment' ? 'Part' : 'Page';
   const lc = label.toLowerCase();
   const inRange = x => x.page >= chapter.pageStart && x.page <= pageEnd;
@@ -300,12 +311,12 @@ ${opening}
 TASK:
 - Define the lessons of this chapter from its sections/topics, in order. A lesson should cover roughly 2-12 ${lc}s; merge tiny sections, split huge ones.
 - Every pageStart must be between ${chapter.pageStart} and ${pageEnd}; use the heading candidates' p-numbers.
-- Keep the book's own numbering in titles when it exists (e.g. "11.2 Sources of Government Revenue").
+- Keep the book's own numbering and wording in titles when it exists (e.g. "11.2 Sources of Government Revenue"), in the book's own language — never translate titles into English.
 - Skip end-of-chapter exercises/assessment sections as separate lessons.
 
 Return JSON: { "lessons": [ { "title": "...", "pageStart": ${chapter.pageStart} } ] }`;
 
-  const raw = await completeJson(prompt, { maxTokens: 3000, temperature: 0.1 });
+  const raw = await completeJson(prompt, { maxTokens: 3000, temperature: 0.1, language });
   return (Array.isArray(raw.lessons) ? raw.lessons : []).filter(l => l && l.title);
 }
 
@@ -409,25 +420,32 @@ function minNotesWords(pages) {
   return Math.max(500, Math.min(2800, Math.round(words * 0.9)));
 }
 
-function lessonHeader(job, chapterTitle, lessonTitle, siblingTitles) {
+/** The language this job writes in and the fixed words in that language. */
+function courseLanguage(job, pages) {
+  return { lang: lang$.languageFor(job, pages), L: lang$.labelsFor(job, pages) };
+}
+
+function lessonHeader(job, chapterTitle, lessonTitle, siblingTitles, lang) {
   const o = job.options || {};
   return `BOOK: ${job.outline?.bookTitle || job.source?.fileName}
 SUBJECT: ${job.outline?.subject || ''}
 CHAPTER: ${chapterTitle}
 LESSON: ${lessonTitle}
 OTHER LESSONS IN THIS CHAPTER (do not cover their topics): ${siblingTitles.join(' | ') || '-'}
-LANGUAGE: ${o.language || 'English'}
 ${o.examStyle ? `LEARNERS ARE PREPARING FOR: ${o.examStyle}` : ''}
-${o.instructions ? `TEACHER INSTRUCTIONS: ${o.instructions}` : ''}`;
+${o.instructions ? `TEACHER INSTRUCTIONS: ${o.instructions}` : ''}
+
+${lang$.languageRule(lang)}`;
 }
 
 /** What makes the notes faithful to the book and fully explained. */
-function fidelityRules(label, minWords) {
+function fidelityRules(label, minWords, L = lang$.LABELS.en) {
+  const abbr = label === 'Page' ? L.pageAbbr : L.partAbbr;
   return `- Use ONLY information in the SOURCE. Never invent facts, figures, dates, names, laws or definitions, and keep the book's own terminology.
 - Follow the SOURCE in its own order and keep its headings and numbering (e.g. "## 1.2 Objectives of Financial Management"): one ## heading per book section, ### for its sub-sections.
 - Cover EVERYTHING in the SOURCE that belongs to this lesson: every section, sub-heading, definition, list item, classification, table, worked example and exercise. Never drop a point because it looks minor.
-- Definitions, laws, rules, principles and formulas: first give the book's exact wording as a quote — "> **Definition (${label.toLowerCase()} 14):** exact words from the book" — then explain it in plain words.
-- For every concept: what the book says, then a clear explanation of what it means and why it matters, then the book's example. If the book gives no example, add a short everyday illustration labelled "Illustration" that introduces no new facts.
+- Definitions, laws, rules, principles and formulas: first give the book's exact wording as a quote — "> **${L.definition} (${abbr} 14):** exact words from the book" — then explain it in plain words.
+- For every concept: what the book says, then a clear explanation of what it means and why it matters, then the book's example. If the book gives no example, add a short everyday illustration labelled "${L.illustration}" that introduces no new facts.
 - Lists in the book (types, features, advantages, steps, …) keep ALL their items in the same order, each with 1-3 sentences of explanation.
 - Tables in the book become markdown tables with the same rows and columns.
 - Worked examples keep the book's numbers exactly and show every step of the working.
@@ -447,7 +465,7 @@ const LESSON_PARTS_SPEC = `"notes": "markdown",
 function practiceRules(o) {
   return `- ${o.includeVisuals === false ? 'Return "visuals": [].' : 'Add visuals that make the lesson easier to understand.'}
 - ${o.includeFlashcards === false ? 'Return "flashcards": [].' : 'Add 6-12 flashcards covering the key terms and facts.'}
-- Always add 2-3 "activities" so the student practises what they just read.`;
+- Always add 2-3 "activities" so the student practises what they just read. Their titles and items are in the course language (the titles shown in the format are only examples).`;
 }
 
 function practiceSpec(o) {
@@ -464,15 +482,16 @@ function practiceSpec(o) {
  * trimmed away), then a final request adds the summary and practice material.
  */
 async function generateLessonContent({ job, chapterTitle, lessonTitle, siblingTitles, pages }) {
+  const cl = courseLanguage(job, pages);
   const parts = splitIntoParts(pages);
-  if (parts.length <= 1) return generateSingleLesson({ job, chapterTitle, lessonTitle, siblingTitles, pages });
+  if (parts.length <= 1) return generateSingleLesson({ job, chapterTitle, lessonTitle, siblingTitles, pages, cl });
 
   const sections = new Array(parts.length);
   await runPool(parts.map((p, i) => i), 2, async (i) => {
-    sections[i] = await generateLessonPart({ job, chapterTitle, lessonTitle, siblingTitles, pages: parts[i], index: i, total: parts.length });
+    sections[i] = await generateLessonPart({ job, chapterTitle, lessonTitle, siblingTitles, pages: parts[i], index: i, total: parts.length, cl });
   });
   const notes = sections.map(s => s.notes).join('\n\n');
-  const frame = await generateLessonFrame({ job, chapterTitle, lessonTitle, siblingTitles, notes });
+  const frame = await generateLessonFrame({ job, chapterTitle, lessonTitle, siblingTitles, notes, cl });
 
   const dedupe = (list, key) => {
     const seen = new Set();
@@ -496,17 +515,17 @@ async function generateLessonContent({ job, chapterTitle, lessonTitle, siblingTi
   };
 }
 
-async function generateSingleLesson({ job, chapterTitle, lessonTitle, siblingTitles, pages }) {
+async function generateSingleLesson({ job, chapterTitle, lessonTitle, siblingTitles, pages, cl = courseLanguage(job, pages) }) {
   const o = job.options || {};
   const unit = job.source?.pageUnit || 'page';
   const label = unit === 'segment' ? 'Part' : 'Page';
   const minWords = minNotesWords(pages);
   const prompt = `Create a complete, professional lesson that teaches the SOURCE below accurately and in full.
 
-${lessonHeader(job, chapterTitle, lessonTitle, siblingTitles)}
+${lessonHeader(job, chapterTitle, lessonTitle, siblingTitles, cl.lang)}
 
 RULES:
-${fidelityRules(label, minWords)}
+${fidelityRules(label, minWords, cl.L)}
 ${practiceRules(o)}
 - Empty arrays are fine when the source has nothing of that kind — but "summary", "notes" and "keyPoints" are ALWAYS required.
 - Return the object below at the TOP LEVEL (do not wrap it in another key).
@@ -522,20 +541,20 @@ Return JSON:
 SOURCE:
 ${pagesToSource(pages, Infinity, unit)}`;
 
-  return generateValidContent(prompt, 'lesson', { minWords });
+  return generateValidContent(prompt, 'lesson', { minWords, cl });
 }
 
-async function generateLessonPart({ job, chapterTitle, lessonTitle, siblingTitles, pages, index, total }) {
+async function generateLessonPart({ job, chapterTitle, lessonTitle, siblingTitles, pages, index, total, cl = courseLanguage(job, pages) }) {
   const unit = job.source?.pageUnit || 'page';
   const label = unit === 'segment' ? 'Part' : 'Page';
   const minWords = minNotesWords(pages);
   const prompt = `This lesson is long, so it is written in ${total} parts. Write PART ${index + 1} of ${total}: the lesson notes for the SOURCE below only (the other parts cover the rest of the lesson).
 
-${lessonHeader(job, chapterTitle, lessonTitle, siblingTitles)}
+${lessonHeader(job, chapterTitle, lessonTitle, siblingTitles, cl.lang)}
 
 RULES:
-${fidelityRules(label, minWords)}
-- ${index === 0 ? 'Start with a short introduction to the lesson, then the first book section.' : 'Continue straight from the previous part: no introduction, no conclusion — start with the first heading of this SOURCE (if the SOURCE starts mid-section, continue that section under its heading with "(continued)").'}
+${fidelityRules(label, minWords, cl.L)}
+- ${index === 0 ? 'Start with a short introduction to the lesson, then the first book section.' : `Continue straight from the previous part: no introduction, no conclusion — start with the first heading of this SOURCE (if the SOURCE starts mid-section, continue that section under its heading with "(${cl.L.continued})").`}
 - Return the object below at the TOP LEVEL (do not wrap it in another key).
 
 Return JSON:
@@ -550,15 +569,16 @@ ${pagesToSource(pages, Infinity, unit)}`;
     hard: c => (!c.notes || c.notes.length < 150 ? 'notes are empty or too short' : ''),
     soft: c => notesTooShort(c, minWords),
     maxTokens: 14000,
+    cl,
   });
 }
 
 /** Summary, objectives and practice material for a lesson written in parts — built from its finished notes. */
-async function generateLessonFrame({ job, chapterTitle, lessonTitle, siblingTitles, notes }) {
+async function generateLessonFrame({ job, chapterTitle, lessonTitle, siblingTitles, notes, cl }) {
   const o = job.options || {};
   const prompt = `Below are the complete NOTES of a lesson. Write its summary, learning objectives, key points and practice material.
 
-${lessonHeader(job, chapterTitle, lessonTitle, siblingTitles)}
+${lessonHeader(job, chapterTitle, lessonTitle, siblingTitles, cl.lang)}
 
 RULES:
 - Use ONLY information in the NOTES. Never invent facts.
@@ -581,6 +601,7 @@ ${notes.slice(0, OUTLINE_INPUT_CHARS)}`;
   return generateChecked(prompt, {
     hard: c => (!c.summary ? 'summary is empty' : !c.keyPoints.length ? 'keyPoints is empty' : ''),
     maxTokens: 8000,
+    cl,
   });
 }
 
@@ -597,22 +618,23 @@ function notesTooShort(c, minWords) {
  * finished lesson. Notes that are much shorter than the book section are
  * retried once, then accepted.
  */
-async function generateValidContent(prompt, what, { minWords = 0 } = {}) {
+async function generateValidContent(prompt, what, { minWords = 0, cl } = {}) {
   return generateChecked(prompt, {
     hard: c => contentProblem(c, what),
     soft: c => notesTooShort(c, minWords),
     what,
     maxTokens: minWords ? 16000 : 10000,
+    cl,
   });
 }
 
-async function generateChecked(prompt, { hard, soft = () => '', what = 'answer', maxTokens = 10000 }) {
+async function generateChecked(prompt, { hard, soft = () => '', what = 'answer', maxTokens = 10000, cl }) {
   let lastProblem = '';
   let acceptable = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
     const extra = attempt === 1 ? '' : `\n\nIMPORTANT: your previous answer was rejected (${lastProblem}). Fix this and return the full object at the top level.`;
-    const raw = await completeJson(prompt + extra, { maxTokens, temperature: 0.3 });
-    const content = normalizeContent(unwrapContent(raw));
+    const raw = await completeJson(prompt + extra, { maxTokens, temperature: 0.3, language: cl?.lang });
+    const content = normalizeContent(unwrapContent(raw), cl?.L);
     lastProblem = hard(content);
     if (lastProblem) continue;
     lastProblem = soft(content);
@@ -646,6 +668,7 @@ async function generateRevisionNotes({ job, chapterTitle, lessonTitles, pages })
   const o = job.options || {};
   const unit = job.source?.pageUnit || 'page';
   const label = unit === 'segment' ? 'Part' : 'Page';
+  const cl = courseLanguage(job, pages);
   const prompt = `Create concise REVISION NOTES for a whole chapter, for students revising before an exam.
 
 BOOK: ${job.outline?.bookTitle || ''}
@@ -653,6 +676,8 @@ CHAPTER: ${chapterTitle}
 TOPICS: ${lessonTitles.join(' | ')}
 ${o.examStyle ? `EXAM: ${o.examStyle}` : ''}
 ${o.instructions ? `TEACHER INSTRUCTIONS: ${o.instructions}` : ''}
+
+${lang$.languageRule(cl.lang)}
 
 RULES: Use ONLY the SOURCE. Put the ${label.toLowerCase()} number (from [[${label} n]] markers) in every "page" field. Be compact: bullet points, tables, formulas, mnemonics.
 
@@ -677,7 +702,7 @@ Return JSON:
 SOURCE:
 ${pagesToSource(pages, 18000, unit)}`;
 
-  return generateValidContent(prompt, 'revision sheet');
+  return generateValidContent(prompt, 'revision sheet', { cl });
 }
 
 // ─── Teacher's guide ─────────────────────────────────────────────────────────
@@ -718,21 +743,22 @@ async function generateTeachingGuide({ job, chapterTitle, lessonTitle, siblingTi
   const unit = job.source?.pageUnit || 'page';
   const label = unit === 'segment' ? 'Part' : 'Page';
   const level = job.outline?.level || '';
+  const cl = courseLanguage(job, pages);
   const prompt = `You are an expert teacher trainer. Write the TEACHER'S GUIDE for one lesson: it tells a classroom teacher exactly HOW to teach this lesson in a modern, learner-centred, competence-based way (as in the Rwanda CBC), easy to follow even for a new teacher.
 
-${lessonHeader(job, chapterTitle, lessonTitle, siblingTitles)}
+${lessonHeader(job, chapterTitle, lessonTitle, siblingTitles, cl.lang)}
 ${level ? `CLASS / LEVEL: ${level}` : ''}
 
 RULES:
 - Subject content (facts, definitions, numbers, examples, formulas) comes ONLY from the SOURCE. Never invent facts. If the SOURCE is itself a teacher's guide, keep and improve its teaching steps.
 - Teaching advice (methods, activities, timing, questions, classroom management) is your professional expertise: practical, realistic for a normal school with limited resources (large classes, few devices), and specific to THIS lesson — never generic advice.
-- Write to the teacher ("Start by asking learners…", "Put learners in groups of four…"). Simple, clear English (or the LANGUAGE above).
+- Write to the teacher ("Start by asking learners…", "Put learners in groups of four…") in simple, clear ${cl.lang.name}.
 - lessonFlow: 4-7 timed stages that add up to the lesson duration (introduction/hook, discovery or activity, explanation, practice, assessment, conclusion). Each stage says what the TEACHER does and what LEARNERS do.
 - modernMethods: 2-4 active methods, each explained for this lesson. Include one idea using a phone, projector, video or simple digital tool when it truly helps, with a no-technology alternative.
 - misconceptions: 2-4. assessment: 3-5 questions with expected answers. differentiation: at least 2 support and 2 extension ideas.
 - The source contains [[${label} n]] markers; put the ${label.toLowerCase()} number in every "page" field.
 
-NOTES FORMAT ("notes", markdown, 600-1500 words) — the complete guide a teacher reads before class, using these ## headings in this order:
+NOTES FORMAT ("notes", markdown, 600-1500 words) — the complete guide a teacher reads before class, using these ## headings in this order${cl.lang.code === 'en' ? '' : `, each translated into ${cl.lang.name}`}:
 ## Lesson overview
 ## Learning objectives
 ## Before the lesson (materials and preparation)
@@ -753,8 +779,8 @@ ${pagesToSource(pages, LESSON_SOURCE_CHARS, unit)}`;
   let lastProblem = '';
   for (let attempt = 1; attempt <= 2; attempt++) {
     const extra = attempt === 1 ? '' : `\n\nIMPORTANT: your previous answer was rejected (${lastProblem}). Fix this and return the full object at the top level.`;
-    const raw = unwrapContent(await completeJson(prompt + extra, { maxTokens: 12000, temperature: 0.4 }));
-    const content = { ...normalizeContent(raw), guide: normalizeGuide(raw.guide || {}) };
+    const raw = unwrapContent(await completeJson(prompt + extra, { maxTokens: 12000, temperature: 0.4, language: cl.lang }));
+    const content = { ...normalizeContent(raw, cl.L), guide: normalizeGuide(raw.guide || {}) };
     lastProblem = contentProblem(content, 'guide') || guideProblem(content.guide);
     if (!lastProblem) return content;
   }
@@ -798,7 +824,7 @@ function normalizeGuide(raw) {
   };
 }
 
-function normalizeContent(raw) {
+function normalizeContent(raw, L = lang$.LABELS.en) {
   const arr = (v) => (Array.isArray(v) ? v : []);
   const str = (v) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v));
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
@@ -824,7 +850,7 @@ function normalizeContent(raw) {
       page: num(f.page),
     })),
     flashcards: arr(raw.flashcards).filter(c => c && c.front && c.back).map(c => ({ front: str(c.front), back: str(c.back) })),
-    activities: arr(raw.activities).map(sanitizeActivity).filter(Boolean).slice(0, 4),
+    activities: arr(raw.activities).map(a => sanitizeActivity(a, L)).filter(Boolean).slice(0, 4),
     imageRequests: arr(raw.images)
       .filter(i => i && i.query)
       .map(i => ({ query: str(i.query).slice(0, 80), caption: str(i.caption), afterHeading: str(i.afterHeading) }))
@@ -837,18 +863,18 @@ function normalizeContent(raw) {
   };
 }
 
-function sanitizeActivity(a) {
+function sanitizeActivity(a, L = lang$.LABELS.en) {
   const s = (x) => (x == null ? '' : String(x).trim());
   if (!a || typeof a !== 'object') return null;
   switch (a.type) {
     case 'match': {
       const pairs = (a.pairs || []).filter(p => p && p.left && p.right).map(p => ({ left: s(p.left), right: s(p.right) })).slice(0, 6);
       const lefts = new Set(pairs.map(p => p.left.toLowerCase()));
-      return pairs.length >= 3 && lefts.size === pairs.length ? { type: 'match', title: s(a.title) || 'Match the pairs', pairs } : null;
+      return pairs.length >= 3 && lefts.size === pairs.length ? { type: 'match', title: s(a.title) || L.matchPairs, pairs } : null;
     }
     case 'order': {
       const items = [...new Set((a.items || []).map(s).filter(Boolean))].slice(0, 7);
-      return items.length >= 3 ? { type: 'order', title: s(a.title) || 'Put these in order', items } : null;
+      return items.length >= 3 ? { type: 'order', title: s(a.title) || L.putInOrder, items } : null;
     }
     case 'categorize': {
       const categories = (a.categories || [])
@@ -856,13 +882,13 @@ function sanitizeActivity(a) {
         .map(c => ({ name: s(c.name), items: [...new Set((c.items || []).map(s).filter(Boolean))].slice(0, 5) }))
         .filter(c => c.items.length)
         .slice(0, 4);
-      return categories.length >= 2 ? { type: 'categorize', title: s(a.title) || 'Sort into groups', categories } : null;
+      return categories.length >= 2 ? { type: 'categorize', title: s(a.title) || L.sortGroups, categories } : null;
     }
     case 'fill_blanks': {
       const text = s(a.text);
       const blanks = (text.match(/\[\[([^\]]+)\]\]/g) || []).length;
       return blanks >= 1 && blanks <= 8
-        ? { type: 'fill_blanks', title: s(a.title) || 'Fill in the blanks', text, distractors: (a.distractors || []).map(s).filter(Boolean).slice(0, 4) }
+        ? { type: 'fill_blanks', title: s(a.title) || L.fillBlanks, text, distractors: (a.distractors || []).map(s).filter(Boolean).slice(0, 4) }
         : null;
     }
     default:
@@ -918,6 +944,7 @@ async function generateQuestions({ job, scopeTitle, chapterTitle, pages, count, 
   const label = unit === 'segment' ? 'Part' : 'Page';
   const mix = difficultyCounts(count, o.difficultyMix);
   const allowed = (types && types.length ? types : o.questionTypes || QUESTION_TYPES).filter(t => QUESTION_TYPES.includes(t));
+  const cl = courseLanguage(job, pages);
 
   const prompt = `Write ${count} high-quality assessment questions for: ${scopeTitle}.
 PURPOSE: ${purpose}
@@ -925,12 +952,13 @@ BOOK: ${job.outline?.bookTitle || ''}
 CHAPTER: ${chapterTitle}
 ${o.examStyle ? `STYLE: write them like real ${o.examStyle} exam questions.` : ''}
 ${o.instructions ? `TEACHER INSTRUCTIONS: ${o.instructions}` : ''}
-LANGUAGE: ${o.language || 'English'}
+
+${lang$.languageRule(cl.lang)}
 
 DIFFICULTY (exact counts): easy ${mix.easy}, medium ${mix.medium}, hard ${mix.hard}
 ALLOWED TYPES: ${allowed.join(', ')}
 - mcq: 4 options, exactly one correct, plausible distractors, no "all of the above".
-- true_false: options ["True","False"].
+- true_false: options ${JSON.stringify([cl.L.true, cl.L.false])}; correctIndex 0 when the statement is true, 1 when false.
 - calculation: only if the source has formulas/numbers; give 4 numeric options (mcq-style) with the worked solution in "explanation".
 - scenario: a short realistic case followed by a question, 4 options (mcq-style).
 - short_answer: no options; "answer" is the complete model answer (a key word, or 1-3 sentences). These are marked automatically against it, so in "explanation" list the key points a correct answer must contain.
@@ -961,11 +989,13 @@ Return JSON:
 SOURCE:
 ${pagesToSource(pages, LESSON_SOURCE_CHARS, unit)}`;
 
-  const raw = await completeJson(prompt, { maxTokens: Math.min(8000, 900 + count * 420), temperature: 0.4 });
-  return normalizeQuestions(raw.questions, chapterTitle);
+  const raw = await completeJson(prompt, { maxTokens: Math.min(8000, 900 + count * 420), temperature: 0.4, language: cl.lang });
+  return normalizeQuestions(raw.questions, chapterTitle, cl.L);
 }
 
-function normalizeQuestions(list, chapterTitle) {
+function normalizeQuestions(list, chapterTitle, L = lang$.LABELS.en) {
+  const trueWords = new Set(['true', 't', 'vrai', 'ni byo', 'yego', 'kweli', L.true.toLowerCase()]);
+  const falseWords = new Set(['false', 'f', 'faux', 'si byo', 'oya', 'si kweli', L.false.toLowerCase()]);
   const out = [];
   for (const q of Array.isArray(list) ? list : []) {
     if (!q || !q.question) continue;
@@ -974,10 +1004,10 @@ function normalizeQuestions(list, chapterTitle) {
     let correctIndex = Number.isInteger(Number(q.correctIndex)) ? Number(q.correctIndex) : null;
 
     if (type === 'true_false') {
-      options = ['True', 'False'];
+      options = [L.true, L.false];
       if (correctIndex !== 0 && correctIndex !== 1) {
-        const a = String(q.answer || '').toLowerCase();
-        correctIndex = a.startsWith('t') ? 0 : a.startsWith('f') ? 1 : null;
+        const a = String(q.answer || '').trim().toLowerCase().replace(/[.!\s]+$/, '');
+        correctIndex = trueWords.has(a) ? 0 : falseWords.has(a) ? 1 : null;
       }
       if (correctIndex === null) continue;
     } else if (type === 'short_answer') {
