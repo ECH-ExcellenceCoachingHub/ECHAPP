@@ -26,17 +26,22 @@ class CardParent {
 
 /// One printable login card.
 class LoginCard {
-  const LoginCard({required this.fullName, required this.studentCode, this.pin, this.parents = const []});
+  const LoginCard({required this.fullName, required this.studentCode, this.pin, this.parents = const [], this.className, this.pinless});
   final String fullName;
   final String studentCode;
   final String? pin;
   final List<CardParent> parents;
+  /// Set when one PDF holds cards from several classes.
+  final String? className;
+  final bool? pinless;
 
-  factory LoginCard.fromJson(Map<String, dynamic> j) => LoginCard(
+  factory LoginCard.fromJson(Map<String, dynamic> j, {String? className, bool? pinless}) => LoginCard(
         fullName: '${j['fullName']}',
         studentCode: '${j['studentCode']}',
         pin: j['pin'] as String?,
         parents: [for (final p in (j['parents'] as List? ?? const [])) CardParent.fromJson(Map<String, dynamic>.from(p as Map))],
+        className: className,
+        pinless: pinless,
       );
 }
 
@@ -52,26 +57,28 @@ Future<Uint8List> buildLoginCardsPdf({
   const green = PdfColor.fromInt(0xFF047857);
   const grey = PdfColor.fromInt(0xFF6B7280);
 
-  String howTo() {
+  String howTo(bool pinless) {
     if (pinless) return 'Open ECH > School code & PIN > Young pupil. Type the class code your teacher shows, then tap your name.';
     final base = 'Open ECH > School code & PIN > Student. Type your student code and PIN.';
     return mode == 'code' ? '$base At school, also type the class code your teacher shows.' : base;
   }
 
-  String howToRw() {
+  String howToRw(bool pinless) {
     if (pinless) return 'Fungura ECH > School code & PIN > Young pupil. Andika kode y\'ishuri mwarimu akwereka, ukande izina ryawe.';
     final base = 'Fungura ECH > School code & PIN > Student. Andika kode yawe na PIN.';
     return mode == 'code' ? '$base Ku ishuri, andika na kode y\'ishuri mwarimu akwereka.' : base;
   }
 
-  pw.Widget card(LoginCard c) => pw.Container(
+  pw.Widget card(LoginCard c) {
+    final noPin = c.pinless ?? pinless;
+    return pw.Container(
         padding: const pw.EdgeInsets.all(9),
         decoration: pw.BoxDecoration(
           border: pw.Border.all(color: PdfColors.grey500, width: 0.6, style: pw.BorderStyle.dashed),
         ),
         child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
           pw.Row(children: [
-            pw.Expanded(child: pw.Text([if (schoolName.isNotEmpty) schoolName, className].join('  |  '), maxLines: 1, style: pw.TextStyle(fontSize: 8, color: grey))),
+            pw.Expanded(child: pw.Text([if (schoolName.isNotEmpty) schoolName, c.className ?? className].join('  |  '), maxLines: 1, style: pw.TextStyle(fontSize: 8, color: grey))),
             pw.Text('ECH', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: green)),
           ]),
           pw.SizedBox(height: 3),
@@ -115,14 +122,15 @@ Future<Uint8List> buildLoginCardsPdf({
             ),
           ],
           pw.Spacer(),
-          pw.Text(c.parents.isEmpty ? howTo() : '${howTo()} Parent: tap Parent, phone + PIN.', style: const pw.TextStyle(fontSize: 6.8)),
+          pw.Text(c.parents.isEmpty ? howTo(noPin) : '${howTo(noPin)} Parent: tap Parent, phone + PIN.', style: const pw.TextStyle(fontSize: 6.8)),
           pw.SizedBox(height: 2),
-          pw.Text(c.parents.isEmpty ? howToRw() : '${howToRw()} Umubyeyi: Parent, telefoni + PIN.', style: pw.TextStyle(fontSize: 6.8, color: grey)),
+          pw.Text(c.parents.isEmpty ? howToRw(noPin) : '${howToRw(noPin)} Umubyeyi: Parent, telefoni + PIN.', style: pw.TextStyle(fontSize: 6.8, color: grey)),
           pw.SizedBox(height: 2),
           pw.Text(c.pin != null ? 'Keep your PIN secret. Lost it? Ask your class teacher.' : 'Lost this card? Ask your class teacher.',
               style: pw.TextStyle(fontSize: 6.5, fontStyle: pw.FontStyle.italic, color: grey)),
         ]),
       );
+  }
 
   const perPage = 10;
   for (var i = 0; i < cards.length; i += perPage) {
@@ -154,27 +162,67 @@ Future<Uint8List> buildLoginCardsPdf({
   return doc.save();
 }
 
-/// Asks to confirm, creates new PINs for the class and opens the PDF.
-Future<void> printClassLoginCards(BuildContext context, SchoolService svc, {required String classId, required String className, List<String>? studentIds}) async {
+/// Asks to confirm, creates new PINs for the class (or only [studentIds]) and opens the PDF.
+Future<void> printClassLoginCards(BuildContext context, SchoolService svc, {required String classId, required String className, List<String>? studentIds}) =>
+    printLoginCards(context, svc, groups: [LoginCardGroup(classId: classId, className: className, studentIds: studentIds)], title: className);
+
+/// The students of one class to print cards for (null = the whole class).
+class LoginCardGroup {
+  const LoginCardGroup({required this.classId, required this.className, this.studentIds});
+  final String classId;
+  final String className;
+  final List<String>? studentIds;
+}
+
+/// Asks to confirm, creates new PINs for the chosen students (one or several
+/// classes) and their parents, and opens one PDF with all the cards.
+Future<void> printLoginCards(BuildContext context, SchoolService svc, {required List<LoginCardGroup> groups, String? title}) async {
+  if (groups.isEmpty) return;
+  final chosen = groups.every((g) => g.studentIds != null);
+  final count = chosen ? groups.fold<int>(0, (n, g) => n + g.studentIds!.length) : null;
+  final who = !chosen
+      ? 'every student of the class'
+      : count == 1
+          ? 'this student'
+          : 'the $count chosen students';
+  final heading = title ?? (groups.length == 1 ? groups.first.className : '${groups.length} classes');
   final ok = await confirm(
     context,
-    title: 'Print login cards for $className?',
-    message: 'ECH creates NEW PINs for ${studentIds == null ? 'every student of the class' : 'the chosen students'} and their parents. The parent phone and PIN are printed on the card. Old cards and PINs stop working (also for parents with children in other classes), and students are signed out. Hand out the new cards right after printing.',
-    confirmLabel: 'Create cards',
+    title: count == 1 ? 'Print the login card?' : 'Print login cards for $heading?',
+    message: 'ECH creates NEW PINs for $who and their parents. The parent phone and PIN are printed on the card. Old cards and PINs stop working (also for parents with children in other classes), and the students are signed out. Hand out the new cards right after printing.',
+    confirmLabel: count == 1 ? 'Create card' : 'Create cards',
   );
   if (!ok || !context.mounted) return;
   try {
-    final r = await svc.loginCards(classId, studentIds: studentIds);
-    final cards = SchoolService.list(r['cards']).map(LoginCard.fromJson).toList();
+    final cards = <LoginCard>[];
+    var schoolName = '';
+    var mode = 'anywhere';
+    var pinless = false;
+    final many = groups.length > 1;
+    for (final g in groups) {
+      if (g.studentIds != null && g.studentIds!.isEmpty) continue;
+      final r = await svc.loginCards(g.classId, studentIds: g.studentIds);
+      schoolName = '${r['schoolName'] ?? schoolName}';
+      mode = '${r['mode'] ?? mode}';
+      pinless = r['pinless'] == true;
+      final cn = '${r['className'] ?? g.className}';
+      cards.addAll(SchoolService.list(r['cards']).map((j) => LoginCard.fromJson(j, className: many ? cn : null, pinless: many ? r['pinless'] == true : null)));
+    }
+    if (cards.isEmpty) {
+      if (context.mounted) showSnack(context, 'No students to print cards for.', error: true);
+      return;
+    }
+    final name = cards.length == 1 ? cards.first.fullName : heading;
     final bytes = await buildLoginCardsPdf(
-      schoolName: '${r['schoolName'] ?? ''}',
-      className: '${r['className'] ?? className}',
+      schoolName: schoolName,
+      className: many ? 'Selected students' : groups.first.className,
       cards: cards,
-      mode: '${r['mode'] ?? 'anywhere'}',
-      pinless: r['pinless'] == true,
+      mode: mode,
+      pinless: many ? false : pinless,
     );
-    final where = await saveAndOpenDocument(bytes, 'login-cards-${className.replaceAll(' ', '-')}.pdf');
-    if (context.mounted) showSnack(context, where == null ? '${cards.length} login cards downloaded' : '${cards.length} login cards saved to $where');
+    final where = await saveAndOpenDocument(bytes, 'login-card${cards.length == 1 ? '' : 's'}-${name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')}.pdf');
+    final what = cards.length == 1 ? 'Login card' : '${cards.length} login cards';
+    if (context.mounted) showSnack(context, where == null ? '$what downloaded' : '$what saved to $where');
   } catch (e) {
     if (context.mounted) showSnack(context, e.toString(), error: true);
   }

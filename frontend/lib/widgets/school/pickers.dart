@@ -176,3 +176,102 @@ Future<String?> pickSubjectName(BuildContext context, {List<String> exclude = co
     },
   );
 }
+
+/// Choose several students from [students] (each {id, fullName, studentCode}).
+/// Search by name or code, select all / none. Returns the chosen ids, or null.
+Future<List<String>?> pickStudents(
+  BuildContext context, {
+  required List<Map<String, dynamic>> students,
+  String title = 'Choose students',
+  String confirmLabel = 'Continue',
+  Set<String> initial = const {},
+}) {
+  return showDialog<List<String>>(
+    context: context,
+    builder: (_) => _StudentPickDialog(students: students, title: title, confirmLabel: confirmLabel, initial: initial),
+  );
+}
+
+class _StudentPickDialog extends StatefulWidget {
+  const _StudentPickDialog({required this.students, required this.title, required this.confirmLabel, required this.initial});
+  final List<Map<String, dynamic>> students;
+  final String title;
+  final String confirmLabel;
+  final Set<String> initial;
+
+  @override
+  State<_StudentPickDialog> createState() => _StudentPickDialogState();
+}
+
+class _StudentPickDialogState extends State<_StudentPickDialog> {
+  late final Set<String> _picked = {...widget.initial};
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.trim().toLowerCase();
+    final shown = q.isEmpty
+        ? widget.students
+        : widget.students.where((s) => '${s['fullName']} ${s['studentCode'] ?? ''}'.toLowerCase().contains(q)).toList();
+    final allShown = shown.isNotEmpty && shown.every((s) => _picked.contains('${s['id']}'));
+    return AlertDialog(
+      title: T(widget.title),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      content: SizedBox(
+        width: 460,
+        height: 460,
+        child: Column(children: [
+          TextField(
+            autofocus: true,
+            decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: trSchool(context, 'Search by name or code'), isDense: true),
+            onChanged: (v) => setState(() => _q = v),
+          ),
+          const SizedBox(height: 6),
+          Row(children: [
+            Checkbox(
+              value: allShown,
+              onChanged: shown.isEmpty
+                  ? null
+                  : (v) => setState(() {
+                        for (final s in shown) {
+                          v == true ? _picked.add('${s['id']}') : _picked.remove('${s['id']}');
+                        }
+                      }),
+            ),
+            Expanded(child: T(q.isEmpty ? 'Select all' : 'Select all shown', style: const TextStyle(fontWeight: FontWeight.w600))),
+            T('${_picked.length} chosen', style: TextStyle(color: AppTheme.getSecondaryTextColor(context), fontSize: 13)),
+          ]),
+          const Divider(height: 1),
+          Expanded(
+            child: shown.isEmpty
+                ? const Center(child: T('No students found'))
+                : ListView.builder(
+                    itemCount: shown.length,
+                    itemBuilder: (_, i) {
+                      final s = shown[i];
+                      final id = '${s['id']}';
+                      return CheckboxListTile(
+                        dense: true,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: _picked.contains(id),
+                        title: Text('${s['fullName']}'),
+                        subtitle: Text('${s['studentCode'] ?? ''}'),
+                        onChanged: (v) => setState(() => v == true ? _picked.add(id) : _picked.remove(id)),
+                      );
+                    },
+                  ),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const T('Cancel')),
+        FilledButton(
+          onPressed: _picked.isEmpty
+              ? null
+              : () => Navigator.pop(context, [for (final s in widget.students) if (_picked.contains('${s['id']}')) '${s['id']}']),
+          child: Text('${trSchool(context, widget.confirmLabel)} (${_picked.length})'),
+        ),
+      ],
+    );
+  }
+}

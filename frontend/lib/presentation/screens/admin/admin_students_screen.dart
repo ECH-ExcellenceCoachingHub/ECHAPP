@@ -15,6 +15,7 @@ import 'package:excellencecoachinghub/models/enrollment.dart';
 import 'package:excellencecoachinghub/models/course.dart';
 import 'package:excellencecoachinghub/widgets/network_image_widget.dart';
 import 'package:excellencecoachinghub/l10n/app_localizations.dart';
+import 'assign_courses_dialog.dart';
 
 class AdminStudentsScreen extends ConsumerStatefulWidget {
   final String? studentId;
@@ -2144,7 +2145,7 @@ class StudentDetailModal extends StatelessWidget {
                       ),
                       const SizedBox(width: 10),
                       const Text(
-                        'Request Payment for Student',
+                        'Give courses',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
@@ -2154,7 +2155,7 @@ class StudentDetailModal extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Initiate a payment request on behalf of this student for any course. The student will be notified to complete the payment process.',
+                    'Give one or more courses: a free trial for some days (no payment recorded), a payment received outside the app, or a payment request.',
                     style: TextStyle(
                       fontSize: 14,
                       color: AppTheme.getSecondaryTextColor(context),
@@ -2167,8 +2168,8 @@ class StudentDetailModal extends StatelessWidget {
                       onPressed: paymentState.isProcessing 
                           ? null 
                           : () => _showPaymentRequestDialog(context, ref, studentDetail.user.id, paymentNotifier),
-                      icon: const Icon(Icons.add_shopping_cart, size: 16),
-                      label: Text(paymentState.isProcessing ? 'Processing...' : 'Request Payment'),
+                      icon: const Icon(Icons.library_add_outlined, size: 16),
+                      label: Text(paymentState.isProcessing ? 'Processing...' : 'Give courses'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.primaryGreen,
                         foregroundColor: Colors.white,
@@ -2630,249 +2631,35 @@ class StudentDetailModal extends StatelessWidget {
     }
   }
 
-  void _showPaymentRequestDialog(BuildContext context, WidgetRef ref, String userId, PaymentStateNotifier paymentNotifier) {
-    // Get all courses by reading the courses provider
-    final coursesAsyncValue = ref.watch(coursesProvider);
-    
-    coursesAsyncValue.when(
-      data: (courses) {
-        final paidCourses = courses.where((course) => (course.price ?? 0) > 0).toList();
-        
-        if (paidCourses.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('No paid courses available for payment requests'),
-              backgroundColor: Colors.orange,
-            ),
-          );
-          return;
-        }
-        
-        _showPaymentRequestDialogWithData(context, ref, userId, paymentNotifier, paidCourses);
-      },
-      loading: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Loading courses...'),
-            backgroundColor: Colors.blue,
-          ),
-        );
-      },
-      error: (error, stack) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error loading courses: $error'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      },
-    );
-  }
-  
-  void _showPaymentRequestDialogWithData(BuildContext context, WidgetRef ref, String userId, PaymentStateNotifier paymentNotifier, List<Course> paidCourses) {
-
-    // Debug: Print all available courses
-    print('=== AVAILABLE COURSES DEBUG ===');
-    for (int i = 0; i < paidCourses.length; i++) {
-      final course = paidCourses[i];
-      print('Course ${i + 1}: ID=${course.id}, Title="${course.title}", Price=${course.price}');
+  Future<void> _showPaymentRequestDialog(BuildContext context, WidgetRef ref, String userId, PaymentStateNotifier paymentNotifier) async {
+    List<Course> courses;
+    try {
+      courses = await ref.read(coursesProvider.future);
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error loading courses: $error'), backgroundColor: Colors.red));
+      }
+      return;
     }
-
-    final paymentMethodController = TextEditingController(text: 'mtn_momo');
-    final contactInfoController = TextEditingController(text: studentDetail.user.phone ?? '');
-    
-    // Initialize state variables outside StatefulBuilder to prevent re-initialization
-    String? selectedCourseId = paidCourses.isNotEmpty ? paidCourses.first.id : null;
-    String? selectedPaymentMethod = 'mtn_momo';
-    
-    // Debug: Track initial selection
-    print('Initial selectedCourseId: $selectedCourseId');
-
-    showDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) {
-          
-          return AlertDialog(
-            title: const Text('Request Payment'),
-            content: SizedBox(
-              width: MediaQuery.of(context).size.width * 0.8,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Student: ${studentDetail.user.fullName}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 16),
-                  
-                  // Course Selection
-                  const Text(
-                    'Select Course:',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedCourseId,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      hintText: 'Select a course',
-                    ),
-                    items: paidCourses.map((course) {
-                      return DropdownMenuItem<String>(
-                        value: course.id,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              course.title,
-                              style: const TextStyle(fontWeight: FontWeight.w500),
-                            ),
-                            Text(
-                              'RWF ${course.price}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.getSecondaryTextColor(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (value) {
-                      setState(() {
-                        selectedCourseId = value;
-                        print('Course selected: $value');
-                        print('Updated selectedCourseId in setState: $selectedCourseId');
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  
-                  // Debug info - show selected course
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.grey[200],
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      'Selected Course ID: $selectedCourseId',
-                      style: TextStyle(fontSize: 12, color: AppTheme.getSecondaryTextColor(context)),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  
-                  // Payment Method
-                  const Text(
-                    'Payment Method:',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedPaymentMethod,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      hintText: 'Select payment method',
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'mtn_momo', child: Text('MTN Mobile Money')),
-                      DropdownMenuItem(value: 'airtel_money', child: Text('Airtel Money')),
-                    ],
-                    onChanged: (value) {
-                      setState(() {
-                        selectedPaymentMethod = value;
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  
-                  // Contact Info
-                  const Text(
-                    'Contact Information:',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: contactInfoController,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      hintText: 'Enter phone number or contact details',
-                    ),
-                    maxLines: 2,
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              Consumer(
-                builder: (context, ref, child) {
-                  final paymentState = ref.watch(paymentProvider);
-                  
-                  return ElevatedButton(
-                    onPressed: paymentState.isProcessing || selectedCourseId == null
-                        ? null
-                        : () async {
-                            try {
-                              print('=== SUBMISSION DEBUG ===');
-                              print('selectedCourseId before submission: $selectedCourseId');
-                              print('selectedPaymentMethod before submission: $selectedPaymentMethod');
-                              print('contactInfo before submission: ${contactInfoController.text.trim()}');
-                              
-                              await paymentNotifier.adminInitiatePayment(
-                                userId: userId,
-                                courseId: selectedCourseId!,
-                                paymentMethod: selectedPaymentMethod!,
-                                contactInfo: contactInfoController.text.trim(),
-                              );
-                              
-                              if (context.mounted) {
-                                Navigator.pop(context);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Payment request initiated successfully!'),
-                                    backgroundColor: Colors.green,
-                                  ),
-                                );
-                              }
-                            } catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Failed to initiate payment: $e'),
-                                    backgroundColor: Colors.red,
-                                  ),
-                                );
-                              }
-                            }
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primaryGreen,
-                    ),
-                    child: paymentState.isProcessing
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('Request Payment'),
-                  );
-                },
-              ),
-            ],
-          );
-        },
-      ),
+    if (!context.mounted) return;
+    final paidCourses = courses.where((course) => (course.price ?? 0) > 0).toList()
+      ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    if (paidCourses.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No paid courses to give'), backgroundColor: Colors.orange));
+      return;
+    }
+    final done = await showAssignCoursesDialog(
+      context,
+      studentId: userId,
+      studentName: studentDetail.user.fullName,
+      studentPhone: studentDetail.user.phone,
+      courses: paidCourses,
+      enrolledCourseIds: studentDetail.enrollments.map((e) => e.courseId).toSet(),
     );
+    if (done == true) {
+      ref.invalidate(enrolledCoursesProvider);
+      ref.invalidate(paymentProvider);
+    }
   }
 
   String _formatDateSimple(DateTime date) {

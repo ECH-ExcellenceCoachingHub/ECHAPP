@@ -5,7 +5,11 @@ const mongoose = require('mongoose');
  *
  * billing.model:
  *   'per_course'  — billing.courses lists the courses paid for this term
- *                   (each with the price it was paid at).
+ *                   (each with the price it was paid at). Courses with
+ *                   perStudent are priced per student: billing.studentsPaid
+ *                   is then the number of students (places) paid for, the
+ *                   same for every course of the term. 0 = no limit (older
+ *                   terms paid one flat price per course).
  *   'per_student' — legacy (also when unset): billing.studentsPaid is the seat
  *                   limit while the term is current.
  */
@@ -13,6 +17,7 @@ const paidCourseSchema = new mongoose.Schema({
   courseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Course', required: true },
   title: { type: String, trim: true, maxlength: 300 }, // kept for receipts if the course is renamed or removed
   price: { type: Number, min: 0, default: 0 },
+  perStudent: { type: Boolean, default: false }, // price is per student (× billing.studentsPaid)
   addedAt: { type: Date, default: Date.now },
   source: { type: String, enum: ['online', 'manual', 'waived'], default: 'online' },
   paymentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment', default: null },

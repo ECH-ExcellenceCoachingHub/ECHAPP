@@ -66,6 +66,7 @@ const hasValidPaidAccess = async (enrollment, course) => {
   if (await hasActiveSchoolSubscription(enrollment.userId, course)) return true;
   if (isEnrollmentExpired(enrollment)) return false;
   if (enrollment.paymentId) return true;
+  if (enrollment.accessGrant?.kind === 'trial') return true; // admin trial, still running
   const payment = await Payment.findOne({
     userId: enrollment.userId,
     courseId: course._id,

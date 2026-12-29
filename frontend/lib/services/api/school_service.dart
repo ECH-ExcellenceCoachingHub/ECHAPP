@@ -147,6 +147,9 @@ class SchoolService {
   /// Free trial courses (per-course billing).
   Future<Map<String, dynamic>> trial([String schoolId = 'me']) => _get('/schools/$schoolId/trial');
   Future<Map<String, dynamic>> setTrialCourses(String schoolId, List<String> courseIds) => _send('PUT', '/schools/$schoolId/trial', {'courseIds': courseIds});
+  /// Paid places and every active student with `inPlan` (gets the school's courses).
+  Future<Map<String, dynamic>> planStudents([String schoolId = 'me']) => _get('/schools/$schoolId/plan-students');
+  Future<Map<String, dynamic>> setPlanStudents(String schoolId, List<String> studentIds) => _send('PUT', '/schools/$schoolId/plan-students', {'studentIds': studentIds});
   /// Courses the school's teachers get through the school right now.
   Future<List<Map<String, dynamic>>> staffCourses([String schoolId = 'me']) async => list((await _get('/schools/$schoolId/courses'))['courses']);
 

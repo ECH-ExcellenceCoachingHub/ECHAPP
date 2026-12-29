@@ -3,6 +3,10 @@
  *
  * The price of a course for a school is School.coursePrices[courseId] when ECH
  * set one, else School.pricePerCoursePerTerm. Course list prices are never used.
+ * The price is PER STUDENT for the term: the school chooses how many students
+ * get the courses (the term's places, billing.studentsPaid) and pays
+ * price × students for each course. Terms paid before this (courses without
+ * perStudent, no places) keep one flat price per course.
  * Only courses ECH marked for schools (Course.schoolAccess.enabled, published)
  * can be bought.
  */
@@ -114,14 +118,21 @@ async function courseOptions(school, term = null) {
       inSyllabus: syllabus.has(id),
       paid: !!p,
       paidPrice: p ? p.price : null,
+      paidPerStudent: p ? !!p.perStudent : null,
       inTrial: trial.courseIds.includes(id),
     };
   });
   // Fitting courses first, then the rest; alphabetical inside each group.
   items.sort((a, b) => (Number(b.fitsSchool) - Number(a.fitsSchool)) || a.title.localeCompare(b.title));
 
+  const User = require('../../models/User');
+  const studentCount = await User.countDocuments({ schoolId: school._id, role: 'student', isActive: true });
   return {
     pricePerCourse: school.pricePerCoursePerTerm || 0,
+    // Prices are per student for the term (× the students chosen).
+    perStudent: !isFlatTerm(term),
+    studentsPaid: term ? termPlaces(term) : 0,
+    studentCount,
     currency: school.currency || 'RWF',
     schoolLevels: levels,
     courses: items,
@@ -134,13 +145,27 @@ async function courseOptions(school, term = null) {
   };
 }
 
+/** Places (students) already paid for on a per-course term; 0 = none yet. */
+function termPlaces(term) {
+  return ['paid', 'waived'].includes(term?.billing?.status) ? (term.billing.studentsPaid || 0) : 0;
+}
+
+/** A per-course term paid with one flat price per course (before per-student pricing). */
+function isFlatTerm(term) {
+  const courses = term?.billing?.courses || [];
+  return ['paid', 'waived'].includes(term?.billing?.status) && courses.length > 0 && !(term.billing.studentsPaid > 0);
+}
+
 /**
- * Price list for buying `courseIds` on `term`: rejects courses already paid on
- * the term and courses without a price.
+ * Price list for buying `courseIds` on `term` for `students` students:
+ *   new courses        — price per student × students
+ *   more students      — when students > the places already paid: each course
+ *                        already on the term, price per student × the extra students
+ * Places can only go up during a term. Rejects courses already paid and
+ * courses without a price. Returns { lines, amount, students }.
  */
-async function quoteCourses(school, term, courseIds) {
-  const ids = cleanCourseIds(courseIds);
-  if (!ids.length) throw new BillingError('Choose at least one course.');
+async function quoteCourses(school, term, courseIds, students) {
+  const ids = cleanCourseIds(courseIds || []);
   const paid = new Set((term.billing?.courses || []).map((c) => idStr(c.courseId)));
   const already = ids.filter((id) => paid.has(id));
   const courses = await loadOfferedCourses(ids);
@@ -148,12 +173,46 @@ async function quoteCourses(school, term, courseIds) {
     const names = courses.filter((c) => already.includes(idStr(c._id))).map((c) => c.title);
     throw new BillingError(`Already paid for this term: ${names.join(', ')}.`, 409, { code: 'ALREADY_PAID', courseIds: already });
   }
-  const lines = courses.map((c) => ({ courseId: c._id, title: c.title, price: coursePrice(school, c._id).price }));
-  const noPrice = lines.filter((l) => !(l.price > 0));
-  if (noPrice.length) {
-    throw new BillingError('ECH has not set a price for your school yet. Please contact ECH.', 400, { code: 'NO_PRICE', courseIds: noPrice.map((l) => idStr(l.courseId)) });
+  const checkPrices = (lines) => {
+    const noPrice = lines.filter((l) => !(l.price > 0));
+    if (noPrice.length) {
+      throw new BillingError('ECH has not set a price for your school yet. Please contact ECH.', 400, { code: 'NO_PRICE', courseIds: noPrice.map((l) => idStr(l.courseId)) });
+    }
+  };
+
+  // Older term paid one flat price per course: more courses at the flat price.
+  if (isFlatTerm(term)) {
+    if (!ids.length) throw new BillingError('Choose at least one course.');
+    const lines = courses.map((c) => ({ courseId: c._id, title: c.title, price: coursePrice(school, c._id).price }));
+    checkPrices(lines);
+    return { lines, amount: lines.reduce((n, l) => n + l.price, 0), students: 0 };
   }
-  return { lines, amount: lines.reduce((n, l) => n + l.price, 0) };
+
+  if (students === undefined || students === null || students === '') {
+    // An app from before per-student pricing sends only the courses.
+    throw new BillingError('Courses are now paid per student. Please update the ECH app to choose how many students get the courses.', 426, { code: 'APP_UPDATE_REQUIRED' });
+  }
+  const n = parseInt(students, 10);
+  if (!(n >= 1 && n <= 100000)) throw new BillingError('Enter how many students will get the courses (at least 1).', 400, { code: 'STUDENTS_REQUIRED' });
+  const places = termPlaces(term);
+  if (n < places) {
+    throw new BillingError(`You already paid for ${places} students this term. You can add students, not remove them.`, 400, { code: 'FEWER_STUDENTS', places });
+  }
+  const extra = places > 0 ? n - places : 0;
+  if (!ids.length && extra <= 0) throw new BillingError(places > 0 ? 'Choose more courses or more students.' : 'Choose at least one course.');
+
+  const lines = courses.map((c) => {
+    const unitPrice = coursePrice(school, c._id).price;
+    return { courseId: c._id, title: c.title, unitPrice, students: n, price: unitPrice * n };
+  });
+  checkPrices(lines);
+  if (extra > 0) {
+    for (const c of term.billing?.courses || []) {
+      if (!c.perStudent || !(c.price > 0)) continue; // waived / flat courses: nothing to add
+      lines.push({ courseId: c.courseId, title: c.title, unitPrice: c.price, students: extra, price: c.price * extra, extraPlaces: true });
+    }
+  }
+  return { lines, amount: lines.reduce((sum, l) => sum + l.price, 0), students: n };
 }
 
 /** Is this term billed per course? */
@@ -167,6 +226,8 @@ module.exports = {
   schoolLevels,
   courseOptions,
   quoteCourses,
+  termPlaces,
+  isFlatTerm,
   previousTermCourseIds,
   isPerCourse,
 };

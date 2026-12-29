@@ -94,6 +94,7 @@ async function subscriptionStatus(schoolOrId, now = new Date()) {
   if (status === 'inactive') studentLimit = 0;
   else if (coveringTerm && termModel(coveringTerm) === 'per_student') studentLimit = coveringTerm.billing.studentsPaid || 0;
   else if (!coveringTerm && model === 'per_student') studentLimit = status === 'trial' ? (school.trialStudentLimit ?? 30) : 0;
+  else if (coveringTerm && coveringTerm.billing?.studentsPaid > 0) studentLimit = coveringTerm.billing.studentsPaid; // per-course, priced per student
   else studentLimit = school.maxStudents > 0 ? school.maxStudents : null;
 
   let graceEndsAt = null;
@@ -190,6 +191,7 @@ async function hasSchoolCourseAccess(userId, course) {
     }
 
     if (!user.classroomId) return false;
+    if (!(await inPlan(school, scope.sub, user._id))) return false;
     const Classroom = require('../../models/Classroom');
     const classroom = await Classroom.findById(user.classroomId).select('_id level').lean();
     return courseAllowedForClass(course, classroom, scope);
@@ -232,12 +234,53 @@ async function activeStudentCount(schoolId) {
   return User.countDocuments({ schoolId, role: 'student', isActive: true });
 }
 
-/** Places left for new students ({ left: Infinity, limit: null } when there is no limit). */
+/**
+ * Who is in the school's plan (gets the school's courses) when the school has a
+ * student limit (paid places, trial places or ECH's maxStudents):
+ *   { limit: null } — no limit, every active student is in
+ *   { limit, total, chosen, everyone: true } — fewer students than places
+ *   { limit, total, chosen, everyone: false, ids:Set } — the students in the plan:
+ *       the ones the school admin picked (School.planStudents), or, until they
+ *       pick, the students registered first.
+ */
+async function planCoverage(school, sub = null) {
+  sub = sub || await subscriptionStatus(school);
+  const limit = sub.studentLimit;
+  if (limit == null) return { limit: null, everyone: true, chosen: !!school.planStudentsChosen };
+  const total = await activeStudentCount(school._id);
+  const base = { limit, total, chosen: !!school.planStudentsChosen };
+  if (total <= limit) return { ...base, everyone: true };
+  let ids;
+  if (school.planStudentsChosen) {
+    const picked = (school.planStudents || []).map(idStr);
+    const active = await User.find({ _id: { $in: picked }, schoolId: school._id, role: 'student', isActive: true }).select('_id').lean();
+    const ok = new Set(active.map((u) => idStr(u._id)));
+    ids = new Set(picked.filter((id) => ok.has(id)).slice(0, limit));
+  } else {
+    const first = await User.find({ schoolId: school._id, role: 'student', isActive: true })
+      .sort({ createdAt: 1, _id: 1 }).limit(limit).select('_id').lean();
+    ids = new Set(first.map((u) => idStr(u._id)));
+  }
+  return { ...base, everyone: false, ids };
+}
+
+/** True when the student is in the plan (see planCoverage). */
+async function inPlan(school, sub, studentId) {
+  const c = await planCoverage(school, sub);
+  return c.everyone || c.ids.has(idStr(studentId));
+}
+
+/**
+ * Places left for new students. Registering is no longer capped by the paid
+ * places (the places limit who is in the plan instead, see planCoverage); only
+ * a school ECH deactivated cannot add students.
+ */
 async function seatsLeft(school) {
   const sub = await subscriptionStatus(school);
   const used = await activeStudentCount(school._id);
-  if (sub.studentLimit == null) return { left: Infinity, used, limit: null, subscription: sub };
-  return { left: Math.max(0, sub.studentLimit - used), used, limit: sub.studentLimit, subscription: sub };
+  const limit = sub.studentLimit ?? null;
+  if (sub.status === 'inactive') return { left: 0, used, limit: 0, subscription: sub };
+  return { left: Infinity, used, limit, subscription: sub };
 }
 
 module.exports = {
@@ -250,6 +293,8 @@ module.exports = {
   coursesForSchoolStaff,
   activeStudentCount,
   seatsLeft,
+  planCoverage,
+  inPlan,
   billingModelOf,
   termModel,
   trialOf,

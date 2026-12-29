@@ -56,6 +56,9 @@ Map<String, dynamic> _options() => {
       'paidNotOffered': [],
       'previous': {'courseIds': ['c3', 'c4'], 'from': '2026 Term 2'},
       'suggestedCourseIds': ['c2', 'c3'],
+      'perStudent': true,
+      'studentsPaid': 0,
+      'studentCount': 3,
     };
 
 Map<String, dynamic> _terms({required bool trial}) => {
@@ -252,13 +255,26 @@ void main() {
     await tester.pumpAndSettle();
     // Chemistry (7000, custom price) is preselected; Physics is paid (locked, not counted).
     expect(find.text('RWF 7,000'), findsWidgets);
-    await tester.tap(find.text('Mathematics S3 and S4 revision with past papers'));
+    final maths = find.text('Mathematics S3 and S4 revision with past papers');
+    await tester.ensureVisible(maths);
     await tester.pumpAndSettle();
+    await tester.tap(maths);
+    await tester.pumpAndSettle();
+    // Prices are per student: 3 registered students by default.
+    expect(find.text('RWF 36,000'), findsOneWidget);
+    // One more student → (7000 + 5000) × 4.
+    final plus = find.byKey(const ValueKey('students-plus'));
+    await tester.ensureVisible(plus);
+    await tester.pumpAndSettle();
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    expect(find.text('RWF 48,000'), findsOneWidget);
     await tester.tap(find.text('Continue to payment'));
     await tester.pumpAndSettle();
     expect(result, isNotNull);
     expect(result!.courseIds.toSet(), {'c2', 'c3'});
-    expect(result!.total, 12000);
+    expect(result!.students, 4);
+    expect(result!.total, 48000);
   });
 
   testWidgets('trial picker stops at the limit', (tester) async {

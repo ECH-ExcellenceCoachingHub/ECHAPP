@@ -178,9 +178,28 @@ test('students: class teacher registers, subject teacher cannot, duplicates are 
   assert.equal(await User.countDocuments({ role: 'parent' }), 1);
 
   await addStudent(s.head, s.schoolId, { fullName: 'Third Student', classroomId: s.s3a.id });
-  const full = await addStudent(s.head, s.schoolId, { fullName: 'Fourth Student', classroomId: s.s3a.id });
-  assert.equal(full.status, 403);
-  assert.equal(full.body.code, 'STUDENT_LIMIT_REACHED');
+  // More students than paid places (3) can be registered; the places limit who is in the plan.
+  const fourth = await addStudent(s.head, s.schoolId, { fullName: 'Fourth Student', classroomId: s.s3a.id });
+  assert.equal(fourth.status, 201, JSON.stringify(fourth.body));
+  const plan = await call(schools.getPlanStudents, { user: s.head, params: { schoolId: s.schoolId } });
+  assert.equal(plan.status, 200, JSON.stringify(plan.body));
+  assert.equal(plan.body.data.limit, 3);
+  assert.equal(plan.body.data.total, 4);
+  assert.equal(plan.body.data.everyone, false);
+  assert.equal(plan.body.data.inPlanCount, 3); // until the admin chooses, the first registered fill the places
+  const fourthId = plan.body.data.students.find((x) => x.fullName === 'Fourth Student').id;
+  assert.equal(plan.body.data.students.find((x) => x.id === fourthId).inPlan, false);
+  const tooMany = await call(schools.setPlanStudents, { user: s.head, params: { schoolId: s.schoolId }, body: { studentIds: plan.body.data.students.map((x) => x.id) } });
+  assert.equal(tooMany.status, 400);
+  assert.equal(tooMany.body.code, 'TOO_MANY_STUDENTS');
+  const pick = await call(schools.setPlanStudents, { user: s.head, params: { schoolId: s.schoolId }, body: { studentIds: [fourthId] } });
+  assert.equal(pick.status, 200, JSON.stringify(pick.body));
+  const after = await call(schools.getPlanStudents, { user: s.head, params: { schoolId: s.schoolId } });
+  assert.deepEqual(after.body.data.students.filter((x) => x.inPlan).map((x) => x.id), [fourthId]);
+  const teacherTries = await call(schools.setPlanStudents, { user: s.mathsTeacher, params: { schoolId: s.schoolId }, body: { studentIds: [] } });
+  assert.equal(teacherTries.status, 403);
+  await User.deleteOne({ _id: fourthId });
+  await School.updateOne({ _id: s.schoolId }, { planStudents: [], planStudentsChosen: false });
 
   // Subject teacher sees only the classes they teach.
   const list = await call(members.listStudents, { user: s.mathsTeacher, params: { schoolId: s.schoolId }, query: {} });

@@ -189,7 +189,7 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
           more: [
             BarAction('Add existing student', Icons.person_search_outlined, _addExisting),
             BarAction('Import a list', Icons.playlist_add_outlined, _import),
-            BarAction('Print login cards', Icons.badge_outlined, all.isEmpty ? null : () => printClassLoginCards(context, _svc, classId: '${_class['id']}', className: '${_class['name']}')),
+            BarAction('Print login cards', Icons.badge_outlined, all.isEmpty ? null : () => _printCards(all)),
           ],
         )
       else
@@ -228,9 +228,35 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
     ]);
   }
 
+  /// Whole class, or only the students the user picks.
+  Future<void> _printCards(List<Map<String, dynamic>> all) async {
+    final which = await showDialog<String>(context: context, builder: (ctx) => SimpleDialog(
+      title: const T('Print login cards for'),
+      children: [
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(ctx, 'some'),
+          child: const ListTile(leading: Icon(Icons.checklist_outlined), title: T('Choose students'), subtitle: T('Only the students you tick get new cards')),
+        ),
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(ctx, 'all'),
+          child: ListTile(leading: const Icon(Icons.groups_outlined), title: T('The whole class (${all.length})'), subtitle: const T('Every student of the class gets a new card')),
+        ),
+      ],
+    ));
+    if (which == null || !mounted) return;
+    final classId = '${_class['id']}';
+    final className = '${_class['name']}';
+    if (which == 'all') return printClassLoginCards(context, _svc, classId: classId, className: className);
+    final ids = await pickStudents(context, students: all, title: 'Login cards: $className', confirmLabel: 'Print cards');
+    if (ids == null || ids.isEmpty || !mounted) return;
+    await printClassLoginCards(context, _svc, classId: classId, className: className, studentIds: ids);
+  }
+
   Widget _studentMenu(Map<String, dynamic> s) => PopupMenuButton<String>(
         onSelected: (v) async {
-          if (v == 'view') {
+          if (v == 'card') {
+            await printClassLoginCards(context, _svc, classId: '${_class['id']}', className: '${_class['name']}', studentIds: ['${s['id']}']);
+          } else if (v == 'view') {
             _openStudent(s);
           } else if (v == 'edit') {
             final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => StudentFormScreen(schoolId: _schoolId, existing: s, fixedClass: {'id': _class['id'], 'name': _class['name']})));
@@ -274,6 +300,7 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
           const PopupMenuItem(value: 'view', child: T('View details')),
           const PopupMenuItem(value: 'edit', child: T('Edit details')),
           const PopupMenuItem(value: 'pin', child: T('New PIN')),
+          const PopupMenuItem(value: 'card', child: T('Print login card')),
           if (_isAdmin) const PopupMenuItem(value: 'move', child: T('Move to another class')),
           if (_isAdmin) const PopupMenuItem(value: 'deactivate', child: T('Remove from school')),
         ],

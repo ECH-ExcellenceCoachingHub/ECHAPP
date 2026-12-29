@@ -39,6 +39,7 @@ const { protect } = require('../middleware/auth.middleware');
 const { authorize } = require('../middleware/role.middleware');
 const User = require('../models/User');
 const admins = require('../controllers/admin/admins.controller');
+const courseGrant = require('../controllers/admin/courseGrant.controller');
 const { deleteStudent: deleteUserAccount } = require('../controllers/admin.controller');
 
 const adminOnly = [protect, authorize('admin')];
@@ -100,6 +101,8 @@ router.put('/students/:id/device-reset', ...userWrite, resetUserDevice);
 router.put('/students/:id/toggle-status', ...userWrite, toggleStudentStatus);
 router.put('/students/:id/reset-password', ...userWrite, resetStudentPassword);
 router.put('/students/:id', ...userWrite, updateStudent);
+// Give one learner several courses at once: free trial, paid outside the app, or a payment request.
+router.post('/students/:id/courses', protect, authorize('admin'), courseGrant.assignCourses);
 router.delete('/courses/:courseId/enrollments/:studentId', protect, authorize('admin'), unenrollStudent);
 router.put('/enrollments/:id/permissions', protect, authorize('admin'), updateEnrollmentPermissions);
 

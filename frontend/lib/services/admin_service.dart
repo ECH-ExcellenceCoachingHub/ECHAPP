@@ -533,6 +533,36 @@ class AdminService {
     }
   }
 
+  /// Give one learner several courses at once.
+  /// [mode]: 'trial' (free for [trialDays], no payment recorded), 'paid' (paid
+  /// outside the app: an approved payment is recorded) or 'request' (pending
+  /// payment request). Returns {mode, trialDays, results: [{courseId, title, ok, message}]}.
+  Future<Map<String, dynamic>> assignCourses(
+    String studentId, {
+    required List<String> courseIds,
+    required String mode,
+    int? trialDays,
+    String? paymentMethod,
+    String? reference,
+    String? contactInfo,
+    String? notes,
+  }) async {
+    final response = await _apiClient.post('${ApiConfig.admin}/students/$studentId/courses', body: <String, dynamic>{
+      'courseIds': courseIds,
+      'mode': mode,
+      if (trialDays != null) 'trialDays': trialDays,
+      if (paymentMethod != null) 'paymentMethod': paymentMethod,
+      if (reference != null && reference.trim().isNotEmpty) 'reference': reference.trim(),
+      if (contactInfo != null && contactInfo.trim().isNotEmpty) 'contactInfo': contactInfo.trim(),
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    });
+    final jsonBody = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode >= 400 || jsonBody['success'] != true) {
+      throw ApiException(jsonBody['message'] as String? ?? 'Could not assign the courses');
+    }
+    return Map<String, dynamic>.from(jsonBody['data'] as Map);
+  }
+
   /// Unenroll a student from a specific course
   Future<void> unenrollStudent(String courseId, String studentId) async {
     try {

@@ -57,6 +57,9 @@ router.get('/schools/:schoolId/trial', ...managers, schools.getTrial);
 router.put('/schools/:schoolId/trial', ...managers, schools.setTrialCourses);
 // Courses the school's teachers (and admins) get through the school right now.
 router.get('/schools/:schoolId/courses', ...staff, schools.staffCourses);
+// Paid places → which students are in the plan (get the school's courses).
+router.get('/schools/:schoolId/plan-students', ...managers, schools.getPlanStudents);
+router.put('/schools/:schoolId/plan-students', ...managers, schools.setPlanStudents);
 router.post('/schools/:schoolId/terms', ...managers, schools.createTerm);
 router.patch('/schools/:schoolId/terms/:termId', ...managers, schools.updateTerm);
 router.delete('/schools/:schoolId/terms/:termId', ...managers, schools.deleteTerm);

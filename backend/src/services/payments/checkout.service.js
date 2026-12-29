@@ -86,7 +86,8 @@ async function quoteCourse(user, body) {
     const expired = enrollment.accessExpirationDate && new Date() > enrollment.accessExpirationDate;
     const paid = enrollment.paymentId || await Payment.exists({ userId: user._id, courseId, status: { $in: ['completed', 'approved'] } });
     if (!expired && paid) throw new CheckoutError('You have already paid for this course. Re-enroll from the course page.');
-  } else if (enrollment) {
+  } else if (enrollment && enrollment.accessGrant?.kind !== 'trial') {
+    // A free trial an admin gave can be paid for to keep the course.
     throw new CheckoutError('You are already enrolled in this course');
   }
   return { purpose: 'course', courseId: course._id, amount: course.price, label: course.title, match: { courseId: course._id, purpose: { $in: ['course', null] } } };
@@ -137,20 +138,22 @@ async function quoteSchoolTerm(user, body) {
     }
     let q;
     try {
-      q = await billing.quoteCourses(school, term, body.courseIds);
+      q = await billing.quoteCourses(school, term, body.courseIds, body.students);
     } catch (e) {
       if (e instanceof billing.BillingError) throw new CheckoutError(e.message, e.status, e.extra);
       throw e;
     }
     const topUp = (term.billing?.courses || []).length > 0;
-    const n = q.lines.length;
+    const n = q.lines.filter((l) => !l.extraPlaces).length;
+    const parts = [n ? `${n} course${n === 1 ? '' : 's'}` : null, q.students ? `${q.students} students` : null].filter(Boolean).join(' × ');
     return {
       purpose: 'school_term',
       schoolId: school._id,
       termId: term._id,
       schoolCourses: q.lines,
+      seats: q.students || undefined,
       amount: q.amount,
-      label: `${school.name} · ${term.academicYear} Term ${term.term} · ${n} course${n === 1 ? '' : 's'}${topUp ? ' (added)' : ''}`,
+      label: `${school.name} · ${term.academicYear} Term ${term.term} · ${parts}${topUp ? ' (added)' : ''}`,
       match: { termId: term._id, purpose: 'school_term' },
     };
   }

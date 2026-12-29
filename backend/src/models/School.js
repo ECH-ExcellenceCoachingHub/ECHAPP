@@ -76,6 +76,11 @@ const schoolSchema = new mongoose.Schema({
   }],
   // Per-course billing has no student limit unless ECH sets one (0 = no limit).
   maxStudents: { type: Number, min: 0, default: 0 },
+  // When the school has more students than paid places, the school admin picks
+  // who is in the plan (gets the school's courses). Until they pick, the
+  // students registered first fill the places. See subscription.planCoverage().
+  planStudents: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+  planStudentsChosen: { type: Boolean, default: false },
   // Per-course billing trial: a few free courses for a limited time, before any payment.
   trial: {
     courseLimit: { type: Number, min: 0, max: 50, default: 2 },

@@ -46,7 +46,7 @@ const adminInitiatePayment = async (req, res) => {
 
     // Check if user is already enrolled
     const existingEnrollment = await Enrollment.findOne({ userId, courseId });
-    if (existingEnrollment) {
+    if (existingEnrollment && existingEnrollment.accessGrant?.kind !== 'trial') {
       return sendError(res, 'User is already enrolled in this course', 400);
     }
 
@@ -165,7 +165,8 @@ const initiatePayment = async (req, res) => {
       if (!expired && priorPayment) {
         return sendError(res, 'You have already paid for this course. Re-enroll from the course page to continue where you left off.', 400);
       }
-    } else if (existingEnrollment) {
+    } else if (existingEnrollment && existingEnrollment.accessGrant?.kind !== 'trial') {
+      // A free trial an admin gave can be paid for to keep the course.
       return sendError(res, 'You are already enrolled in this course', 400);
     }
 

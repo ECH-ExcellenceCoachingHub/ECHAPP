@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../../services/api/school_service.dart';
+import '../../../../widgets/school/login_cards_pdf.dart';
+import '../../../../widgets/school/pickers.dart';
 import '../../../../widgets/school/school_reports_pdf.dart';
 import '../../../../widgets/school/school_ui.dart';
 import '../../school/class_detail_screen.dart';
 import '../../school/student_detail_screen.dart';
 import '../../school/student_form_screen.dart';
 import '../school_admin_dashboard_screen.dart';
+import 'plan_students_screen.dart';
 
 /// Every student of the school: search, filter by class, register, move, new PIN.
 class StudentsSection extends StatefulWidget {
@@ -91,19 +94,76 @@ class _StudentsSectionState extends State<StudentsSection> {
     if (done == true) { _init(); widget.c.reloadSchool(); }
   }
 
+  /// Login cards for students the admin picks from the whole school (any classes).
+  Future<void> _printCards() async {
+    List<Map<String, dynamic>> all;
+    try {
+      all = SchoolService.list((await widget.c.svc.planStudents(widget.c.schoolId))['students']);
+    } catch (e) {
+      if (mounted) showSnack(context, e.toString(), error: true);
+      return;
+    }
+    if (!mounted) return;
+    final withClass = all.where((s) => s['classroom'] != null).map((s) => {
+          ...s,
+          'studentCode': '${s['studentCode'] ?? ''} · ${(s['classroom'] as Map)['name']}',
+        }).toList();
+    if (withClass.isEmpty) {
+      showSnack(context, 'Put students in a class first: cards are printed per class.', error: true);
+      return;
+    }
+    final ids = await pickStudents(context, students: withClass, title: 'Print login cards for', confirmLabel: 'Print cards');
+    if (ids == null || ids.isEmpty || !mounted) return;
+    await _printFor(all.where((s) => ids.contains('${s['id']}')).toList());
+  }
+
+  Future<void> _printFor(List<Map<String, dynamic>> students) async {
+    final byClass = <String, LoginCardGroup>{};
+    for (final s in students) {
+      final c = s['classroom'] as Map?;
+      if (c == null) continue;
+      final id = '${c['id']}';
+      final g = byClass[id];
+      byClass[id] = LoginCardGroup(classId: id, className: '${c['name']}', studentIds: [...?g?.studentIds, '${s['id']}']);
+    }
+    if (byClass.isEmpty) {
+      showSnack(context, 'Put the student in a class first: cards are printed per class.', error: true);
+      return;
+    }
+    await printLoginCards(context, widget.c.svc, groups: byClass.values.toList(), title: students.length == 1 ? '${students.first['fullName']}' : null);
+  }
+
+  Future<void> _openPlan() async {
+    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => PlanStudentsScreen(svc: widget.c.svc, schoolId: widget.c.schoolId)));
+    if (changed == true) { _load(); widget.c.reloadSchool(); }
+  }
+
   @override
   Widget build(BuildContext context) {
     final sub = Map<String, dynamic>.from(widget.c.school['subscription'] as Map? ?? {});
+    final limit = sub['studentLimit'];
+    final students = (widget.c.school['studentCount'] as num?)?.toInt() ?? 0;
     return SchoolPage(onRefresh: _load, children: [
       MiniStats(items: [
         MiniStat('${widget.c.school['studentCount'] ?? 0}', 'Students', tone: Tone.info),
-        MiniStat('${sub['studentLimit'] ?? 0}', 'Paid places'),
+        MiniStat(limit == null ? 'No limit' : '$limit', 'Paid places', tone: limit is num && students > limit ? Tone.warn : Tone.neutral),
         MiniStat('${_classes.length}', 'Classes'),
       ]),
+      if (limit is num && students > limit)
+        InkWell(
+          onTap: _openPlan,
+          borderRadius: BorderRadius.circular(12),
+          child: InfoBanner(
+            tone: Tone.warn,
+            text: 'You have $students students but $limit paid places. Only the students in the plan get the school\'s courses. Tap here to choose them.',
+          ),
+        ),
       ActionBar(
         primary: BarAction('Register student', Icons.person_add_alt_1_outlined, _register),
         more: [
           BarAction('Import a list', Icons.playlist_add_outlined, _import),
+          BarAction('Print login cards', Icons.badge_outlined, _printCards),
+          BarAction('Students in the plan', Icons.verified_user_outlined, _openPlan),
           BarAction('School report (PDF)', Icons.picture_as_pdf_outlined, () => downloadSchoolReport(context, widget.c.svc, schoolId: widget.c.schoolId, schoolName: '${widget.c.school['name'] ?? 'school'}')),
         ],
       ),
@@ -188,6 +248,8 @@ class _StudentsSectionState extends State<StudentsSection> {
           try {
             if (v == 'edit') {
               if (await _editFn(s)()) _load();
+            } else if (v == 'card') {
+              await _printFor([s]);
             } else if (v == 'pin') {
               if (!await confirm(context, title: 'New PIN for ${s['fullName']}?', message: 'The old PIN stops working and the student is signed out everywhere.', confirmLabel: 'Create new PIN')) return;
               final r = await svc.resetCredentials(widget.c.schoolId, '${s['id']}');
@@ -215,6 +277,7 @@ class _StudentsSectionState extends State<StudentsSection> {
         itemBuilder: (_) => [
           const PopupMenuItem(value: 'edit', child: T('Edit details')),
           const PopupMenuItem(value: 'pin', child: T('New PIN')),
+          if (s['isActive'] != false && s['classroom'] != null) const PopupMenuItem(value: 'card', child: T('Print login card')),
           const PopupMenuItem(value: 'move', child: T('Change class')),
           PopupMenuItem(value: 'toggle', child: Text(s['isActive'] == false ? 'Reactivate' : 'Remove from school')),
         ],

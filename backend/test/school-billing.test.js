@@ -162,22 +162,28 @@ test('pay for chosen courses → students get paid courses of their level, teach
   assert.equal(r.body.code, 'APP_UPDATE_REQUIRED');
   assert.equal(await Payment.countDocuments(), 0);
 
+  // An app from before per-student prices sends courses only → asked to update.
+  r = await pay(s.head, { termId: s.term._id, courseIds: [String(s.phys._id)] });
+  assert.equal(r.status, 426);
+  assert.equal(r.body.code, 'APP_UPDATE_REQUIRED');
+
   // Course not offered to schools → refused.
-  r = await pay(s.head, { termId: s.term._id, courseIds: [String(s.hidden._id)] });
+  r = await pay(s.head, { termId: s.term._id, courseIds: [String(s.hidden._id)], students: 2 });
   assert.equal(r.status, 400);
 
   // Teachers cannot pay for the school.
-  r = await pay(s.teacher, { termId: s.term._id, courseIds: [String(s.phys._id)] });
+  r = await pay(s.teacher, { termId: s.term._id, courseIds: [String(s.phys._id)], students: 2 });
   assert.equal(r.status, 403);
 
   // Physics (5000) + Biology S6 (5000) + Chemistry custom (7000)… pay Physics + Bio first.
-  r = await pay(s.head, { termId: s.term._id, courseIds: [String(s.phys._id), String(s.bioS6._id), String(s.phys._id)] });
+  // Prices are per student: (5000 + 5000) × 2 students.
+  r = await pay(s.head, { termId: s.term._id, courseIds: [String(s.phys._id), String(s.bioS6._id), String(s.phys._id)], students: 2 });
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.equal(r.body.data.amount, 10000, 'server prices, duplicates ignored');
+  assert.equal(r.body.data.amount, 20000, 'server prices × students, duplicates ignored');
   assert.equal(r.body.data.schoolCourses.length, 2);
 
   // A different course set while the first is pending → refused, never resumed.
-  const other = await pay(s.head, { termId: s.term._id, courseIds: [String(s.chem._id)] });
+  const other = await pay(s.head, { termId: s.term._id, courseIds: [String(s.chem._id)], students: 2 });
   assert.equal(other.status, 409);
 
   const p = await confirm(r);
@@ -185,7 +191,9 @@ test('pay for chosen courses → students get paid courses of their level, teach
   let t = await SchoolTerm.findById(s.term._id);
   assert.equal(t.billing.status, 'paid');
   assert.deepEqual(t.billing.courses.map((c) => c.title).sort(), ['Biology S6', 'Physics S3']);
-  assert.equal(t.billing.amount, 10000);
+  assert.equal(t.billing.amount, 20000);
+  assert.equal(t.billing.studentsPaid, 2);
+  assert.ok(t.billing.courses.every((c) => c.perStudent && c.price === 5000));
   await checkout.sweep(); // idempotent
   assert.equal((await SchoolTerm.findById(s.term._id)).billing.courses.length, 2);
 
@@ -205,16 +213,16 @@ test('pay for chosen courses → students get paid courses of their level, teach
   assert.equal(home.body.data.school.hasCourseAccess, true);
 
   // Paying again for a paid course → refused; adding Chemistry mid-term → full custom price.
-  r = await pay(s.head, { termId: s.term._id, courseIds: [String(s.phys._id)] });
+  r = await pay(s.head, { termId: s.term._id, courseIds: [String(s.phys._id)], students: 2 });
   assert.equal(r.status, 409);
   assert.equal(r.body.code, 'ALREADY_PAID');
-  r = await pay(s.head, { termId: s.term._id, courseIds: [String(s.chem._id)] });
+  r = await pay(s.head, { termId: s.term._id, courseIds: [String(s.chem._id)], students: 2 });
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.equal(r.body.data.amount, 7000);
+  assert.equal(r.body.data.amount, 14000);
   await confirm(r);
   t = await SchoolTerm.findById(s.term._id);
   assert.equal(t.billing.courses.length, 3);
-  assert.equal(t.billing.amount, 17000);
+  assert.equal(t.billing.amount, 34000);
   assert.equal(t.billing.payments.length, 2);
   assert.equal(await sub.hasSchoolCourseAccess(s.student._id, s.chem), true);
 
@@ -410,4 +418,78 @@ test('purge now requires the school to be deleted first and the code typed', asy
   r = await call(schools.purgeSchoolNow, { user: asReq(s.ech), params: { schoolId: String(s.school._id) }, body: { confirmCode: 'GSK' } });
   assert.equal(r.status, 200);
   assert.equal(await School.exists({ _id: s.school._id }), null);
+});
+
+test('more students than paid places: only the students in the plan get the courses', async () => {
+  const s = await setup();
+  await SchoolTerm.updateOne({ _id: s.term._id }, { 'billing.status': 'paid', 'billing.courses': [{ courseId: s.phys._id, title: 'Physics S3', price: 5000 }] });
+  await School.updateOne({ _id: s.school._id }, { maxStudents: 1 });
+  const second = await User.create({ fullName: 'Student Two', role: 'student', schoolId: s.school._id, classroomId: s.room._id, studentCode: 'GSK260002' });
+
+  // Registering is not blocked by the places.
+  assert.equal((await sub.seatsLeft(await School.findById(s.school._id))).left, Infinity);
+  // Until the school chooses, the first registered student fills the place.
+  assert.equal(await sub.hasSchoolCourseAccess(s.student._id, s.phys), true);
+  assert.equal(await sub.hasSchoolCourseAccess(second._id, s.phys), false);
+  // Teachers are not counted.
+  assert.equal(await sub.hasSchoolCourseAccess(s.teacher._id, s.phys), true);
+
+  const r = await call(schools.setPlanStudents, { user: asReq(s.head), params: { schoolId: 'me' }, body: { studentIds: [String(second._id)] } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(await sub.hasSchoolCourseAccess(s.student._id, s.phys), false);
+  assert.equal(await sub.hasSchoolCourseAccess(second._id, s.phys), true);
+
+  // Places raised to cover everyone: everybody is in again.
+  await School.updateOne({ _id: s.school._id }, { maxStudents: 5 });
+  assert.equal(await sub.hasSchoolCourseAccess(s.student._id, s.phys), true);
+});
+
+test('more students mid-term: extra students × every per-student course; places only go up', async () => {
+  const s = await setup();
+  await School.updateOne({ _id: s.school._id }, { coursePrices: [{ courseId: s.chem._id, price: 7000 }], 'trial.courseIds': [] });
+  let r = await pay(s.head, { termId: s.term._id, courseIds: [String(s.phys._id), String(s.chem._id)], students: 10 });
+  assert.equal(r.body.data.amount, (5000 + 7000) * 10);
+  await confirm(r);
+  let st = await sub.subscriptionStatus(s.school._id);
+  assert.equal(st.studentLimit, 10);
+
+  // Fewer students than paid → refused.
+  r = await pay(s.head, { termId: s.term._id, courseIds: [], students: 5 });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.code, 'FEWER_STUDENTS');
+  // Same students, no course → nothing to buy.
+  r = await pay(s.head, { termId: s.term._id, courseIds: [], students: 10 });
+  assert.equal(r.status, 400);
+
+  // 15 students + Biology: Biology × 15, plus 5 more students on Physics and Chemistry.
+  r = await pay(s.head, { termId: s.term._id, courseIds: [String(s.bioS6._id)], students: 15 });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.data.amount, 5000 * 15 + (5000 + 7000) * 5);
+  await confirm(r);
+  const t = await SchoolTerm.findById(s.term._id);
+  assert.equal(t.billing.studentsPaid, 15);
+  assert.equal(t.billing.courses.length, 3);
+  st = await sub.subscriptionStatus(s.school._id);
+  assert.equal(st.studentLimit, 15);
+
+  // Only more students (no new course).
+  r = await pay(s.head, { termId: s.term._id, courseIds: [], students: 16 });
+  assert.equal(r.body.data.amount, 5000 + 7000 + 5000);
+  await confirm(r);
+  assert.equal((await SchoolTerm.findById(s.term._id)).billing.studentsPaid, 16);
+
+  // The picker shows the places and the number of students.
+  const o = await call(schools.termCourseOptions, { user: asReq(s.head), params: { schoolId: 'me', termId: String(s.term._id) } });
+  assert.equal(o.body.data.studentsPaid, 16);
+  assert.equal(o.body.data.perStudent, true);
+  assert.equal(o.body.data.studentCount, 1);
+});
+
+test('terms paid with flat course prices keep them (no student count needed)', async () => {
+  const s = await setup();
+  await SchoolTerm.updateOne({ _id: s.term._id }, { 'billing.status': 'paid', 'billing.courses': [{ courseId: s.phys._id, title: 'Physics S3', price: 5000 }] });
+  const r = await pay(s.head, { termId: s.term._id, courseIds: [String(s.chem._id)] });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.data.amount, 5000);
+  assert.equal((await sub.subscriptionStatus(s.school._id)).studentLimit, null);
 });

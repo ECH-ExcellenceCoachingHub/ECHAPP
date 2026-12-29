@@ -7,7 +7,7 @@ const User = require('../../models/User');
 const Classroom = require('../../models/Classroom');
 const cred = require('../../services/school/credentials.service');
 const people = require('../../services/school/people.service');
-const { subscriptionStatus, activeStudentCount, billingModelOf, termModel, trialOf } = require('../../services/school/subscription.service');
+const { subscriptionStatus, activeStudentCount, billingModelOf, termModel, trialOf, planCoverage } = require('../../services/school/subscription.service');
 const billing = require('../../services/school/billing.service');
 const { HttpError, ok, wrap, requireId, schoolFor, paging, pageResult } = require('./helpers');
 const access = require('../../services/school/accessPolicy.service');
@@ -446,6 +446,13 @@ const createTerm = wrap(async (req, res) => {
 async function recordCoursePayment(school, term, bl, actor) {
   if (bl.status !== undefined && !['unpaid', 'pending', 'paid', 'waived'].includes(bl.status)) throw new HttpError('Invalid payment status');
   const status = bl.status ?? term.billing.status;
+  // Students paid for (places): course prices are per student. 0 = no limit (flat prices, old terms).
+  if (bl.studentsPaid !== undefined) {
+    const n = parseInt(bl.studentsPaid, 10);
+    if (!(n >= 0 && n <= 100000)) throw new HttpError('Number of students must be 0 or more');
+    term.billing.studentsPaid = n;
+  }
+  const perStudent = (term.billing.studentsPaid || 0) > 0;
   if (bl.courseIds !== undefined) {
     const ids = billing.cleanCourseIds(bl.courseIds);
     const current = new Map((term.billing.courses || []).map((c) => [String(c.courseId), c]));
@@ -457,6 +464,7 @@ async function recordCoursePayment(school, term, bl, actor) {
         courseId: c._id,
         title: c.title,
         price: status === 'waived' ? 0 : billing.coursePrice(school, c._id).price,
+        perStudent,
         source: status === 'waived' ? 'waived' : 'manual',
         addedAt: new Date(),
       });
@@ -470,7 +478,7 @@ async function recordCoursePayment(school, term, bl, actor) {
   for (const f of ['method', 'reference', 'notes']) if (bl[f] !== undefined) term.billing[f] = String(bl[f]).trim();
   term.billing.amount = bl.amount !== undefined
     ? money(bl.amount, 'Amount')
-    : (term.billing.courses || []).reduce((n, c) => n + (c.price || 0), 0);
+    : (term.billing.courses || []).reduce((n, c) => n + (c.price || 0) * (c.perStudent ? term.billing.studentsPaid || 0 : 1), 0);
   term.billing.recordedBy = actor._id;
 }
 
@@ -524,7 +532,62 @@ const deleteTerm = wrap(async (req, res) => {
   ok(res, { id: String(term._id) }, 'Term removed');
 });
 
+// ── Students in the plan ─────────────────────────────────────────────────
+
+/**
+ * GET /schools/:schoolId/plan-students — paid places and every active student,
+ * with `inPlan` (gets the school's courses). When the school has more students
+ * than places, the school admin chooses who is in.
+ */
+const getPlanStudents = wrap(async (req, res) => {
+  const school = await schoolFor(req);
+  const sub = await subscriptionStatus(school);
+  const cov = await planCoverage(school, sub);
+  const students = await User.find({ schoolId: school._id, role: 'student', isActive: true })
+    .select('fullName studentCode classroomId createdAt').populate('classroomId', 'name level')
+    .sort({ fullName: 1 }).lean();
+  const picked = new Set((school.planStudents || []).map(String));
+  ok(res, {
+    limit: cov.limit,
+    total: students.length,
+    everyone: cov.everyone,
+    chosen: cov.chosen,
+    inPlanCount: cov.everyone ? students.length : cov.ids.size,
+    status: sub.status,
+    students: students.map((st) => ({
+      id: String(st._id),
+      fullName: st.fullName,
+      studentCode: st.studentCode || '',
+      classroom: st.classroomId ? { id: String(st.classroomId._id), name: st.classroomId.name, level: st.classroomId.level } : null,
+      inPlan: cov.everyone || cov.ids.has(String(st._id)),
+      picked: picked.has(String(st._id)),
+    })),
+  });
+});
+
+/** PUT /schools/:schoolId/plan-students { studentIds } — who is in the plan (at most the paid places). */
+const setPlanStudents = wrap(async (req, res) => {
+  const school = await schoolFor(req);
+  const raw = Array.isArray(req.body?.studentIds) ? req.body.studentIds : null;
+  if (!raw) throw new HttpError('Send the list of students in the plan.');
+  const ids = [...new Set(raw.map(String))].filter((x) => /^[a-f0-9]{24}$/i.test(x));
+  const sub = await subscriptionStatus(school);
+  const limit = sub.studentLimit;
+  if (limit != null && ids.length > limit) {
+    throw new HttpError(`Your school has ${limit} paid place${limit === 1 ? '' : 's'}: choose at most ${limit} students.`, 400, { code: 'TOO_MANY_STUDENTS', limit });
+  }
+  const found = await User.find({ _id: { $in: ids }, schoolId: school._id, role: 'student', isActive: true }).select('_id').lean();
+  if (found.length !== ids.length) throw new HttpError('Some of these students are not active students of this school.', 400);
+  school.planStudents = ids;
+  school.planStudentsChosen = true;
+  await school.save();
+  const cov = await planCoverage(school, sub);
+  ok(res, { limit: cov.limit, inPlanCount: cov.everyone ? cov.total ?? ids.length : cov.ids.size, everyone: cov.everyone }, `${ids.length} student${ids.length === 1 ? '' : 's'} in the plan`);
+});
+
 module.exports = {
+  getPlanStudents,
+  setPlanStudents,
   createSchool, listSchools, getSchool, updateSchool, deleteSchool, softDeleteSchool, restoreSchool, purgeSchoolNow,
   listTerms, createTerm, updateTerm, deleteTerm, termCourseOptions, getTrial, setTrialCourses, staffCourses,
   schoolSummary, termView, subscriptionView,

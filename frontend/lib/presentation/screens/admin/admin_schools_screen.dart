@@ -432,7 +432,7 @@ class _CreateSchoolScreenState extends State<CreateSchoolScreen> {
             title: 'Billing',
             subtitle: 'The school chooses courses each term and pays this price per course. You can set special prices for some courses on the school\'s billing page.',
             child: Column(children: [
-              TextFormField(controller: _price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price of one course per term (RWF)')),
+              TextFormField(controller: _price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price of one course per student per term (RWF)')),
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: TextFormField(controller: _trial, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Free trial courses'))),

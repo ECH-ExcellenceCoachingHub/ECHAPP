@@ -22,7 +22,10 @@ const paymentSchema = new mongoose.Schema({
     _id: false,
     courseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
     title: String,
-    price: { type: Number, min: 0 },
+    price: { type: Number, min: 0 }, // what this line costs in this payment
+    unitPrice: { type: Number, min: 0 }, // per student (per-student course pricing)
+    students: { type: Number, min: 0 }, // students this line pays for
+    extraPlaces: { type: Boolean }, // more students on a course already paid on the term
   }],
   amount: {
     type: Number,

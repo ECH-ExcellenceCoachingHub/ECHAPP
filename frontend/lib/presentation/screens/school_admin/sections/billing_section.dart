@@ -122,12 +122,12 @@ class _BillingSectionState extends State<BillingSection> {
     final topUp = _termCourses(term).isNotEmpty;
     final pick = await CoursePickerScreen.open(
       context,
-      title: topUp ? 'Add courses — ${term['label']}' : 'Choose courses — ${term['label']}',
+      title: topUp ? 'Add courses or students — ${term['label']}' : 'Choose courses — ${term['label']}',
       data: options,
       // First payment of a term: tick the class syllabus courses for the admin.
       initial: topUp ? const {} : ((options['suggestedCourseIds'] as List?) ?? const []).map((e) => '$e').toSet(),
     );
-    if (pick == null || pick.courseIds.isEmpty || !mounted) return;
+    if (pick == null || (pick.courseIds.isEmpty && pick.students == null) || !mounted) return;
     if (pick.total <= 0) {
       showSnack(context, 'ECH has not set a price for your school yet. Please contact ECH.', error: true);
       return;
@@ -135,9 +135,13 @@ class _BillingSectionState extends State<BillingSection> {
     final admin = widget.c.school['admin'];
     final result = await showCheckoutSheet(
       context,
-      item: CheckoutItem.schoolTermCourses(termId: '${term['id']}', courseIds: pick.courseIds, schoolId: _sid),
+      item: CheckoutItem.schoolTermCourses(termId: '${term['id']}', courseIds: pick.courseIds, students: pick.students, schoolId: _sid),
       title: '${term['label']}',
-      subtitle: '${widget.c.school['name'] ?? 'School'} · ${plural(pick.courseIds.length, 'course')}',
+      subtitle: [
+        '${widget.c.school['name'] ?? 'School'}',
+        if (pick.courseIds.isNotEmpty) plural(pick.courseIds.length, 'course'),
+        if (pick.students != null) plural(pick.students, 'student'),
+      ].join(' · '),
       amount: pick.total,
       defaultPhone: (admin is Map ? admin['phone'] : null)?.toString() ?? widget.c.school['phone']?.toString(),
       defaultEmail: (admin is Map ? admin['email'] : null)?.toString() ?? widget.c.school['email']?.toString(),
@@ -146,7 +150,11 @@ class _BillingSectionState extends State<BillingSection> {
     _key.currentState?.reload();
     if (result?.isPaid == true) {
       await widget.c.reloadSchool();
-      if (mounted) showSnack(context, 'Payment received. Your students can open the courses now.');
+      if (mounted) {
+        showSnack(context, pick.students != null
+            ? 'Payment received. Choose the students in the plan (Students → Students in the plan).'
+            : 'Payment received. Your students can open the courses now.');
+      }
     }
   }
 
@@ -178,7 +186,11 @@ class _BillingSectionState extends State<BillingSection> {
           width: 420,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${plural(pick.courseIds.length, trSchool(ctx, 'course'))} · ${fmtMoney(status == 'waived' ? 0 : pick.total)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text([
+                plural(pick.courseIds.length, trSchool(ctx, 'course')),
+                if (pick.students != null) plural(pick.students, trSchool(ctx, 'student')),
+                fmtMoney(status == 'waived' ? 0 : pick.total),
+              ].join(' · '), style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
               T('New courses use this school\'s prices; courses already on the term keep the price they were paid at.', style: TextStyle(fontSize: 12.5, color: AppTheme.getSecondaryTextColor(ctx))),
               const SizedBox(height: 12),
@@ -221,7 +233,7 @@ class _BillingSectionState extends State<BillingSection> {
     if (ok != true) return;
     try {
       await _svc.updateTerm(_sid, '${term['id']}', {
-        'billing': {'courseIds': pick.courseIds, 'status': status, 'method': method, 'reference': reference.text.trim(), 'notes': notes.text.trim()},
+        'billing': {'courseIds': pick.courseIds, if (pick.students != null) 'studentsPaid': pick.students, 'status': status, 'method': method, 'reference': reference.text.trim(), 'notes': notes.text.trim()},
       });
       await _reloadAll();
     } catch (e) {
@@ -501,7 +513,7 @@ class _BillingSectionState extends State<BillingSection> {
               ),
               const SizedBox(height: 12),
               if (model == 'per_course') ...[
-                TextField(controller: coursePrice, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price of one course per term (RWF)')),
+                TextField(controller: coursePrice, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price of one course per student per term (RWF)')),
                 const SizedBox(height: 12),
                 TextField(controller: maxStudents, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Most students (0 = no limit)')),
                 const SizedBox(height: 12),
@@ -580,7 +592,7 @@ class _BillingSectionState extends State<BillingSection> {
             if (perCourse) ...[
               StatTile(label: 'Courses this term', value: '${sub['paidCourseCount'] ?? 0}', icon: Icons.menu_book_outlined),
               StatTile(
-                label: '${d['currency'] ?? 'RWF'} per course / term',
+                label: '${d['currency'] ?? 'RWF'} per course / student / term',
                 value: NumberFormat.decimalPattern().format(coursePrice),
                 icon: Icons.payments_outlined,
                 tone: Tone.neutral,
@@ -603,7 +615,7 @@ class _BillingSectionState extends State<BillingSection> {
                 : null,
             child: Text(
               perCourse
-                  ? '${trSchool(context, 'Your school chooses the ECH courses it wants for each term and pays one price per course, whatever the number of students. Your students get the chosen courses made for their class level, and your teachers get all of them. You can add more courses during the term.')} '
+                  ? '${trSchool(context, 'Your school chooses the ECH courses it wants for each term and how many students get them. Each course costs its price per student, so the total depends on the number of students. You then choose which students are in the plan; they get the chosen courses made for their class level, and your teachers get all of them. You can add courses or students during the term.')} '
                       '${trSchool(context, 'After a term ends, courses stay open for')} $graceDays ${trSchool(context, 'days (school holidays).')}'
                       '${widget.c.superAdmin ? '' : ' ${trSchool(context, 'Pay with MTN MoMo, Airtel Money or card: courses open as soon as the payment arrives.')}'}'
                   : '${trSchool(context, 'Your school pays ECH per student for each term. While a paid term is running, your students get the ECH courses meant for their class for free, and you can register up to the number of students paid for.')} '
@@ -629,7 +641,7 @@ class _BillingSectionState extends State<BillingSection> {
                 return FilledButton.icon(
                   onPressed: () => _payCourses(due),
                   icon: Icon(has ? Icons.playlist_add : Icons.shopping_cart_checkout),
-                  label: T(has ? 'Add courses — ${due['label']}' : 'Choose courses for ${due['label']}'),
+                  label: T(has ? 'Add courses or students — ${due['label']}' : 'Choose courses for ${due['label']}'),
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                 );
               }
@@ -721,7 +733,7 @@ class _BillingSectionState extends State<BillingSection> {
             PopupMenuItem(
               value: 'online',
               child: T(perCourse
-                  ? (courses.isNotEmpty ? 'Add courses' : 'Choose courses and pay')
+                  ? (courses.isNotEmpty ? 'Add courses or students' : 'Choose courses and pay')
                   : (t['billing'] as Map?)?['status'] == 'paid' ? 'Pay for more students' : 'Pay online'),
             ),
           if (perCourse && courses.isNotEmpty) const PopupMenuItem(value: 'courses', child: T('See courses')),

@@ -11,7 +11,7 @@ const Lesson = require('../../models/Lesson');
 const Enrollment = require('../../models/Enrollment');
 const User = require('../../models/User');
 const flagsSvc = require('../../services/school/coverageFlags.service');
-const { subscriptionStatus, coursesForClass } = require('../../services/school/subscription.service');
+const { subscriptionStatus, coursesForClass, inPlan } = require('../../services/school/subscription.service');
 const { assessmentView, submissionView, cleanAttachments } = require('./teaching.controller');
 const eexams = require('../../services/integrations/eexams.service');
 const access = require('../../services/school/accessPolicy.service');
@@ -34,7 +34,7 @@ function requireSchoolStudent(user) {
  */
 async function studentOverview(student, { forParent = false, viewer = null } = {}) {
   const [school, classroom, subjects] = await Promise.all([
-    School.findById(student.schoolId).select('name code logo isActive graceDays').lean(),
+    School.findById(student.schoolId).select('name code logo isActive graceDays planStudents planStudentsChosen').lean(),
     student.classroomId ? Classroom.findById(student.classroomId).populate('classTeacherId', 'fullName phone').lean() : null,
     student.classroomId ? ClassSubject.find({ classroomId: student.classroomId, isActive: true }).populate('teacherId', 'fullName').sort({ subject: 1 }).lean() : [],
   ]);
@@ -95,7 +95,9 @@ async function studentOverview(student, { forParent = false, viewer = null } = {
   const sub = school ? await subscriptionStatus(school._id) : null;
   // ECH courses for this class: the ones the school paid for this term (or its trial courses).
   // Parents get them too: at home the child studies on the parent's phone.
-  const classCourses = !classroom || (forParent && !viewer) ? [] : await coursesForClass(classroom, student.schoolId);
+  // Only students in the school's plan get them (when the school paid for fewer students than it has).
+  const studentInPlan = school && sub ? await inPlan(school, sub, student._id) : true;
+  const classCourses = !classroom || (forParent && !viewer) || !studentInPlan ? [] : await coursesForClass(classroom, student.schoolId);
   // Lesson counts and the learner's own progress, so the app can show
   // "continue where you left off".
   const courseIds = classCourses.map((c) => c._id);
@@ -124,7 +126,7 @@ async function studentOverview(student, { forParent = false, viewer = null } = {
   });
   return {
     student: { id: String(student._id), fullName: student.fullName, studentCode: student.studentCode },
-    school: school ? { id: String(school._id), name: school.name, logo: school.logo || null, hasCourseAccess: !!sub?.hasAccess || classCourses.length > 0, trialEndsAt: sub?.status === 'trial' && sub.trial?.active ? sub.trial.endsAt : null } : null,
+    school: school ? { id: String(school._id), name: school.name, logo: school.logo || null, hasCourseAccess: (!!sub?.hasAccess && studentInPlan) || classCourses.length > 0, inPlan: studentInPlan, trialEndsAt: sub?.status === 'trial' && sub.trial?.active ? sub.trial.endsAt : null } : null,
     classroom: classroom ? {
       id: String(classroom._id), name: classroom.name, level: classroom.level, academicYear: classroom.academicYear,
       classTeacher: classroom.classTeacherId ? { id: String(classroom.classTeacherId._id), fullName: classroom.classTeacherId.fullName, phone: forParent ? classroom.classTeacherId.phone || null : undefined } : null,

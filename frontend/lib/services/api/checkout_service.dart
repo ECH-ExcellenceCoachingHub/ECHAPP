@@ -22,7 +22,7 @@ class CheckoutItem {
   final String? courseId;
   final String? schoolId;
   final String? termId;
-  /// Per-student school terms (legacy): how many student places.
+  /// School terms: how many students (legacy per-student terms, and per-course terms priced per student).
   final int? students;
   /// Per-course school terms: the courses chosen (the server sets every price).
   final List<String>? courseIds;
@@ -43,10 +43,11 @@ class CheckoutItem {
       : purpose = 'school_term',
         courseId = null,
         courseIds = null;
-  const CheckoutItem.schoolTermCourses({required String this.termId, required List<String> this.courseIds, this.schoolId = 'me'})
+  /// Per-course terms: the new courses and how many students get the courses
+  /// (prices are per student; null for older terms with flat course prices).
+  const CheckoutItem.schoolTermCourses({required String this.termId, required List<String> this.courseIds, this.students, this.schoolId = 'me'})
       : purpose = 'school_term',
-        courseId = null,
-        students = null;
+        courseId = null;
 
   Map<String, dynamic> toJson() => {
         'purpose': purpose,

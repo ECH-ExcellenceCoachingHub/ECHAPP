@@ -37,6 +37,13 @@ async function fulfillCourse(payment, { actorId }) {
     if (existing.accessExpirationDate && new Date() > existing.accessExpirationDate) existing.accessExpirationDate = null;
     await existing.save();
     await Course.findByIdAndUpdate(courseId, { $inc: { enrollmentCount: 1 } });
+  } else if (existing.accessGrant?.kind === 'trial') {
+    // Paid after a free trial: the trial end date no longer applies.
+    existing.paymentId = payment._id;
+    existing.accessExpirationDate = null;
+    existing.accessGrant = { ...existing.accessGrant, kind: 'paid' };
+    if (existing.status === 'suspended') existing.setStatus('active', { changedBy: actorId || null, reason: 'Paid after trial' });
+    await existing.save();
   } else if (!existing.paymentId) {
     existing.paymentId = payment._id;
     await existing.save();
@@ -88,13 +95,21 @@ async function fulfillSchoolTermCourses(payment, term) {
   if (ledger.some((p) => String(p.paymentId) === String(payment._id))) return; // already applied
 
   const have = new Set((term.billing.courses || []).map((c) => String(c.courseId)));
-  const lines = payment.schoolCourses || [];
+  const all = payment.schoolCourses || [];
+  const lines = all.filter((l) => !l.extraPlaces); // extraPlaces: more students on courses already on the term
   const fresh = lines.filter((l) => !have.has(String(l.courseId)));
   const doubled = lines.filter((l) => have.has(String(l.courseId)));
   const manual = !payment.gateway?.provider;
+  const wasPaidBefore = ['paid', 'waived'].includes(term.billing.status);
 
   for (const l of fresh) {
-    term.billing.courses.push({ courseId: l.courseId, title: l.title, price: l.price, source: manual ? 'manual' : 'online', paymentId: payment._id, addedAt: new Date() });
+    const perStudent = l.unitPrice != null && l.students > 0;
+    term.billing.courses.push({ courseId: l.courseId, title: l.title, price: perStudent ? l.unitPrice : l.price, perStudent, source: manual ? 'manual' : 'online', paymentId: payment._id, addedAt: new Date() });
+  }
+  // Students paid for (places), the same for every course of the term; only goes up.
+  if (payment.seats > 0) {
+    const before = wasPaidBefore ? term.billing.studentsPaid || 0 : 0;
+    term.billing.studentsPaid = Math.max(before, payment.seats);
   }
   term.billing.payments.push({ paymentId: payment._id, reference: ref, amount: payment.amount, courseIds: lines.map((l) => l.courseId), at: new Date() });
   const wasPaid = ['paid', 'waived'].includes(term.billing.status);
@@ -107,7 +122,8 @@ async function fulfillSchoolTermCourses(payment, term) {
   await term.save();
 
   const n = fresh.length;
-  await notifySchoolTermPaid(payment, term, `${n} course${n === 1 ? '' : 's'}`);
+  const what = [n ? `${n} course${n === 1 ? '' : 's'}` : null, payment.seats > 0 ? `${payment.seats} students` : null].filter(Boolean).join(', ');
+  await notifySchoolTermPaid(payment, term, what || 'courses');
   if (doubled.length) {
     const e = new Error(`Paid twice for ${doubled.map((l) => l.title).join(', ')} on ${term.academicYear} Term ${term.term}: refund or credit the school`);
     e.code = 'DOUBLE_PAID_COURSES';

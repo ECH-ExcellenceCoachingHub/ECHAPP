@@ -18,12 +18,15 @@ enum CoursePickMode {
 
 /// The picker's answer.
 class CoursePick {
-  const CoursePick({required this.courseIds, required this.total, required this.titles});
+  const CoursePick({required this.courseIds, required this.total, required this.titles, this.students});
 
   /// pay: the NEW courses to buy. trial / record: the full list.
   final List<String> courseIds;
   final num total;
   final List<String> titles;
+
+  /// pay / record with per-student prices: how many students get the courses.
+  final int? students;
 }
 
 /// Full-page course picker for per-course school billing.
@@ -86,9 +89,23 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
   bool get _pay => widget.mode == CoursePickMode.pay;
   bool get _trial => widget.mode == CoursePickMode.trial;
 
+  /// Course prices are per student (× the students chosen). Old terms: one flat price per course.
+  bool get _perStudent => !_trial && widget.data['perStudent'] != false;
+  int get _placesPaid => (widget.data['studentsPaid'] as num?)?.toInt() ?? 0;
+  int get _studentCount => (widget.data['studentCount'] as num?)?.toInt() ?? 0;
+  late final _studentsCtl = TextEditingController(text: '${[_placesPaid, _studentCount, 1].reduce((a, b) => a > b ? a : b)}');
+  int get _students => int.tryParse(_studentsCtl.text.trim()) ?? 0;
+  int get _minStudents => _pay && _placesPaid > 0 ? _placesPaid : 1;
+  int get _extraStudents => _pay && _placesPaid > 0 && _students > _placesPaid ? _students - _placesPaid : 0;
+
+  /// Courses already on the term that cost more when students are added.
+  List<Map<String, dynamic>> get _paidPerStudent =>
+      _courses.where((c) => c['paid'] == true && c['paidPerStudent'] == true && ((c['paidPrice'] as num?) ?? 0) > 0).toList();
+
   @override
   void dispose() {
     _search.dispose();
+    _studentsCtl.dispose();
     super.dispose();
   }
 
@@ -112,7 +129,18 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
   /// Courses that will be bought / saved (excludes locked paid ones in pay mode).
   List<Map<String, dynamic>> get _chosen => _courses.where((c) => _selected.contains(c['id']) && !(_pay && _isLocked(c))).toList();
 
-  num get _total => _chosen.fold<num>(0, (n, c) => n + ((c['price'] as num?) ?? 0));
+  num get _total {
+    final courses = _chosen.fold<num>(0, (n, c) => n + ((c['price'] as num?) ?? 0));
+    if (!_perStudent) return courses;
+    if (!_pay) {
+      // record: every course on the term at its price (already-paid ones keep theirs) × students.
+      return _courses.where((c) => _selected.contains(c['id'])).fold<num>(0, (n, c) => n + (((c['paid'] == true ? c['paidPrice'] : c['price']) as num?) ?? 0)) * _students;
+    }
+    final extra = _paidPerStudent.fold<num>(0, (n, c) => n + ((c['paidPrice'] as num?) ?? 0)) * _extraStudents;
+    return courses * _students + extra;
+  }
+
+  bool get _studentsOk => !_perStudent || _students >= _minStudents;
 
   bool get _atLimit => widget.limit != null && _selected.length >= widget.limit!;
 
@@ -143,7 +171,16 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
 
   void _done() {
     final list = _pay ? _chosen : _courses.where((c) => _selected.contains(c['id'])).toList();
-    Navigator.pop(context, CoursePick(courseIds: list.map((c) => '${c['id']}').toList(), total: _total, titles: list.map((c) => '${c['title']}').toList()));
+    if (!_studentsOk) {
+      showSnack(context, _placesPaid > 0 && _pay ? 'You already paid for $_placesPaid students. Enter $_placesPaid or more.' : 'Enter how many students get the courses.', error: true);
+      return;
+    }
+    Navigator.pop(context, CoursePick(
+      courseIds: list.map((c) => '${c['id']}').toList(),
+      total: _total,
+      titles: list.map((c) => '${c['title']}').toList(),
+      students: _perStudent ? _students : null,
+    ));
   }
 
   @override
@@ -152,7 +189,7 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
     final visible = _visible;
     final chosen = _chosen;
     final hiddenOther = _courses.where((c) => c['fitsSchool'] == false).length;
-    final canFinish = _pay ? chosen.isNotEmpty : true;
+    final canFinish = _pay ? (chosen.isNotEmpty || _extraStudents > 0) && _studentsOk : true;
     final allLevels = {
       ..._schoolLevels,
       for (final c in _courses) ...((c['levels'] as List?) ?? const []).map((e) => '$e'),
@@ -175,9 +212,10 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
                 Text(
                   _trial
                       ? '${_selected.length}${widget.limit != null ? ' / ${widget.limit}' : ''} ${trSchool(context, 'free courses')}'
-                      : _pay
-                          ? plural(chosen.length, trSchool(context, 'course'))
-                          : plural(_selected.length, trSchool(context, 'course')),
+                      : [
+                          _pay ? plural(chosen.length, trSchool(context, 'course')) : plural(_selected.length, trSchool(context, 'course')),
+                          if (_perStudent) plural(_students, trSchool(context, 'student')),
+                        ].join(' × '),
                   style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.getTextColor(context)),
                 ),
                 if (!_trial)
@@ -196,9 +234,13 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
       body: SchoolPage(maxWidth: 820, children: [
         if (_pay)
           InfoBanner(
-            text: 'Choose the courses your school will use this term. Each course has one price for the whole term, whatever the number of students. '
-                'Students get the courses made for their class level.',
+            text: _perStudent
+                ? 'Choose the courses and how many students get them this term. Each course costs its price per student, so the total changes with the number of students. '
+                    'Then choose which students are in the plan (Students → Students in the plan).'
+                : 'Choose the courses your school will use this term. Each course has one price for the whole term. '
+                    'Students get the courses made for their class level.',
           ),
+        if (_perStudent && widget.mode != CoursePickMode.trial) _studentsCard(),
         if (_trial)
           InfoBanner(
             icon: Icons.card_giftcard_outlined,
@@ -270,6 +312,52 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
     );
   }
 
+  Widget _studentsCard() {
+    final muted = AppTheme.getSecondaryTextColor(context);
+    void bump(int d) {
+      final n = (_students + d).clamp(_minStudents, 100000);
+      setState(() => _studentsCtl.text = '$n');
+    }
+
+    return SectionCard(
+      icon: Icons.groups_outlined,
+      title: trSchool(context, 'Students who get the courses'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: [
+          IconButton.outlined(onPressed: _students > _minStudents ? () => bump(-1) : null, icon: const Icon(Icons.remove)),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 110,
+            child: TextField(
+              controller: _studentsCtl,
+              textAlign: TextAlign.center,
+              keyboardType: TextInputType.number,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              decoration: const InputDecoration(isDense: true),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton.outlined(key: const ValueKey('students-plus'), onPressed: () => bump(1), icon: const Icon(Icons.add)),
+          const SizedBox(width: 8),
+          if (_studentCount > 0 && _students != _studentCount && _studentCount >= _minStudents)
+            TextButton(onPressed: () => setState(() => _studentsCtl.text = '$_studentCount'), child: Text('${trSchool(context, 'All registered')} ($_studentCount)')),
+        ]),
+        const SizedBox(height: 8),
+        Text(
+          [
+            '${trSchool(context, 'Registered students')}: $_studentCount.',
+            if (_pay && _placesPaid > 0) '${trSchool(context, 'Already paid for')} $_placesPaid ${trSchool(context, 'students this term; you can add more')}.',
+            if (_extraStudents > 0 && _paidPerStudent.isNotEmpty)
+              '+$_extraStudents ${trSchool(context, 'students on the')} ${plural(_paidPerStudent.length, trSchool(context, 'course'))} ${trSchool(context, 'already paid')}: ${fmtMoney(_paidPerStudent.fold<num>(0, (n, c) => n + ((c['paidPrice'] as num?) ?? 0)) * _extraStudents, widget.currency)}.',
+            if (!_studentsOk) '${trSchool(context, 'Enter at least')} $_minStudents.',
+          ].join(' '),
+          style: TextStyle(fontSize: 12.5, color: _studentsOk ? muted : Colors.red),
+        ),
+      ]),
+    );
+  }
+
   Widget _tile(Map<String, dynamic> c, Color muted) {
     final id = '${c['id']}';
     final locked = _isLocked(c);
@@ -290,10 +378,14 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
       ],
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         if (!_trial)
-          Text(
-            fmtMoney((c['paid'] == true && c['paidPrice'] != null ? c['paidPrice'] : c['price']) as num?, widget.currency),
-            style: TextStyle(fontWeight: FontWeight.w700, color: locked ? muted : AppTheme.getTextColor(context)),
-          ),
+          Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(
+              fmtMoney((c['paid'] == true && c['paidPrice'] != null ? c['paidPrice'] : c['price']) as num?, widget.currency),
+              style: TextStyle(fontWeight: FontWeight.w700, color: locked ? muted : AppTheme.getTextColor(context)),
+            ),
+            if (_perStudent && (c['paid'] != true || c['paidPerStudent'] == true))
+              Text(trSchool(context, 'per student'), style: TextStyle(fontSize: 11, color: muted)),
+          ]),
         Checkbox(value: on || locked, onChanged: locked ? null : (_) => _toggle(c)),
       ]),
     );

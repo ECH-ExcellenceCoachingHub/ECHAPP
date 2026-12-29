@@ -1,0 +1,192 @@
+/**
+ * An admin gives one learner several courses at once.
+ *
+ *   POST /api/admin/students/:id/courses
+ *     { courseIds: [...], mode, trialDays?, paymentMethod?, reference?, contactInfo?, notes? }
+ *
+ *   mode 'trial'   — free for trialDays (1–365) days. No payment is recorded;
+ *                    the course closes at the end date unless the learner pays.
+ *   mode 'paid'    — the learner already paid outside the app: one approved
+ *                    payment per course is recorded and the course opens.
+ *   mode 'request' — a pending payment request per course (the old flow); the
+ *                    course opens when an admin approves it.
+ *
+ * Each course is handled on its own; the answer lists what happened to each one.
+ */
+const mongoose = require('mongoose');
+const Enrollment = require('../../models/Enrollment');
+const Course = require('../../models/Course');
+const Payment = require('../../models/Payment');
+const User = require('../../models/User');
+const { fulfillPayment } = require('../../services/payments/fulfillment.service');
+const { sendSuccess, sendError, sendNotFound } = require('../../utils/response.utils');
+
+const MODES = ['trial', 'paid', 'request'];
+const METHODS = ['mtn_momo', 'airtel_money', 'card'];
+const DAY = 24 * 3600 * 1000;
+
+async function findLearner(id) {
+  if (mongoose.isValidObjectId(id)) {
+    const byId = await User.findById(id);
+    if (byId) return byId;
+  }
+  return User.findOne({ firebaseUid: String(id) });
+}
+
+const newTransactionId = () => `TXN${Date.now()}${Math.random().toString(36).slice(2, 11).toUpperCase()}`;
+
+/** Free trial: new enrollment, or the existing one reopened with a new end date. */
+async function giveTrial(user, course, days, adminId) {
+  const existing = await Enrollment.findOne({ userId: user._id, courseId: course._id, status: Enrollment.ANY_STATUS });
+  const now = new Date();
+  const endsAt = new Date(now.getTime() + days * DAY);
+  const grant = { kind: 'trial', days, grantedBy: adminId, grantedAt: now };
+
+  if (!existing) {
+    await Enrollment.create({ userId: user._id, courseId: course._id, completionStatus: 'enrolled', accessExpirationDate: endsAt, accessGrant: grant });
+    await Course.findByIdAndUpdate(course._id, { $inc: { enrollmentCount: 1 } });
+    return { ok: true, message: `Free trial until ${endsAt.toISOString().slice(0, 10)}` };
+  }
+
+  const expired = existing.accessExpirationDate && now > existing.accessExpirationDate;
+  const paid = !!existing.paymentId && existing.accessGrant?.kind !== 'trial';
+  if (existing.status === 'active' && !expired && (paid || !existing.accessExpirationDate) && existing.accessGrant?.kind !== 'trial') {
+    return { ok: false, message: 'Already has this course' };
+  }
+  if (existing.status !== 'active') {
+    existing.setStatus('active', { changedBy: adminId, reason: `Free trial for ${days} days` });
+    if (existing.unenrolledAt) {
+      existing.unenrolledAt = null;
+      await Course.findByIdAndUpdate(course._id, { $inc: { enrollmentCount: 1 } });
+    }
+  }
+  existing.accessExpirationDate = endsAt;
+  existing.accessGrant = grant;
+  await existing.save();
+  return { ok: true, message: `Free trial until ${endsAt.toISOString().slice(0, 10)}` };
+}
+
+/** Paid outside the app: an approved payment, then the normal fulfilment. */
+async function recordPaid(user, course, b, adminId) {
+  const active = await Enrollment.findOne({ userId: user._id, courseId: course._id });
+  const expired = active?.accessExpirationDate && new Date() > active.accessExpirationDate;
+  if (active && !expired && active.accessGrant?.kind !== 'trial' && (active.paymentId || !active.accessExpirationDate)) {
+    return { ok: false, message: 'Already has this course' };
+  }
+  const payment = new Payment({
+    userId: user._id,
+    courseId: course._id,
+    amount: course.price,
+    currency: 'RWF',
+    paymentMethod: b.paymentMethod,
+    transactionId: newTransactionId(),
+    contactInfo: String(b.contactInfo || user.phone || user.email || 'Recorded by admin').slice(0, 200),
+    status: 'approved',
+    adminInitiated: true,
+    initiatedBy: adminId,
+    paymentDate: new Date(),
+    adminApproval: {
+      approvedBy: adminId,
+      approvedAt: new Date(),
+      adminNotes: [b.reference && `Reference: ${String(b.reference).slice(0, 120)}`, b.notes && String(b.notes).slice(0, 300)].filter(Boolean).join(' · ') || 'Paid outside the app, recorded by admin',
+    },
+  });
+  await payment.save();
+  await fulfillPayment(payment, { actorId: adminId });
+  // An expired enrollment that was paid again opens fresh.
+  const e = await Enrollment.findOne({ userId: user._id, courseId: course._id, status: Enrollment.ANY_STATUS });
+  if (e) {
+    let changed = false;
+    if (e.accessExpirationDate && new Date() > e.accessExpirationDate) { e.accessExpirationDate = null; changed = true; }
+    if (e.status !== 'active') { e.setStatus('active', { changedBy: adminId, reason: 'Payment recorded by admin' }); changed = true; }
+    if (e.accessGrant?.kind !== 'paid') { e.accessGrant = { kind: 'paid', grantedBy: adminId, grantedAt: new Date() }; changed = true; }
+    if (changed) await e.save();
+  }
+  return { ok: true, message: `Paid · RWF ${Number(course.price).toLocaleString()} recorded` };
+}
+
+/** Pending request: the learner is asked to pay; an admin approves it later. */
+async function requestPayment(user, course, b, adminId) {
+  const active = await Enrollment.findOne({ userId: user._id, courseId: course._id });
+  if (active && active.accessGrant?.kind !== 'trial') return { ok: false, message: 'Already has this course' };
+  if (await Payment.exists({ userId: user._id, courseId: course._id, status: { $in: ['pending', 'admin_review'] } })) {
+    return { ok: false, message: 'A payment request is already open' };
+  }
+  await Payment.create({
+    userId: user._id,
+    courseId: course._id,
+    amount: course.price,
+    currency: 'RWF',
+    paymentMethod: b.paymentMethod,
+    transactionId: newTransactionId(),
+    contactInfo: String(b.contactInfo || user.phone || user.email || '-').slice(0, 200),
+    status: 'pending',
+    adminInitiated: true,
+    initiatedBy: adminId,
+  });
+  return { ok: true, message: `Payment request for RWF ${Number(course.price).toLocaleString()}` };
+}
+
+const assignCourses = async (req, res) => {
+  try {
+    const b = req.body || {};
+    const mode = MODES.includes(b.mode) ? b.mode : null;
+    if (!mode) return sendError(res, 'Choose how the courses are given: trial, paid or request', 400);
+    const ids = [...new Set((Array.isArray(b.courseIds) ? b.courseIds : []).map(String))].filter((x) => mongoose.isValidObjectId(x));
+    if (!ids.length) return sendError(res, 'Choose at least one course', 400);
+    if (ids.length > 50) return sendError(res, 'Choose at most 50 courses at a time', 400);
+
+    let days = 0;
+    if (mode === 'trial') {
+      days = parseInt(b.trialDays, 10);
+      if (!(days >= 1 && days <= 365)) return sendError(res, 'The trial must last between 1 and 365 days', 400);
+    } else if (!METHODS.includes(b.paymentMethod)) {
+      return sendError(res, 'Choose the payment method', 400);
+    }
+
+    const user = await findLearner(req.params.id);
+    if (!user) return sendNotFound(res, 'Student not found');
+    const adminId = req.user._id || req.user.id;
+
+    const courses = await Course.find({ _id: { $in: ids } }).select('title price accessDuration accessDurationUnit').lean();
+    const byId = new Map(courses.map((c) => [String(c._id), c]));
+    const results = [];
+    for (const id of ids) {
+      const course = byId.get(id);
+      if (!course) { results.push({ courseId: id, ok: false, message: 'Course not found' }); continue; }
+      const base = { courseId: id, title: course.title };
+      if (mode !== 'trial' && !(Number(course.price) > 0)) { results.push({ ...base, ok: false, message: 'Free course: use a trial or let the learner enroll' }); continue; }
+      try {
+        const r = mode === 'trial' ? await giveTrial(user, course, days, adminId)
+          : mode === 'paid' ? await recordPaid(user, course, b, adminId)
+            : await requestPayment(user, course, b, adminId);
+        results.push({ ...base, ...r });
+      } catch (e) {
+        console.error('[admin] assign course failed:', e.message);
+        results.push({ ...base, ok: false, message: e.message });
+      }
+    }
+
+    const done = results.filter((r) => r.ok);
+    if (done.length) {
+      try {
+        const Notification = require('../../models/Notification');
+        const titles = done.map((r) => r.title).join(', ');
+        const msg = mode === 'trial' ? `You have a free ${days}-day trial of: ${titles}.`
+          : mode === 'paid' ? `Your payment was recorded. You now have: ${titles}.`
+            : `Please complete payment for: ${titles}.`;
+        await Notification.createNotification({ userId: user._id, title: mode === 'request' ? 'Payment requested' : 'New courses', message: msg, type: mode === 'request' ? 'payment' : 'course', data: { courseIds: done.map((r) => r.courseId) } });
+      } catch (e) {
+        console.error('[admin] assign course notification failed:', e.message);
+      }
+    }
+
+    const n = done.length;
+    return sendSuccess(res, { mode, trialDays: days || null, results }, `${n} of ${results.length} course${results.length === 1 ? '' : 's'} done`);
+  } catch (error) {
+    console.error('assignCourses failed:', error);
+    return sendError(res, 'Could not assign the courses', 500, error.message);
+  }
+};
+
+module.exports = { assignCourses, giveTrial };
