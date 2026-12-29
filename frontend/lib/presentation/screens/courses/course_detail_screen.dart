@@ -1,3 +1,4 @@
+import 'package:excellencecoachinghub/widgets/course/course_plan_picker.dart';
 import 'dart:async';
 
 import 'package:excellencecoachinghub/config/app_theme.dart';
@@ -246,14 +247,20 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
     }
   }
 
-  void _handlePayment(WidgetRef ref, Course course) async {
+  void _handlePayment(WidgetRef ref, Course course, {DateTime? currentEnd}) async {
     final user = ref.read(authProvider).user;
+    // Payment options (weekly, monthly, term…): the learner chooses first.
+    CoursePlan? plan;
+    if (course.activePlans.isNotEmpty) {
+      plan = await showCoursePlanPicker(context, course, currentEnd: currentEnd);
+      if (plan == null || !mounted) return;
+    }
     final result = await showCheckoutSheet(
       context,
-      item: CheckoutItem.course(course.id),
+      item: CheckoutItem.course(course.id, planId: plan?.id),
       title: course.title,
-      subtitle: 'Course access',
-      amount: course.price ?? 0,
+      subtitle: plan != null ? '${plan.label} · ${plan.isLifetime ? 'lifetime access' : 'access for ${plan.period}'}' : 'Course access',
+      amount: plan?.price ?? course.price ?? 0,
       defaultPhone: user?.phone,
       defaultEmail: user?.email,
     );
@@ -262,6 +269,11 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
     ref.invalidate(hasPendingPaymentProvider(course.id));
     ref.invalidate(isEnrolledInCourseProvider(course.id));
     ref.invalidate(enrollmentStatusProvider(course.id));
+    ref.invalidate(courseAccessProvider(course.id));
+    if (result?.isPaid == true && currentEnd != null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payment received. Your access was extended.'), backgroundColor: Colors.green));
+      return;
+    }
     if (result?.isPaid == true && !_hasRedirected) {
       setState(() => _hasRedirected = true);
       ref.read(courseContentProvider(course.id).future);
@@ -1355,7 +1367,11 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
                     Text(
                       reenroll
                           ? 'Re-enroll'
-                          : isFree ? (l10n?.enrollNow ?? 'Enroll Now') : '${l10n?.buyNow ?? 'Pay'} ${(course.price ?? 0).toStringAsFixed(0)} RWF',
+                          : isFree
+                              ? (l10n?.enrollNow ?? 'Enroll Now')
+                              : course.activePlans.length > 1
+                                  ? 'Choose a plan · from ${(course.price ?? 0).toStringAsFixed(0)} RWF'
+                                  : '${l10n?.buyNow ?? 'Pay'} ${(course.activePlans.isNotEmpty ? course.activePlans.first.price : (course.price ?? 0)).toStringAsFixed(0)} RWF',
                       maxLines: 1,
                       style: const TextStyle(
                         fontSize: 16,
@@ -1414,14 +1430,25 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
                       return const SizedBox.shrink();
                     }
                     
+                    final canRenew = (course.price ?? 0) > 0;
                     return Container(
                       margin: const EdgeInsets.only(bottom: 12),
-                      child: CountdownTimer(
-                        expirationDate: expirationDate,
-                        onExpiration: () {
-                          print('Course access has expired');
-                        },
-                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        CountdownTimer(
+                          expirationDate: expirationDate,
+                          onExpiration: () {
+                            print('Course access has expired');
+                          },
+                        ),
+                        if (canRenew) ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: () => _handlePayment(ref, course, currentEnd: expirationDate),
+                            icon: const Icon(Icons.update),
+                            label: Text(expirationDate.isBefore(DateTime.now()) ? 'Renew access' : 'Extend access'),
+                          ),
+                        ],
+                      ]),
                     );
                   } catch (e) {
                     return const SizedBox.shrink();

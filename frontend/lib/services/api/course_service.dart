@@ -175,6 +175,7 @@ class CourseService {
     int? accessDuration,
     String? accessDurationUnit,
     int? accessDurationDays,
+    List<Map<String, dynamic>>? pricingPlans,
   }) async {
     try {
       final requestBody = {
@@ -193,6 +194,7 @@ class CourseService {
         if (accessDuration != null) 'accessDuration': accessDuration,
         if (accessDurationUnit != null) 'accessDurationUnit': accessDurationUnit,
         if (accessDurationDays != null) 'accessDurationDays': accessDurationDays,
+        if (pricingPlans != null) 'pricingPlans': pricingPlans,
       };
 
       final response = await _apiClient.post(
@@ -232,6 +234,7 @@ class CourseService {
     int? accessDuration,
     String? accessDurationUnit,
     int? accessDurationDays,
+    List<Map<String, dynamic>>? pricingPlans,
   }) async {
     try {
       final requestBody = <String, dynamic>{
@@ -250,6 +253,7 @@ class CourseService {
         if (accessDuration != null) 'accessDuration': accessDuration,
         if (accessDurationUnit != null) 'accessDurationUnit': accessDurationUnit,
         if (accessDurationDays != null) 'accessDurationDays': accessDurationDays,
+        if (pricingPlans != null) 'pricingPlans': pricingPlans,
       };
 
       print('=== UPDATE COURSE API CALL ===');

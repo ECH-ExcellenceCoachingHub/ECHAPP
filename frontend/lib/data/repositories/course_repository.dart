@@ -48,6 +48,7 @@ class CourseRepository {
     int? accessDuration,
     String? accessDurationUnit,
     int? accessDurationDays,
+    List<Map<String, dynamic>>? pricingPlans,
   }) async {
     return await _courseService.createCourse(
       title: title,
@@ -65,6 +66,7 @@ class CourseRepository {
       accessDuration: accessDuration,
       accessDurationUnit: accessDurationUnit,
       accessDurationDays: accessDurationDays,
+      pricingPlans: pricingPlans,
     );
   }
 
@@ -85,6 +87,7 @@ class CourseRepository {
     int? accessDuration,
     String? accessDurationUnit,
     int? accessDurationDays,
+    List<Map<String, dynamic>>? pricingPlans,
   }) async {
     return await _courseService.updateCourse(
       id: id,
@@ -103,6 +106,7 @@ class CourseRepository {
       accessDuration: accessDuration,
       accessDurationUnit: accessDurationUnit,
       accessDurationDays: accessDurationDays,
+      pricingPlans: pricingPlans,
     );
   }
 

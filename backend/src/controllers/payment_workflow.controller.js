@@ -6,6 +6,7 @@ const { hasSchoolCourseAccess } = require('../services/school/subscription.servi
 const { sendSuccess, sendError, sendNotFound, sendForbidden } = require('../utils/response.utils');
 const emailService = require('../services/email.service');
 const { fulfillPayment, revokePayment } = require('../services/payments/fulfillment.service');
+const coursePlans = require('../services/payments/coursePlans.service');
 
 // Admin-initiated payment for a student
 const adminInitiatePayment = async (req, res) => {
@@ -145,30 +146,22 @@ const initiatePayment = async (req, res) => {
       return sendError(res, 'Your school already gives you this course for free. Please enroll directly from the course page.', 400);
     }
 
-    if (course.price <= 0) {
+    // The payment option the learner chose (weekly, monthly, term…).
+    let plan;
+    try {
+      plan = coursePlans.pickPlan(course, req.body.planId);
+    } catch (e) {
+      return sendError(res, e.message, e.status || 400);
+    }
+    if (!(plan.price > 0)) {
       return sendError(res, 'This course is free and does not require payment', 400);
     }
 
-    // Check if user is already enrolled
+    // New learners, admin trials and access with an end date (renewal) may pay.
     const existingEnrollment = await Enrollment.findOne({ userId, courseId, status: Enrollment.ANY_STATUS });
-    if (existingEnrollment && existingEnrollment.status === 'suspended') {
-      return sendError(res, 'Your access to this course has been suspended by an administrator. Please contact support.', 403);
-    }
-    if (existingEnrollment && existingEnrollment.status === 'unenrolled') {
-      // Unenrolling never refunds, so a still-valid payment means the learner
-      // should simply re-enroll rather than pay twice.
-      const expired = existingEnrollment.accessExpirationDate
-        && new Date() > existingEnrollment.accessExpirationDate;
-      const priorPayment = existingEnrollment.paymentId || await Payment.exists({
-        userId, courseId, status: { $in: ['completed', 'approved'] }
-      });
-      if (!expired && priorPayment) {
-        return sendError(res, 'You have already paid for this course. Re-enroll from the course page to continue where you left off.', 400);
-      }
-    } else if (existingEnrollment && existingEnrollment.accessGrant?.kind !== 'trial') {
-      // A free trial an admin gave can be paid for to keep the course.
-      return sendError(res, 'You are already enrolled in this course', 400);
-    }
+    const paidBefore = !!existingEnrollment?.paymentId || !!(await Payment.exists({ userId, courseId, status: { $in: ['completed', 'approved'] } }));
+    const block = coursePlans.payBlock(existingEnrollment, { paidBefore });
+    if (block) return sendError(res, block.message, block.status);
 
     // Check if there's an ACTIVE payment already in progress for this user and course
     // Allow new payments if previous payments were completed, approved, failed, or cancelled
@@ -188,7 +181,8 @@ const initiatePayment = async (req, res) => {
     const payment = await Payment.create({
       userId,
       courseId,
-      amount: course.price,
+      amount: plan.price,
+      plan,
       currency: 'RWF',
       paymentMethod,
       transactionId,

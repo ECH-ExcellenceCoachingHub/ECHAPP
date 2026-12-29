@@ -1,4 +1,5 @@
 const Course = require('../models/Course');
+const coursePlans = require('../services/payments/coursePlans.service');
 const Enrollment = require('../models/Enrollment');
 const User = require('../models/User');
 const Section = require('../models/Section');
@@ -253,6 +254,16 @@ const createCourse = async (req, res) => {
       accessDuration: accessDuration || null,
       accessDurationUnit: accessDurationUnit || 'days'
     };
+    // Payment options (weekly, monthly, term…): the course price becomes the lowest option.
+    if (req.body.pricingPlans !== undefined) {
+      try {
+        courseData.pricingPlans = coursePlans.normalizePlans(req.body.pricingPlans);
+      } catch (e) {
+        return sendError(res, e.message, e.status || 400);
+      }
+      const from = coursePlans.fromPrice(courseData.pricingPlans);
+      if (from != null) courseData.price = from;
+    }
     
     // Calculate accessDurationDays for backward compatibility
     if (accessDuration) {
@@ -317,6 +328,16 @@ const updateCourse = async (req, res) => {
   try {
     // Prepare update data
     const updateData = { ...req.body };
+    // Payment options (weekly, monthly, term…): the course price becomes the lowest option.
+    if (req.body.pricingPlans !== undefined) {
+      try {
+        updateData.pricingPlans = coursePlans.normalizePlans(req.body.pricingPlans);
+      } catch (e) {
+        return sendError(res, e.message, e.status || 400);
+      }
+      const from = coursePlans.fromPrice(updateData.pricingPlans);
+      if (from != null) updateData.price = from;
+    }
     
     // Map categoryId to category for MongoDB
     if (req.body.categoryId) {
@@ -377,8 +398,9 @@ const updateCourse = async (req, res) => {
       await sendCourseNotifications(course);
     }
     
-    // Update existing enrollments if access duration changed
-    if (req.body.accessDuration || req.body.accessDurationDays !== undefined) {
+    // Update existing enrollments if access duration changed. Not for courses
+    // with payment options: each learner's end date comes from the option paid for.
+    if ((req.body.accessDuration || req.body.accessDurationDays !== undefined) && !(course.pricingPlans || []).length) {
       const Enrollment = require('../models/Enrollment');
       const enrollments = await Enrollment.find({ courseId: req.params.id });
       

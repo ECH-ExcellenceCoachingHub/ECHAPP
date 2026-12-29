@@ -22,6 +22,11 @@ class Course {
   final int? accessDurationDays;
   final int? enrollmentCount;
   final double? averageRating;
+  /// Payment options for private learners (weekly, monthly, term…). Empty: [price] + access duration.
+  final List<CoursePlan> pricingPlans;
+
+  /// The options a learner can choose from when paying.
+  List<CoursePlan> get activePlans => pricingPlans.where((p) => p.isActive && p.price > 0).toList();
 
   Course({
     required this.id,
@@ -45,6 +50,7 @@ class Course {
     this.accessDurationDays,
     this.enrollmentCount,
     this.averageRating,
+    this.pricingPlans = const [],
   });
 
   String get formattedDuration {
@@ -110,6 +116,9 @@ class Course {
       accessDurationDays: json['accessDurationDays'] as int?,
       enrollmentCount: json['enrollmentCount'] as int? ?? 0,
       averageRating: (json['averageRating'] as num?)?.toDouble() ?? 0.0,
+      pricingPlans: json['pricingPlans'] is List
+          ? [for (final p in json['pricingPlans'] as List) if (p is Map) CoursePlan.fromJson(Map<String, dynamic>.from(p))]
+          : const [],
     );
   }
 
@@ -136,6 +145,7 @@ class Course {
       'accessDurationDays': accessDurationDays,
       'enrollmentCount': enrollmentCount,
       'averageRating': averageRating,
+      'pricingPlans': pricingPlans.map((p) => p.toJson()).toList(),
     };
   }
 
@@ -202,4 +212,53 @@ class Course {
       createdAt: DateTime.now(),
     );
   }
+}
+
+/// One way to pay for a course: e.g. "Monthly", 1 month, RWF 6,000.
+/// [durationValue] null = lifetime access.
+class CoursePlan {
+  const CoursePlan({this.id, required this.label, required this.price, this.durationValue, this.durationUnit = 'days', this.isActive = true});
+
+  final String? id;
+  final String label;
+  final double price;
+  final int? durationValue;
+  final String durationUnit; // days | weeks | months | years
+  final bool isActive;
+
+  bool get isLifetime => durationValue == null;
+
+  /// "1 week", "3 months", "Lifetime".
+  String get period {
+    if (durationValue == null) return 'Lifetime';
+    final one = durationUnit.endsWith('s') ? durationUnit.substring(0, durationUnit.length - 1) : durationUnit;
+    return '$durationValue ${durationValue == 1 ? one : durationUnit}';
+  }
+
+  factory CoursePlan.fromJson(Map<String, dynamic> j) => CoursePlan(
+        id: (j['_id'] ?? j['id'])?.toString(),
+        label: '${j['label'] ?? ''}',
+        price: (j['price'] as num?)?.toDouble() ?? 0,
+        durationValue: (j['durationValue'] as num?)?.toInt(),
+        durationUnit: '${j['durationUnit'] ?? 'days'}',
+        isActive: j['isActive'] != false,
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (id != null) '_id': id,
+        'label': label,
+        'price': price,
+        'durationValue': durationValue,
+        'durationUnit': durationUnit,
+        'isActive': isActive,
+      };
+
+  CoursePlan copyWith({String? label, double? price, int? durationValue, bool clearDuration = false, String? durationUnit, bool? isActive}) => CoursePlan(
+        id: id,
+        label: label ?? this.label,
+        price: price ?? this.price,
+        durationValue: clearDuration ? null : (durationValue ?? this.durationValue),
+        durationUnit: durationUnit ?? this.durationUnit,
+        isActive: isActive ?? this.isActive,
+      );
 }

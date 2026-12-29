@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:excellencecoachinghub/config/app_theme.dart';
+import 'package:excellencecoachinghub/models/course.dart';
+import 'package:excellencecoachinghub/widgets/course/payment_options_editor.dart';
 import 'package:excellencecoachinghub/widgets/network_image_widget.dart';
 import 'package:excellencecoachinghub/models/category.dart';
 import 'package:excellencecoachinghub/data/repositories/category_repository.dart';
@@ -31,6 +33,8 @@ class _AdminCreateCourseScreenState extends ConsumerState<AdminCreateCourseScree
   final _requirementsController = TextEditingController();
   final _objectivesController = TextEditingController();
   final _accessDurationController = TextEditingController();
+  List<CoursePlan> _plans = [];
+  int _plansKey = 0;
 
   bool _isFree = false;
   bool _isLoading = false;
@@ -110,6 +114,8 @@ class _AdminCreateCourseScreenState extends ConsumerState<AdminCreateCourseScree
       
       _thumbnailKey = UniqueKey(); // Refresh key when loading course details
       
+      _plans = List.of(course.pricingPlans);
+      _plansKey++;
       // Load access duration if available
       if (course.accessDuration != null) {
         _accessDurationController.text = course.accessDuration.toString();
@@ -314,6 +320,9 @@ class _AdminCreateCourseScreenState extends ConsumerState<AdminCreateCourseScree
       final instructorName = _instructorController.text.trim();
       final duration = int.tryParse(_durationController.text.trim()) ?? 1; // Default to 1 if parsing fails
       final price = _isFree ? 0.0 : (double.tryParse(_priceController.text.trim()) ?? 0.0);
+      final plans = _isFree ? <CoursePlan>[] : _plans;
+      final plansProblem = paymentOptionsProblem(plans);
+      if (plansProblem != null) throw plansProblem;
 
       if (_isEditing && widget.courseId != null) {
         // Update existing course
@@ -344,6 +353,7 @@ class _AdminCreateCourseScreenState extends ConsumerState<AdminCreateCourseScree
           requirements: _requirementsList.isEmpty ? null : _requirementsList,
           accessDuration: accessDuration,
           accessDurationUnit: _selectedAccessDurationUnit,
+          pricingPlans: plans.map((p) => p.toJson()).toList(),
         );
 
         if (mounted) {
@@ -376,6 +386,7 @@ class _AdminCreateCourseScreenState extends ConsumerState<AdminCreateCourseScree
           requirements: _requirementsList.isEmpty ? null : _requirementsList,
           accessDuration: accessDuration,
           accessDurationUnit: _selectedAccessDurationUnit,
+          pricingPlans: plans.map((p) => p.toJson()).toList(),
         );
 
         if (mounted) {
@@ -1028,6 +1039,12 @@ class _AdminCreateCourseScreenState extends ConsumerState<AdminCreateCourseScree
               ],
             ),
             const SizedBox(height: 16),
+
+            // Payment options for private learners (weekly, monthly, term…)
+            if (!_isFree) ...[
+              PaymentOptionsEditor(key: ValueKey(_plansKey), initial: _plans, onChanged: (v) => _plans = v),
+              const SizedBox(height: 16),
+            ],
 
             // Switches row
             Row(

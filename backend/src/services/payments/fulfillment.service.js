@@ -22,7 +22,43 @@ function notifier() {
   return require('../../controllers/teacherAccess.controller').notify;
 }
 
+/**
+ * The learner chose a payment option (weekly, monthly, term…): access ends
+ * after that period. Renewing before the end adds the period to the end.
+ */
+async function fulfillCoursePlan(payment, { actorId }) {
+  const { planExpiry } = require('./coursePlans.service');
+  const userId = payment.userId?._id || payment.userId;
+  const courseId = payment.courseId?._id || payment.courseId;
+  const plan = payment.plan;
+  const existing = await Enrollment.findOne({ userId, courseId, status: Enrollment.ANY_STATUS });
+  if (!existing) {
+    await Enrollment.create({ userId, courseId, completionStatus: 'in-progress', paymentId: payment._id, accessExpirationDate: planExpiry(plan) });
+  } else if (String(existing.paymentId || '') !== String(payment._id)) { // each payment counts once
+    const trial = existing.accessGrant?.kind === 'trial';
+    existing.accessExpirationDate = planExpiry(plan, trial ? null : existing.accessExpirationDate);
+    existing.paymentId = payment._id;
+    if (trial) existing.accessGrant = { ...existing.accessGrant, kind: 'paid' };
+    if (existing.status !== 'active') {
+      const wasUnenrolled = existing.status === 'unenrolled';
+      existing.setStatus('active', { changedBy: actorId || null, reason: `Paid: ${plan.label}` });
+      existing.unenrolledAt = null;
+      if (wasUnenrolled) await Course.findByIdAndUpdate(courseId, { $inc: { enrollmentCount: 1 } });
+    }
+    await existing.save();
+  } else {
+    return; // already applied
+  }
+  try {
+    const { NotificationController } = require('../../controllers/notification.controller');
+    await NotificationController.createPaymentNotification(userId, payment.amount, courseId);
+  } catch (e) {
+    console.error('[payments] course notification failed:', e.message);
+  }
+}
+
 async function fulfillCourse(payment, { actorId }) {
+  if (payment.plan?.label) return fulfillCoursePlan(payment, { actorId });
   const userId = payment.userId?._id || payment.userId;
   const courseId = payment.courseId?._id || payment.courseId;
   const existing = await Enrollment.findOne({ userId, courseId, status: Enrollment.ANY_STATUS });

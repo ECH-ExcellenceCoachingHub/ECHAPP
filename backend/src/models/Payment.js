@@ -65,6 +65,15 @@ const paymentSchema = new mongoose.Schema({
   },
   // 'course' = student enrollment; 'teacher_guide' = teacher access to a course's guide;
   // 'school_term' = a school paying for student seats in a term
+  // Course payments: the payment option the learner chose (copied, so later
+  // changes to the course's options do not change what was bought).
+  plan: {
+    planId: { type: mongoose.Schema.Types.ObjectId },
+    label: String,
+    price: Number,
+    durationValue: Number, // null = lifetime
+    durationUnit: String,
+  },
   purpose: {
     type: String,
     enum: ['course', 'teacher_guide', 'school_term'],

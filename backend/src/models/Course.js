@@ -79,6 +79,16 @@ const courseSchema = new mongoose.Schema({
     default: null, // null means unlimited access
     min: [1, 'Access duration must be at least 1 day']
   },
+  // Payment options for private learners (weekly, monthly, term…); the learner
+  // picks one when paying. Empty = the single price + accessDuration above.
+  // See services/payments/coursePlans.service.js.
+  pricingPlans: [{
+    label: { type: String, trim: true, maxlength: 40, required: true },
+    price: { type: Number, min: 0, required: true },
+    durationValue: { type: Number, min: 1, default: null }, // null = lifetime
+    durationUnit: { type: String, enum: ['days', 'weeks', 'months', 'years'], default: 'days' },
+    isActive: { type: Boolean, default: true },
+  }],
   enrollmentCount: {
     type: Number,
     default: 0

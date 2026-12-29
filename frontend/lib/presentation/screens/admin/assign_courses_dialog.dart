@@ -50,6 +50,8 @@ class _AssignCoursesDialogState extends State<_AssignCoursesDialog> {
   final _reference = TextEditingController();
   late final _contact = TextEditingController(text: widget.studentPhone ?? '');
   final Set<String> _picked = {};
+  /// Payment option per course (courses with several options), paid / request modes.
+  final Map<String, String> _planOf = {};
   String _mode = 'trial'; // trial | paid | request
   String _method = 'mtn_momo';
   bool _busy = false;
@@ -64,7 +66,14 @@ class _AssignCoursesDialogState extends State<_AssignCoursesDialog> {
     super.dispose();
   }
 
-  double get _total => widget.courses.where((c) => _picked.contains(c.id)).fold(0.0, (n, c) => n + (c.price ?? 0));
+  CoursePlan? _plan(Course c) {
+    final plans = c.activePlans;
+    if (plans.isEmpty) return null;
+    final id = _planOf[c.id];
+    return plans.firstWhere((p) => p.id == id, orElse: () => ([...plans]..sort((a, b) => a.price.compareTo(b.price))).first);
+  }
+
+  double get _total => widget.courses.where((c) => _picked.contains(c.id)).fold(0.0, (n, c) => n + (_plan(c)?.price ?? c.price ?? 0));
 
   String _money(num v) {
     final s = v.round().toString();
@@ -95,6 +104,9 @@ class _AssignCoursesDialogState extends State<_AssignCoursesDialog> {
         paymentMethod: _mode == 'trial' ? null : _method,
         reference: _mode == 'paid' ? _reference.text : null,
         contactInfo: _contact.text,
+        plans: _mode == 'trial'
+            ? null
+            : {for (final c in widget.courses) if (_picked.contains(c.id) && _plan(c)?.id != null) c.id: _plan(c)!.id!},
       );
       setState(() => _results = [for (final x in (r['results'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)]);
     } catch (e) {
@@ -241,14 +253,39 @@ class _AssignCoursesDialogState extends State<_AssignCoursesDialog> {
                   itemBuilder: (_, i) {
                     final c = shown[i];
                     final has = widget.enrolled.contains(c.id);
-                    return CheckboxListTile(
-                      dense: true,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      value: _picked.contains(c.id),
-                      onChanged: (v) => setState(() => v == true ? _picked.add(c.id) : _picked.remove(c.id)),
-                      title: Text(c.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      subtitle: Text([_money(c.price ?? 0), if (has) 'already enrolled'].join(' · '), style: TextStyle(fontSize: 12, color: has ? Colors.orange.shade800 : secondary)),
-                    );
+                    final on = _picked.contains(c.id);
+                    final plans = c.activePlans;
+                    final plan = _plan(c);
+                    final choosePlan = on && _mode != 'trial' && plans.length > 1;
+                    return Column(mainAxisSize: MainAxisSize.min, children: [
+                      CheckboxListTile(
+                        dense: true,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: on,
+                        onChanged: (v) => setState(() => v == true ? _picked.add(c.id) : _picked.remove(c.id)),
+                        title: Text(c.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(
+                          [
+                            plans.length > 1 && !choosePlan ? 'from ${_money(c.price ?? 0)} · ${plans.length} options' : _money(plan?.price ?? c.price ?? 0),
+                            if (plan != null && !choosePlan && plans.length == 1) plan.period,
+                            if (has) 'already enrolled',
+                          ].join(' · '),
+                          style: TextStyle(fontSize: 12, color: has ? Colors.orange.shade800 : secondary),
+                        ),
+                      ),
+                      if (choosePlan)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(56, 0, 8, 8),
+                          child: Wrap(spacing: 6, runSpacing: 6, children: [
+                            for (final p in plans)
+                              ChoiceChip(
+                                label: Text('${p.label} · ${_money(p.price)}'),
+                                selected: plan?.id == p.id,
+                                onSelected: (_) => setState(() => _planOf[c.id] = p.id ?? ''),
+                              ),
+                          ]),
+                        ),
+                    ]);
                   },
                 ),
         ),

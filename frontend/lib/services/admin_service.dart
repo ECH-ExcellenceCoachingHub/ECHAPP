@@ -546,8 +546,10 @@ class AdminService {
     String? reference,
     String? contactInfo,
     String? notes,
+    Map<String, String>? plans,
   }) async {
     final response = await _apiClient.post('${ApiConfig.admin}/students/$studentId/courses', body: <String, dynamic>{
+      if (plans != null && plans.isNotEmpty) 'plans': plans,
       'courseIds': courseIds,
       'mode': mode,
       if (trialDays != null) 'trialDays': trialDays,

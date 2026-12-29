@@ -7,7 +7,9 @@
  *   mode 'trial'   — free for trialDays (1–365) days. No payment is recorded;
  *                    the course closes at the end date unless the learner pays.
  *   mode 'paid'    — the learner already paid outside the app: one approved
- *                    payment per course is recorded and the course opens.
+ *                    payment per course is recorded and the course opens
+ *                    for the chosen payment option (plans: { courseId: planId },
+ *                    else the cheapest option / the course's own access period).
  *   mode 'request' — a pending payment request per course (the old flow); the
  *                    course opens when an admin approves it.
  *
@@ -19,6 +21,7 @@ const Course = require('../../models/Course');
 const Payment = require('../../models/Payment');
 const User = require('../../models/User');
 const { fulfillPayment } = require('../../services/payments/fulfillment.service');
+const coursePlans = require('../../services/payments/coursePlans.service');
 const { sendSuccess, sendError, sendNotFound } = require('../../utils/response.utils');
 
 const MODES = ['trial', 'paid', 'request'];
@@ -67,16 +70,20 @@ async function giveTrial(user, course, days, adminId) {
 }
 
 /** Paid outside the app: an approved payment, then the normal fulfilment. */
+function planFor(course, b) {
+  return coursePlans.pickPlan(course, b.plans && typeof b.plans === 'object' ? b.plans[String(course._id)] : null);
+}
+
 async function recordPaid(user, course, b, adminId) {
-  const active = await Enrollment.findOne({ userId: user._id, courseId: course._id });
-  const expired = active?.accessExpirationDate && new Date() > active.accessExpirationDate;
-  if (active && !expired && active.accessGrant?.kind !== 'trial' && (active.paymentId || !active.accessExpirationDate)) {
-    return { ok: false, message: 'Already has this course' };
-  }
+  const any = await Enrollment.findOne({ userId: user._id, courseId: course._id, status: Enrollment.ANY_STATUS });
+  const block = coursePlans.payBlock(any, { paidBefore: !!any?.paymentId });
+  if (block) return { ok: false, message: block.status === 403 ? 'Suspended: reinstate the learner first' : 'Already has this course' };
+  const plan = planFor(course, b);
   const payment = new Payment({
     userId: user._id,
     courseId: course._id,
-    amount: course.price,
+    amount: plan.price,
+    plan,
     currency: 'RWF',
     paymentMethod: b.paymentMethod,
     transactionId: newTransactionId(),
@@ -102,20 +109,23 @@ async function recordPaid(user, course, b, adminId) {
     if (e.accessGrant?.kind !== 'paid') { e.accessGrant = { kind: 'paid', grantedBy: adminId, grantedAt: new Date() }; changed = true; }
     if (changed) await e.save();
   }
-  return { ok: true, message: `Paid · RWF ${Number(course.price).toLocaleString()} recorded` };
+  const ends = e?.accessExpirationDate ? ` · until ${e.accessExpirationDate.toISOString().slice(0, 10)}` : '';
+  return { ok: true, message: `Paid ${plan.label} · RWF ${Number(plan.price).toLocaleString()} recorded${ends}` };
 }
 
 /** Pending request: the learner is asked to pay; an admin approves it later. */
 async function requestPayment(user, course, b, adminId) {
-  const active = await Enrollment.findOne({ userId: user._id, courseId: course._id });
-  if (active && active.accessGrant?.kind !== 'trial') return { ok: false, message: 'Already has this course' };
+  const any = await Enrollment.findOne({ userId: user._id, courseId: course._id, status: Enrollment.ANY_STATUS });
+  if (coursePlans.payBlock(any, { paidBefore: !!any?.paymentId })) return { ok: false, message: 'Already has this course' };
+  const plan = planFor(course, b);
   if (await Payment.exists({ userId: user._id, courseId: course._id, status: { $in: ['pending', 'admin_review'] } })) {
     return { ok: false, message: 'A payment request is already open' };
   }
   await Payment.create({
     userId: user._id,
     courseId: course._id,
-    amount: course.price,
+    amount: plan.price,
+    plan,
     currency: 'RWF',
     paymentMethod: b.paymentMethod,
     transactionId: newTransactionId(),
@@ -124,7 +134,7 @@ async function requestPayment(user, course, b, adminId) {
     adminInitiated: true,
     initiatedBy: adminId,
   });
-  return { ok: true, message: `Payment request for RWF ${Number(course.price).toLocaleString()}` };
+  return { ok: true, message: `Payment request: ${plan.label} · RWF ${Number(plan.price).toLocaleString()}` };
 }
 
 const assignCourses = async (req, res) => {
@@ -148,7 +158,7 @@ const assignCourses = async (req, res) => {
     if (!user) return sendNotFound(res, 'Student not found');
     const adminId = req.user._id || req.user.id;
 
-    const courses = await Course.find({ _id: { $in: ids } }).select('title price accessDuration accessDurationUnit').lean();
+    const courses = await Course.find({ _id: { $in: ids } }).select('title price pricingPlans accessDuration accessDurationUnit accessDurationDays').lean();
     const byId = new Map(courses.map((c) => [String(c._id), c]));
     const results = [];
     for (const id of ids) {
@@ -162,6 +172,7 @@ const assignCourses = async (req, res) => {
             : await requestPayment(user, course, b, adminId);
         results.push({ ...base, ...r });
       } catch (e) {
+        if (e instanceof coursePlans.PlanError) { results.push({ ...base, ok: false, message: e.message }); continue; }
         console.error('[admin] assign course failed:', e.message);
         results.push({ ...base, ok: false, message: e.message });
       }

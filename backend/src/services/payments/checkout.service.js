@@ -69,28 +69,37 @@ function sameCourses(a = [], b = []) {
 async function quoteCourse(user, body) {
   const { courseId } = body;
   if (!mongoose.isValidObjectId(courseId)) throw new CheckoutError('Course not found', 404);
-  const course = await Course.findById(courseId).select('title price').lean();
+  const course = await Course.findById(courseId).select('title price pricingPlans accessDuration accessDurationUnit accessDurationDays schoolAccess').lean();
   if (!course) throw new CheckoutError('Course not found', 404);
+  const coursePlans = require('./coursePlans.service');
 
   const { hasSchoolCourseAccess } = require('../school/subscription.service');
   if (await hasSchoolCourseAccess(user._id, course)) {
     throw new CheckoutError('Your school already gives you this course for free. Enroll directly from the course page.');
   }
-  if (!(course.price > 0)) throw new CheckoutError('This course is free. Enroll directly from the course page.');
+  let plan;
+  try {
+    plan = coursePlans.pickPlan(course, body.planId);
+  } catch (e) {
+    throw new CheckoutError(e.message, e.status || 400);
+  }
+  if (!(plan.price > 0)) throw new CheckoutError('This course is free. Enroll directly from the course page.');
 
+  // New learners, admin trials and access with an end date (renewal) may pay.
   const enrollment = await Enrollment.findOne({ userId: user._id, courseId, status: Enrollment.ANY_STATUS });
-  if (enrollment?.status === 'suspended') {
-    throw new CheckoutError('Your access to this course has been suspended by an administrator. Please contact support.', 403);
-  }
-  if (enrollment?.status === 'unenrolled') {
-    const expired = enrollment.accessExpirationDate && new Date() > enrollment.accessExpirationDate;
-    const paid = enrollment.paymentId || await Payment.exists({ userId: user._id, courseId, status: { $in: ['completed', 'approved'] } });
-    if (!expired && paid) throw new CheckoutError('You have already paid for this course. Re-enroll from the course page.');
-  } else if (enrollment && enrollment.accessGrant?.kind !== 'trial') {
-    // A free trial an admin gave can be paid for to keep the course.
-    throw new CheckoutError('You are already enrolled in this course');
-  }
-  return { purpose: 'course', courseId: course._id, amount: course.price, label: course.title, match: { courseId: course._id, purpose: { $in: ['course', null] } } };
+  const paidBefore = !!enrollment?.paymentId || !!(await Payment.exists({ userId: user._id, courseId, status: { $in: ['completed', 'approved'] } }));
+  const block = coursePlans.payBlock(enrollment, { paidBefore });
+  if (block) throw new CheckoutError(block.message, block.status);
+
+  const many = coursePlans.activePlans(course).length > 0;
+  return {
+    purpose: 'course',
+    courseId: course._id,
+    amount: plan.price,
+    plan,
+    label: many ? `${course.title} · ${plan.label} (${coursePlans.periodLabel(plan)})` : course.title,
+    match: { courseId: course._id, purpose: { $in: ['course', null] } },
+  };
 }
 
 async function quoteTeacherGuide(user, body) {
@@ -195,6 +204,7 @@ const view = (p) => ({
   schoolId: p.schoolId ? idOf(p.schoolId) : null,
   termId: p.termId ? idOf(p.termId) : null,
   seats: p.seats || null,
+  plan: p.plan?.label ? { planId: p.plan.planId ? idOf(p.plan.planId) : null, label: p.plan.label, price: p.plan.price, durationValue: p.plan.durationValue ?? null, durationUnit: p.plan.durationUnit } : null,
   schoolCourses: (p.schoolCourses || []).length
     ? p.schoolCourses.map((c) => ({ courseId: idOf(c.courseId), title: c.title, price: c.price }))
     : null,
@@ -227,6 +237,10 @@ async function start(userId, body = {}) {
     const fresh = await refresh(inFlight, { via: 'poll' }).catch(() => inFlight);
     if (fresh.status === 'pending' && Date.now() - fresh.createdAt < (TIMEOUT[fresh.paymentMethod] || 10 * MIN)) {
       // A school paying for a different set of courses must not resume the other payment.
+      const otherPlan = q.plan && String(fresh.plan?.planId || '') !== String(q.plan.planId || '');
+      if (otherPlan) {
+        throw new CheckoutError('A payment for another option of this course is still waiting for approval on your phone. Approve or reject it first, then try again.', 409, { payment: view(fresh) });
+      }
       if (q.schoolCourses && !sameCourses(fresh.schoolCourses, q.schoolCourses)) {
         throw new CheckoutError('Another payment for this term is still waiting for approval on the phone. Approve or reject it first, then try again.', 409, { payment: view(fresh) });
       }
@@ -274,6 +288,7 @@ async function start(userId, body = {}) {
     termId: q.termId,
     seats: q.seats,
     schoolCourses: q.schoolCourses,
+    plan: q.plan,
     purpose: q.purpose,
     amount: q.amount,
     currency: 'RWF',

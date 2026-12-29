@@ -325,3 +325,87 @@ test('admin list: server-side search, service/channel/attention filters, paging;
   assert.equal(o.daily.length, 30);
   assert.equal(o.daily.at(-1).revenue, 8000);
 });
+
+test('payment options: the learner picks weekly / monthly / term; access ends after it; renewing adds the period', async () => {
+  const s = await User.create({ fullName: 'Plan Learner', email: 'pl@x.rw', phone: '0788000222' });
+  const c = await course({
+    price: 2000,
+    pricingPlans: [
+      { label: 'Weekly', price: 2000, durationValue: 1, durationUnit: 'weeks' },
+      { label: 'Monthly', price: 6000, durationValue: 1, durationUnit: 'months' },
+      { label: 'Term', price: 15000, durationValue: 3, durationUnit: 'months' },
+    ],
+  });
+  const plan = (label) => String(c.pricingPlans.find((p) => p.label === label)._id);
+  const payAndConfirm = async (planId) => {
+    const r = await call(ctl.start, { user: asReq(s), body: { courseId: c._id, paymentMethod: 'mtn_momo', planId } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    gw.status[ref(r)] = 'SUCCESSFUL';
+    gw.amount[ref(r)] = r.body.data.amount;
+    await Payment.updateOne({ 'gateway.reference': ref(r) }, { $set: { 'gateway.lastCheckedAt': null } });
+    await checkout.sweep();
+    return r;
+  };
+
+  // Unknown option → refused.
+  const bad = await call(ctl.start, { user: asReq(s), body: { courseId: c._id, paymentMethod: 'mtn_momo', planId: String(oid()) } });
+  assert.equal(bad.status, 404);
+
+  // Monthly: server price, ends in about a month.
+  let r = await payAndConfirm(plan('Monthly'));
+  assert.equal(r.body.data.amount, 6000);
+  assert.equal(r.body.data.plan.label, 'Monthly');
+  let e = await Enrollment.findOne({ userId: s._id, courseId: c._id });
+  const firstEnd = e.accessExpirationDate;
+  const days = (firstEnd - Date.now()) / 864e5;
+  assert.ok(days > 27 && days < 32, `about a month, got ${days}`);
+
+  // Renew early with a week: added to the current end, not to today.
+  r = await payAndConfirm(plan('Weekly'));
+  assert.equal(r.body.data.amount, 2000);
+  e = await Enrollment.findOne({ userId: s._id, courseId: c._id });
+  assert.equal(Math.round((e.accessExpirationDate - firstEnd) / 864e5), 7);
+  await checkout.sweep(); // applied once
+  assert.equal(String((await Enrollment.findOne({ userId: s._id, courseId: c._id })).accessExpirationDate), String(e.accessExpirationDate));
+
+  // Expired access: paying the term starts from today.
+  await Enrollment.updateOne({ _id: e._id }, { accessExpirationDate: new Date(Date.now() - 864e5) });
+  await payAndConfirm(plan('Term'));
+  e = await Enrollment.findOne({ userId: s._id, courseId: c._id });
+  const termDays = (e.accessExpirationDate - Date.now()) / 864e5;
+  assert.ok(termDays > 85 && termDays < 95, `about 3 months, got ${termDays}`);
+
+  // No option given (older app) → the cheapest one.
+  const s2 = await User.create({ fullName: 'Old App', email: 'oa@x.rw', phone: '0788000333' });
+  const old = await call(ctl.start, { user: asReq(s2), body: { courseId: c._id, paymentMethod: 'mtn_momo' } });
+  assert.equal(old.body.data.amount, 2000);
+});
+
+test('payment options: lifetime access cannot be paid again; course price is the lowest option', async () => {
+  const courseCtl = require('../src/controllers/course.controller');
+  const admin = await User.create({ fullName: 'Admin', email: 'ad@x.rw', role: 'admin' });
+  const c = await course();
+  const r = await call(courseCtl.updateCourse, {
+    user: asReq(admin), params: { id: String(c._id) },
+    body: { pricingPlans: [{ label: 'Monthly', price: 6000, durationValue: 1, durationUnit: 'months' }, { label: 'Lifetime', price: 40000, durationValue: null }] },
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const saved = await Course.findById(c._id);
+  assert.equal(saved.price, 6000);
+  assert.equal(saved.pricingPlans.length, 2);
+
+  const badPlans = await call(courseCtl.updateCourse, { user: asReq(admin), params: { id: String(c._id) }, body: { pricingPlans: [{ label: '', price: 5 }] } });
+  assert.equal(badPlans.status, 400);
+
+  const s = await User.create({ fullName: 'Life', email: 'lf@x.rw', phone: '0788000444' });
+  const lifetime = String(saved.pricingPlans.find((p) => p.label === 'Lifetime')._id);
+  const p = await call(ctl.start, { user: asReq(s), body: { courseId: c._id, paymentMethod: 'mtn_momo', planId: lifetime } });
+  gw.status[ref(p)] = 'SUCCESSFUL';
+  gw.amount[ref(p)] = 40000;
+  await Payment.updateOne({ 'gateway.reference': ref(p) }, { $set: { 'gateway.lastCheckedAt': null } });
+  await checkout.sweep();
+  const e = await Enrollment.findOne({ userId: s._id, courseId: c._id });
+  assert.equal(e.accessExpirationDate, null);
+  const again = await call(ctl.start, { user: asReq(s), body: { courseId: c._id, paymentMethod: 'mtn_momo' } });
+  assert.equal(again.status, 400);
+});
