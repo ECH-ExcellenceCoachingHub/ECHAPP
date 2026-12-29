@@ -10,7 +10,7 @@ const paymentSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Course',
     // School-term payments are for a school, not a course.
-    required: [function () { return this.purpose !== 'school_term'; }, 'Course ID is required']
+    required: [function () { return !['school_term', 'course_bundle'].includes(this.purpose); }, 'Course ID is required']
   },
   // purpose 'school_term': the school and the term, then either how many
   // student seats are bought (per-student billing) or which courses
@@ -21,6 +21,7 @@ const paymentSchema = new mongoose.Schema({
   schoolCourses: [{
     _id: false,
     courseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+    bundleId: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseBundle' }, // a course pack line (no courseId)
     title: String,
     price: { type: Number, min: 0 }, // what this line costs in this payment
     unitPrice: { type: Number, min: 0 }, // per student (per-student course pricing)
@@ -74,9 +75,11 @@ const paymentSchema = new mongoose.Schema({
     durationValue: Number, // null = lifetime
     durationUnit: String,
   },
+  // purpose 'course_bundle': a private learner buying a course pack (plan = the option chosen).
+  bundleId: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseBundle' },
   purpose: {
     type: String,
-    enum: ['course', 'teacher_guide', 'school_term'],
+    enum: ['course', 'teacher_guide', 'school_term', 'course_bundle'],
     default: 'course'
   },
   contactInfo: {

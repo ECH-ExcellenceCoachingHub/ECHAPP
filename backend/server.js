@@ -118,6 +118,7 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/enrollments', enrollmentRoutes);
 app.use('/api/quizzes', quizRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/bundles', require('./src/routes/bundle.routes')); // Course packs (several courses at one price)
 app.use('/api/admin', adminRoutes);
 app.use('/api', schoolRoutes); // Schools, classes, teaching, student & parent portals
 app.use('/api/admin/bbb', bbbAdminRoutes);

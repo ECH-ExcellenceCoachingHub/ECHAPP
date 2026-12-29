@@ -107,6 +107,7 @@ class _BillingSectionState extends State<BillingSection> {
   bool _perCourse(Map<String, dynamic> t) => (t['model'] ?? (t['billing'] as Map?)?['model']) == 'per_course';
 
   List<Map<String, dynamic>> _termCourses(Map<String, dynamic> t) => SchoolService.list((t['billing'] as Map?)?['courses']);
+  List<Map<String, dynamic>> _termPacks(Map<String, dynamic> t) => SchoolService.list((t['billing'] as Map?)?['bundles']);
 
   // ── Per-course: school admin chooses and pays ──────────────────────────
 
@@ -119,7 +120,7 @@ class _BillingSectionState extends State<BillingSection> {
       return;
     }
     if (!mounted) return;
-    final topUp = _termCourses(term).isNotEmpty;
+    final topUp = _termCourses(term).isNotEmpty || _termPacks(term).isNotEmpty;
     final pick = await CoursePickerScreen.open(
       context,
       title: topUp ? 'Add courses or students — ${term['label']}' : 'Choose courses — ${term['label']}',
@@ -135,10 +136,11 @@ class _BillingSectionState extends State<BillingSection> {
     final admin = widget.c.school['admin'];
     final result = await showCheckoutSheet(
       context,
-      item: CheckoutItem.schoolTermCourses(termId: '${term['id']}', courseIds: pick.courseIds, students: pick.students, schoolId: _sid),
+      item: CheckoutItem.schoolTermCourses(termId: '${term['id']}', courseIds: pick.courseIds, students: pick.students, schoolId: _sid, bundleIds: pick.bundleIds),
       title: '${term['label']}',
       subtitle: [
         '${widget.c.school['name'] ?? 'School'}',
+        if (pick.bundleIds.isNotEmpty) plural(pick.bundleIds.length, 'course pack'),
         if (pick.courseIds.isNotEmpty) plural(pick.courseIds.length, 'course'),
         if (pick.students != null) plural(pick.students, 'student'),
       ].join(' · '),
@@ -243,6 +245,7 @@ class _BillingSectionState extends State<BillingSection> {
 
   Future<void> _showTermCourses(Map<String, dynamic> term) async {
     final courses = _termCourses(term);
+    final packs = _termPacks(term);
     await showModalBottomSheet(
       context: context,
       showDragHandle: true,
@@ -253,7 +256,15 @@ class _BillingSectionState extends State<BillingSection> {
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
             Text('${term['label']} · ${plural(courses.length, trSchool(ctx, 'course'))}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            if (courses.isEmpty) T('No course yet.', style: TextStyle(color: AppTheme.getSecondaryTextColor(ctx))),
+            if (courses.isEmpty && packs.isEmpty) T('No course yet.', style: TextStyle(color: AppTheme.getSecondaryTextColor(ctx))),
+            for (final p in packs)
+              EntityTile(
+                dense: true,
+                leading: const Icon(Icons.inventory_2_outlined),
+                title: '${p['title'] ?? 'Course pack'}',
+                subtitle: '${trSchool(ctx, 'Course pack')} · ${fmtMoney(p['price'] as num?)} ${trSchool(ctx, 'per student')} · ${fmtDate(p['addedAt'])}',
+                pills: [if (p['source'] == 'waived') const StatusPill('Free', tone: Tone.good) else if (p['source'] == 'manual') const StatusPill('Recorded by ECH')],
+              ),
             for (final c in courses)
               EntityTile(
                 dense: true,
@@ -637,7 +648,7 @@ class _BillingSectionState extends State<BillingSection> {
             Builder(builder: (context) {
               final paid = (due['billing'] as Map?)?['status'] == 'paid';
               if (_perCourse(due)) {
-                final has = _termCourses(due).isNotEmpty;
+                final has = _termCourses(due).isNotEmpty || _termPacks(due).isNotEmpty;
                 return FilledButton.icon(
                   onPressed: () => _payCourses(due),
                   icon: Icon(has ? Icons.playlist_add : Icons.shopping_cart_checkout),
@@ -692,11 +703,14 @@ class _BillingSectionState extends State<BillingSection> {
     final c = current ? AppTheme.primary : AppTheme.getSecondaryTextColor(context);
     final perCourse = _perCourse(t);
     final courses = _termCourses(t);
+    final packs = _termPacks(t);
     final what = perCourse
-        ? (courses.isNotEmpty ? ' · ${plural(courses.length, trSchool(context, 'course'))} · ${fmtMoney(b['amount'] as num?)}' : '')
+        ? (courses.isNotEmpty || packs.isNotEmpty
+            ? ' · ${[if (packs.isNotEmpty) plural(packs.length, trSchool(context, 'pack')), if (courses.isNotEmpty) plural(courses.length, trSchool(context, 'course'))].join(' + ')} · ${fmtMoney(b['amount'] as num?)}'
+            : '')
         : ((b['studentsPaid'] ?? 0) > 0 ? ' · ${b['studentsPaid']} ${trSchool(context, 'students')} · ${fmtMoney(b['amount'] as num?)}' : '');
     return EntityTile(
-      onTap: perCourse && courses.isNotEmpty ? () => _showTermCourses(t) : null,
+      onTap: perCourse && (courses.isNotEmpty || packs.isNotEmpty) ? () => _showTermCourses(t) : null,
       leading: Container(
         width: 40,
         height: 40,
@@ -733,10 +747,10 @@ class _BillingSectionState extends State<BillingSection> {
             PopupMenuItem(
               value: 'online',
               child: T(perCourse
-                  ? (courses.isNotEmpty ? 'Add courses or students' : 'Choose courses and pay')
+                  ? (courses.isNotEmpty || packs.isNotEmpty ? 'Add courses or students' : 'Choose courses and pay')
                   : (t['billing'] as Map?)?['status'] == 'paid' ? 'Pay for more students' : 'Pay online'),
             ),
-          if (perCourse && courses.isNotEmpty) const PopupMenuItem(value: 'courses', child: T('See courses')),
+          if (perCourse && (courses.isNotEmpty || packs.isNotEmpty)) const PopupMenuItem(value: 'courses', child: T('See courses')),
           const PopupMenuItem(value: 'dates', child: T('Change dates')),
           const PopupMenuItem(value: 'delete', child: T('Remove term')),
         ],

@@ -91,6 +91,11 @@ class _AdminCoursesScreenState extends ConsumerState<AdminCoursesScreen> {
             tooltip: 'Manage Categories',
           ),
           IconButton(
+            icon: const Icon(Icons.inventory_2_outlined),
+            onPressed: () => context.push('/admin/course-packs'),
+            tooltip: 'Course packs (several courses at one price)',
+          ),
+          IconButton(
             icon: const Icon(Icons.add),
             onPressed: () => context.push('/admin/courses/create'),
             tooltip: 'Add Course',

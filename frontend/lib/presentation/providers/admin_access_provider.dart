@@ -24,6 +24,7 @@ String? adminAreaForRoute(String route) {
     '/admin/teachers': 'users',
     '/admin/teacher-approvals': 'users',
     '/admin/courses': 'courses',
+    '/admin/course-packs': 'courses',
     '/admin/books': 'courses',
     '/admin/teacher-guides': 'courses',
     '/admin/live-sessions': 'courses',

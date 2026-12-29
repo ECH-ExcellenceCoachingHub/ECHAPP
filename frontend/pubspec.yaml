@@ -1,7 +1,7 @@
 name: excellencecoachinghub
 description: ExcellenceCoachingHub e-learning platform
 publish_to: 'none'
-version: 1.7.7+51
+version: 1.7.8+52
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -126,9 +126,9 @@ msix_config:
   publisher_display_name: ECH
   publisher: CN=6B4466E8-E27C-410F-804C-21877F7B22F6
   identity_name: ECH.excellencecoachinghub
-  msix_version: 1.7.6.0
+  msix_version: 1.7.8.0
   logo_path: windows/runner/resources/app_icon.ico
   store: true
   store_id: 9NW5V60BNHNN
-  certificate_path: ExcellenceHubCert.pfx
-  certificate_password: Excellence123!
+  # Store packages are signed by Microsoft: no local certificate or password here.
+  # Sideload test build: dart run msix:create --store false --certificate-path <pfx> --certificate-password <pwd>

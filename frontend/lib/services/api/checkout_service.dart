@@ -18,7 +18,7 @@ class CheckoutException implements Exception {
 
 /// What the customer is paying for.
 class CheckoutItem {
-  final String purpose; // course | teacher_guide | school_term
+  final String purpose; // course | course_bundle | teacher_guide | school_term
   final String? courseId;
   final String? schoolId;
   final String? termId;
@@ -26,33 +26,53 @@ class CheckoutItem {
   final int? students;
   /// Per-course school terms: the courses chosen (the server sets every price).
   final List<String>? courseIds;
-  /// Course: the payment option chosen (weekly, monthly, term…); null = the only / cheapest one.
+  /// Course or course pack: the payment option chosen (weekly, monthly, term…); null = the only / cheapest one.
   final String? planId;
+  /// Course pack bought by a private learner.
+  final String? bundleId;
+  /// Per-course school terms: course packs chosen (priced per student, like courses).
+  final List<String>? bundleIds;
 
   const CheckoutItem.course(String this.courseId, {this.planId})
       : purpose = 'course',
         schoolId = null,
         termId = null,
         students = null,
-        courseIds = null;
+        courseIds = null,
+        bundleId = null,
+        bundleIds = null;
+  /// A course pack (several courses at one price) for a private learner.
+  const CheckoutItem.bundle(String this.bundleId, {this.planId})
+      : purpose = 'course_bundle',
+        courseId = null,
+        schoolId = null,
+        termId = null,
+        students = null,
+        courseIds = null,
+        bundleIds = null;
   const CheckoutItem.teacherGuide(String this.courseId)
       : purpose = 'teacher_guide',
         schoolId = null,
         termId = null,
         students = null,
         courseIds = null,
-        planId = null;
+        planId = null,
+        bundleId = null,
+        bundleIds = null;
   const CheckoutItem.schoolTerm({required String this.termId, required int this.students, this.schoolId = 'me'})
       : purpose = 'school_term',
         courseId = null,
         courseIds = null,
-        planId = null;
-  /// Per-course terms: the new courses and how many students get the courses
-  /// (prices are per student; null for older terms with flat course prices).
-  const CheckoutItem.schoolTermCourses({required String this.termId, required List<String> this.courseIds, this.students, this.schoolId = 'me'})
+        planId = null,
+        bundleId = null,
+        bundleIds = null;
+  /// Per-course terms: the new courses (and course packs) and how many students
+  /// get them (prices are per student; null for older terms with flat course prices).
+  const CheckoutItem.schoolTermCourses({required String this.termId, required List<String> this.courseIds, this.students, this.schoolId = 'me', this.bundleIds})
       : purpose = 'school_term',
         courseId = null,
-        planId = null;
+        planId = null,
+        bundleId = null;
 
   Map<String, dynamic> toJson() => {
         'purpose': purpose,
@@ -62,6 +82,8 @@ class CheckoutItem {
         if (students != null) 'students': students,
         if (courseIds != null) 'courseIds': courseIds,
         if (planId != null) 'planId': planId,
+        if (bundleId != null) 'bundleId': bundleId,
+        if (bundleIds != null && bundleIds!.isNotEmpty) 'bundleIds': bundleIds,
       };
 }
 

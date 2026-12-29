@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
@@ -228,6 +229,26 @@ class SchoolService {
   /// (at school / at home on the parent's phone). Super admin and school admin.
   Future<Map<String, dynamic>> learningReport(String schoolId, {String? termId, String? classId, String? search, int page = 1}) =>
       _get('/schools/$schoolId/learning', {'termId': termId, 'classId': classId, 'search': search, 'page': page, 'limit': 100});
+
+  /// The learning report of every student in the filter as a CSV file (opens in Excel).
+  Future<({Uint8List bytes, String fileName})> learningReportCsv(String schoolId, {String? termId, String? classId, String? search}) async {
+    final q = <String, String>{'format': 'csv'};
+    for (final e in {'termId': termId, 'classId': classId, 'search': search}.entries) {
+      if (e.value != null && e.value!.isNotEmpty) q[e.key] = e.value!;
+    }
+    final http.Response r;
+    try {
+      r = await _api.get('$_base/schools/$schoolId/learning', queryParams: q);
+    } on ApiException catch (e) {
+      throw SchoolApiError(e.message, e.statusCode ?? 0);
+    }
+    if (r.statusCode < 200 || r.statusCode >= 300 || !(r.headers['content-type'] ?? '').contains('csv')) {
+      _decode(r); // throws the server's message
+      throw SchoolApiError('Could not export the report.', r.statusCode);
+    }
+    final m = RegExp(r'filename="([^"]+)"').firstMatch(r.headers['content-disposition'] ?? '');
+    return (bytes: r.bodyBytes, fileName: m?.group(1) ?? 'learning-report.csv');
+  }
 
   /// One student's ECH courses this term: progress, chapters, time and quizzes.
   Future<Map<String, dynamic>> studentLearning(String schoolId, String userId, {String? termId}) =>

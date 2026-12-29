@@ -18,10 +18,13 @@ enum CoursePickMode {
 
 /// The picker's answer.
 class CoursePick {
-  const CoursePick({required this.courseIds, required this.total, required this.titles, this.students});
+  const CoursePick({required this.courseIds, required this.total, required this.titles, this.students, this.bundleIds = const []});
 
   /// pay: the NEW courses to buy. trial / record: the full list.
   final List<String> courseIds;
+
+  /// pay: course packs to buy (several courses at one price per student).
+  final List<String> bundleIds;
   final num total;
   final List<String> titles;
 
@@ -83,6 +86,9 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
   late final List<Map<String, dynamic>> _courses = SchoolService.list(widget.data['courses']);
   late final List<String> _schoolLevels = ((widget.data['schoolLevels'] as List?) ?? const []).map((e) => '$e').toList();
   late final Set<String> _selected = {...widget.initial, ...widget.locked};
+  /// Course packs on sale (pay mode, per-student terms): id, title, levels, courseIds, courseCount, price, paid, paidPrice.
+  late final List<Map<String, dynamic>> _packs = SchoolService.list(widget.data['bundles']);
+  final Set<String> _selectedPacks = {};
   String? _level; // null = levels of my school
   bool _onlyMine = true;
 
@@ -109,7 +115,21 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
     super.dispose();
   }
 
-  bool _isLocked(Map<String, dynamic> c) => widget.locked.contains(c['id']) || (_pay && c['paid'] == true);
+  bool get _showPacks => _pay && _perStudent && _packs.isNotEmpty;
+
+  /// Courses held by the packs ticked now (not charged on their own).
+  Map<String, String> get _inChosenPack => {
+        for (final p in _packs.where((p) => _selectedPacks.contains(p['id'])))
+          for (final id in ((p['courseIds'] as List?) ?? const [])) '$id': '${p['title']}',
+      };
+
+  List<Map<String, dynamic>> get _chosenPacks => _packs.where((p) => _selectedPacks.contains(p['id']) && p['paid'] != true).toList();
+
+  /// Packs already on the term that cost more when students are added.
+  List<Map<String, dynamic>> get _paidPacks => _packs.where((p) => p['paid'] == true && ((p['paidPrice'] as num?) ?? 0) > 0).toList();
+
+  bool _isLocked(Map<String, dynamic> c) =>
+      widget.locked.contains(c['id']) || (_pay && c['paid'] == true) || (_pay && _inChosenPack.containsKey('${c['id']}'));
 
   List<String> get _previous => ((widget.data['previous'] as Map?)?['courseIds'] as List? ?? const []).map((e) => '$e').toList();
   String? get _previousFrom => (widget.data['previous'] as Map?)?['from'] as String?;
@@ -129,6 +149,14 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
   /// Courses that will be bought / saved (excludes locked paid ones in pay mode).
   List<Map<String, dynamic>> get _chosen => _courses.where((c) => _selected.contains(c['id']) && !(_pay && _isLocked(c))).toList();
 
+  void _togglePack(Map<String, dynamic> p) {
+    if (p['paid'] == true) return;
+    setState(() {
+      final id = '${p['id']}';
+      if (!_selectedPacks.remove(id)) _selectedPacks.add(id);
+    });
+  }
+
   num get _total {
     final courses = _chosen.fold<num>(0, (n, c) => n + ((c['price'] as num?) ?? 0));
     if (!_perStudent) return courses;
@@ -136,8 +164,11 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
       // record: every course on the term at its price (already-paid ones keep theirs) × students.
       return _courses.where((c) => _selected.contains(c['id'])).fold<num>(0, (n, c) => n + (((c['paid'] == true ? c['paidPrice'] : c['price']) as num?) ?? 0)) * _students;
     }
-    final extra = _paidPerStudent.fold<num>(0, (n, c) => n + ((c['paidPrice'] as num?) ?? 0)) * _extraStudents;
-    return courses * _students + extra;
+    final packs = _chosenPacks.fold<num>(0, (n, p) => n + ((p['price'] as num?) ?? 0));
+    final extra = (_paidPerStudent.fold<num>(0, (n, c) => n + ((c['paidPrice'] as num?) ?? 0)) +
+            _paidPacks.fold<num>(0, (n, p) => n + ((p['paidPrice'] as num?) ?? 0))) *
+        _extraStudents;
+    return (courses + packs) * _students + extra;
   }
 
   bool get _studentsOk => !_perStudent || _students >= _minStudents;
@@ -175,11 +206,13 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
       showSnack(context, _placesPaid > 0 && _pay ? 'You already paid for $_placesPaid students. Enter $_placesPaid or more.' : 'Enter how many students get the courses.', error: true);
       return;
     }
+    final packs = _pay ? _chosenPacks : const <Map<String, dynamic>>[];
     Navigator.pop(context, CoursePick(
       courseIds: list.map((c) => '${c['id']}').toList(),
       total: _total,
-      titles: list.map((c) => '${c['title']}').toList(),
+      titles: [...packs.map((p) => '${p['title']} (${trSchool(context, 'course pack')})'), ...list.map((c) => '${c['title']}')],
       students: _perStudent ? _students : null,
+      bundleIds: packs.map((p) => '${p['id']}').toList(),
     ));
   }
 
@@ -189,7 +222,8 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
     final visible = _visible;
     final chosen = _chosen;
     final hiddenOther = _courses.where((c) => c['fitsSchool'] == false).length;
-    final canFinish = _pay ? (chosen.isNotEmpty || _extraStudents > 0) && _studentsOk : true;
+    final packsChosen = _chosenPacks;
+    final canFinish = _pay ? (chosen.isNotEmpty || packsChosen.isNotEmpty || _extraStudents > 0) && _studentsOk : true;
     final allLevels = {
       ..._schoolLevels,
       for (final c in _courses) ...((c['levels'] as List?) ?? const []).map((e) => '$e'),
@@ -213,7 +247,10 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
                   _trial
                       ? '${_selected.length}${widget.limit != null ? ' / ${widget.limit}' : ''} ${trSchool(context, 'free courses')}'
                       : [
-                          _pay ? plural(chosen.length, trSchool(context, 'course')) : plural(_selected.length, trSchool(context, 'course')),
+                          [
+                            if (packsChosen.isNotEmpty) plural(packsChosen.length, trSchool(context, 'pack')),
+                            if (!_pay || chosen.isNotEmpty || packsChosen.isEmpty) _pay ? plural(chosen.length, trSchool(context, 'course')) : plural(_selected.length, trSchool(context, 'course')),
+                          ].join(' + '),
                           if (_perStudent) plural(_students, trSchool(context, 'student')),
                         ].join(' × '),
                   style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.getTextColor(context)),
@@ -241,6 +278,7 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
                     'Students get the courses made for their class level.',
           ),
         if (_perStudent && widget.mode != CoursePickMode.trial) _studentsCard(),
+        if (_showPacks) _packsCard(),
         if (_trial)
           InfoBanner(
             icon: Icons.card_giftcard_outlined,
@@ -348,6 +386,8 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
           [
             '${trSchool(context, 'Registered students')}: $_studentCount.',
             if (_pay && _placesPaid > 0) '${trSchool(context, 'Already paid for')} $_placesPaid ${trSchool(context, 'students this term; you can add more')}.',
+            if (_extraStudents > 0 && _paidPacks.isNotEmpty)
+              '+$_extraStudents ${trSchool(context, 'students on the')} ${plural(_paidPacks.length, trSchool(context, 'pack'))} ${trSchool(context, 'already paid')}: ${fmtMoney(_paidPacks.fold<num>(0, (n, p) => n + ((p['paidPrice'] as num?) ?? 0)) * _extraStudents, widget.currency)}.',
             if (_extraStudents > 0 && _paidPerStudent.isNotEmpty)
               '+$_extraStudents ${trSchool(context, 'students on the')} ${plural(_paidPerStudent.length, trSchool(context, 'course'))} ${trSchool(context, 'already paid')}: ${fmtMoney(_paidPerStudent.fold<num>(0, (n, c) => n + ((c['paidPrice'] as num?) ?? 0)) * _extraStudents, widget.currency)}.',
             if (!_studentsOk) '${trSchool(context, 'Enter at least')} $_minStudents.',
@@ -358,9 +398,51 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
     );
   }
 
+  /// Course packs: several courses at one price per student.
+  Widget _packsCard() {
+    final muted = AppTheme.getSecondaryTextColor(context);
+    return SectionCard(
+      icon: Icons.inventory_2_outlined,
+      title: trSchool(context, 'Course packs'),
+      subtitle: trSchool(context, 'Many courses at one price per student. Courses added to a pack later are included.'),
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
+      child: Column(children: [
+        for (var i = 0; i < _packs.length; i++) ...[
+          if (i > 0) const RowDivider(),
+          Builder(builder: (_) {
+            final p = _packs[i];
+            final paid = p['paid'] == true;
+            final on = paid || _selectedPacks.contains(p['id']);
+            final levels = ((p['levels'] as List?) ?? const []).map((e) => '$e').toList();
+            return EntityTile(
+              key: ValueKey('pack-${p['id']}'),
+              onTap: paid ? null : () => _togglePack(p),
+              leading: const CircleAvatar(child: Icon(Icons.inventory_2_outlined)),
+              title: '${p['title']}',
+              subtitle: [if (levels.isNotEmpty) levels.join(', '), plural((p['courseCount'] as num?)?.toInt() ?? 0, trSchool(context, 'course'))].join(' · '),
+              pills: [
+                if (paid) const StatusPill('Paid', tone: Tone.good, icon: Icons.check_circle),
+                if (p['fitsSchool'] == false) const StatusPill('Other levels', tone: Tone.neutral),
+              ],
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text(fmtMoney((paid ? p['paidPrice'] ?? p['price'] : p['price']) as num?, widget.currency),
+                      style: TextStyle(fontWeight: FontWeight.w700, color: paid ? muted : AppTheme.getTextColor(context))),
+                  Text(trSchool(context, 'per student'), style: TextStyle(fontSize: 11, color: muted)),
+                ]),
+                Checkbox(value: on, onChanged: paid ? null : (_) => _togglePack(p)),
+              ]),
+            );
+          }),
+        ],
+      ]),
+    );
+  }
+
   Widget _tile(Map<String, dynamic> c, Color muted) {
     final id = '${c['id']}';
     final locked = _isLocked(c);
+    final inPack = _pay ? (_inChosenPack[id] ?? (c['paidInPack'] as String?)) : null;
     final on = _selected.contains(id);
     final levels = ((c['levels'] as List?) ?? const []).map((e) => '$e').toList();
     final subject = '${c['subject'] ?? ''}';
@@ -370,7 +452,8 @@ class _CoursePickerScreenState extends State<CoursePickerScreen> {
       title: '${c['title']}',
       subtitle: [if (subject.isNotEmpty) subject, if (levels.isNotEmpty) levels.join(', ')].join(' · '),
       pills: [
-        if (_pay && c['paid'] == true) const StatusPill('Paid', tone: Tone.good, icon: Icons.check_circle),
+        if (inPack != null) StatusPill('${trSchool(context, 'In pack')}: $inPack', tone: Tone.good, icon: Icons.inventory_2_outlined)
+        else if (_pay && c['paid'] == true) const StatusPill('Paid', tone: Tone.good, icon: Icons.check_circle),
         if (!_pay && c['paid'] == true) const StatusPill('On this term', tone: Tone.good),
         if (c['inTrial'] == true && !_trial) const StatusPill('Trial course', tone: Tone.info),
         if (c['inSyllabus'] == true) const StatusPill('Class syllabus', tone: Tone.info),

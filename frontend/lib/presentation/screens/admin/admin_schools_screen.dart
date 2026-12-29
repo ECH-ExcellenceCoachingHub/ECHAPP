@@ -104,6 +104,7 @@ class _AdminSchoolsScreenState extends State<AdminSchoolsScreen> {
         leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => context.canPop() ? context.pop() : context.go('/admin')),
         actions: [
           TextButton.icon(onPressed: () => context.push('/admin/school-courses'), icon: const Icon(Icons.menu_book_outlined), label: const Text('Courses for schools')),
+          IconButton(tooltip: 'Course packs', onPressed: () => context.push('/admin/course-packs'), icon: const Icon(Icons.inventory_2_outlined)),
           IconButton(
             tooltip: _deleted ? 'Back to schools' : 'Recently deleted',
             onPressed: () {

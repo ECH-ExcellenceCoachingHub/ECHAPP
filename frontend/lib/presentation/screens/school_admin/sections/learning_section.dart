@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../config/app_theme.dart';
 import '../../../../services/api/school_service.dart';
+import '../../../../services/api/teacher_tools_service.dart' show saveAndOpenDocument;
 import '../../../../widgets/school/school_ui.dart';
 import '../school_admin_dashboard_screen.dart';
 
@@ -11,8 +12,18 @@ import '../school_admin_dashboard_screen.dart';
 /// courses started, progress, study time at school and at home (the parent's
 /// phone), lessons completed, quiz average. Tap a student for each course.
 class LearningSection extends StatefulWidget {
-  const LearningSection({super.key, required this.c});
-  final SchoolCtx c;
+  LearningSection({super.key, required SchoolCtx c})
+      : svc = c.svc,
+        schoolId = c.schoolId,
+        classId = null;
+
+  /// A class teacher's view: their class only (the server checks it too).
+  const LearningSection.forClass({super.key, required this.svc, required this.schoolId, required String this.classId});
+
+  final SchoolService svc;
+  final String schoolId;
+  /// Set for a class teacher: the class filter is fixed.
+  final String? classId;
 
   @override
   State<LearningSection> createState() => _LearningSectionState();
@@ -20,8 +31,9 @@ class LearningSection extends StatefulWidget {
 
 class _LearningSectionState extends State<LearningSection> {
   String? _termId;
-  String? _classId;
+  late String? _classId = widget.classId;
   int _page = 1;
+  bool _exporting = false;
   final _search = TextEditingController();
   Timer? _debounce;
   Map<String, dynamic>? _data;
@@ -44,7 +56,7 @@ class _LearningSectionState extends State<LearningSection> {
   Future<void> _load() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final d = await widget.c.svc.learningReport(widget.c.schoolId, termId: _termId, classId: _classId, search: _search.text.trim(), page: _page);
+      final d = await widget.svc.learningReport(widget.schoolId, termId: _termId, classId: _classId, search: _search.text.trim(), page: _page);
       if (!mounted) return;
       setState(() {
         _data = d;
@@ -53,6 +65,19 @@ class _LearningSectionState extends State<LearningSection> {
       });
     } catch (e) {
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
+    }
+  }
+
+  /// Every student of the current term/class filter as a spreadsheet (CSV).
+  Future<void> _exportCsv() async {
+    setState(() => _exporting = true);
+    try {
+      final f = await widget.svc.learningReportCsv(widget.schoolId, termId: _termId, classId: _classId, search: _search.text.trim());
+      await saveAndOpenDocument(f.bytes, f.fileName);
+    } catch (e) {
+      if (mounted) showSnack(context, e.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -87,7 +112,7 @@ class _LearningSectionState extends State<LearningSection> {
               onChanged: (v) { _termId = v; _page = 1; _load(); },
             ),
           ),
-        SizedBox(
+        if (widget.classId == null) SizedBox(
           width: 240,
           child: DropdownButtonFormField<String?>(
             initialValue: _classId,
@@ -107,6 +132,11 @@ class _LearningSectionState extends State<LearningSection> {
             decoration: const InputDecoration(labelText: 'Search name or student code', prefixIcon: Icon(Icons.search)),
             onChanged: _searchChanged,
           ),
+        ),
+        OutlinedButton.icon(
+          onPressed: _exporting ? null : _exportCsv,
+          icon: _exporting ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.table_view_outlined),
+          label: const T('Export (Excel / CSV)'),
         ),
       ]),
       if (terms.isEmpty && range != null)
@@ -216,7 +246,7 @@ class _LearningSectionState extends State<LearningSection> {
 
   void _openStudent(Map<String, dynamic> s) {
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => StudentLearningScreen(svc: widget.c.svc, schoolId: widget.c.schoolId, userId: '${s['id']}', name: '${s['fullName']}', termId: _termId),
+      builder: (_) => StudentLearningScreen(svc: widget.svc, schoolId: widget.schoolId, userId: '${s['id']}', name: '${s['fullName']}', termId: _termId),
     ));
   }
 }

@@ -59,8 +59,9 @@ const idOf = (v) => String(v?._id || v || '');
 
 /** Same set of courses (ignores order and prices). */
 function sameCourses(a = [], b = []) {
-  const x = new Set((a || []).map((c) => idOf(c.courseId)));
-  const y = new Set((b || []).map((c) => idOf(c.courseId)));
+  const key = (c) => (c.bundleId ? `b:${idOf(c.bundleId)}` : idOf(c.courseId));
+  const x = new Set((a || []).map(key));
+  const y = new Set((b || []).map(key));
   return x.size === y.size && [...x].every((id) => y.has(id));
 }
 
@@ -99,6 +100,33 @@ async function quoteCourse(user, body) {
     plan,
     label: many ? `${course.title} · ${plan.label} (${coursePlans.periodLabel(plan)})` : course.title,
     match: { courseId: course._id, purpose: { $in: ['course', null] } },
+  };
+}
+
+/** A course pack for a private learner: one of the pack's payment options. */
+async function quoteBundle(user, body) {
+  const CourseBundle = require('../../models/CourseBundle');
+  const BundlePass = require('../../models/BundlePass');
+  const coursePlans = require('./coursePlans.service');
+  if (!mongoose.isValidObjectId(body.bundleId)) throw new CheckoutError('Course pack not found', 404);
+  const bundle = await CourseBundle.findById(body.bundleId).lean();
+  if (!bundle || !bundle.isActive || !bundle.forPrivate) throw new CheckoutError('This course pack is not available', 404);
+  if (!coursePlans.activePlans(bundle).length) throw new CheckoutError('This course pack has no payment option yet. Please contact ECH.');
+  let plan;
+  try {
+    plan = coursePlans.pickPlan(bundle, body.planId);
+  } catch (e) {
+    throw new CheckoutError(e.message, e.status || 400);
+  }
+  const pass = await BundlePass.findOne({ userId: user._id, bundleId: bundle._id }).lean();
+  if (pass && pass.endsAt === null) throw new CheckoutError('You already have this course pack for life.');
+  return {
+    purpose: 'course_bundle',
+    bundleId: bundle._id,
+    amount: plan.price,
+    plan,
+    label: `${bundle.title} · ${plan.label} (${coursePlans.periodLabel(plan)})`,
+    match: { bundleId: bundle._id, purpose: 'course_bundle' },
   };
 }
 
@@ -147,14 +175,16 @@ async function quoteSchoolTerm(user, body) {
     }
     let q;
     try {
-      q = await billing.quoteCourses(school, term, body.courseIds, body.students);
+      q = await billing.quoteCourses(school, term, body.courseIds, body.students, body.bundleIds);
     } catch (e) {
       if (e instanceof billing.BillingError) throw new CheckoutError(e.message, e.status, e.extra);
       throw e;
     }
-    const topUp = (term.billing?.courses || []).length > 0;
-    const n = q.lines.filter((l) => !l.extraPlaces).length;
-    const parts = [n ? `${n} course${n === 1 ? '' : 's'}` : null, q.students ? `${q.students} students` : null].filter(Boolean).join(' × ');
+    const topUp = (term.billing?.courses || []).length > 0 || (term.billing?.bundles || []).length > 0;
+    const n = q.lines.filter((l) => !l.extraPlaces && l.courseId).length;
+    const packs = q.lines.filter((l) => !l.extraPlaces && l.bundleId).length;
+    const what = [n ? `${n} course${n === 1 ? '' : 's'}` : null, packs ? `${packs} pack${packs === 1 ? '' : 's'}` : null].filter(Boolean).join(' + ');
+    const parts = [what || null, q.students ? `${q.students} students` : null].filter(Boolean).join(' × ');
     return {
       purpose: 'school_term',
       schoolId: school._id,
@@ -188,6 +218,7 @@ async function quote(user, body) {
   switch (body.purpose || 'course') {
     case 'course': return quoteCourse(user, body);
     case 'teacher_guide': return quoteTeacherGuide(user, body);
+    case 'course_bundle': return quoteBundle(user, body);
     case 'school_term': return quoteSchoolTerm(user, body);
     default: throw new CheckoutError('Unknown purchase type');
   }
@@ -201,12 +232,13 @@ const view = (p) => ({
   transactionId: p.transactionId,
   purpose: p.purpose,
   courseId: p.courseId ? idOf(p.courseId) : null,
+  bundleId: p.bundleId ? idOf(p.bundleId) : null,
   schoolId: p.schoolId ? idOf(p.schoolId) : null,
   termId: p.termId ? idOf(p.termId) : null,
   seats: p.seats || null,
   plan: p.plan?.label ? { planId: p.plan.planId ? idOf(p.plan.planId) : null, label: p.plan.label, price: p.plan.price, durationValue: p.plan.durationValue ?? null, durationUnit: p.plan.durationUnit } : null,
   schoolCourses: (p.schoolCourses || []).length
-    ? p.schoolCourses.map((c) => ({ courseId: idOf(c.courseId), title: c.title, price: c.price }))
+    ? p.schoolCourses.map((c) => ({ courseId: c.courseId ? idOf(c.courseId) : null, bundleId: c.bundleId ? idOf(c.bundleId) : null, title: c.title, price: c.price }))
     : null,
   amount: p.amount,
   currency: p.currency,
@@ -284,6 +316,7 @@ async function start(userId, body = {}) {
   const payment = await Payment.create({
     userId: user._id,
     courseId: q.courseId,
+    bundleId: q.bundleId,
     schoolId: q.schoolId,
     termId: q.termId,
     seats: q.seats,

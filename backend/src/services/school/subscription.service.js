@@ -134,8 +134,12 @@ async function schoolCourseScope(schoolOrId, now = new Date()) {
   if (sub.hasAccess && t) {
     if (termModel(t) === 'per_student') return { scope: 'all', ids: new Set(), sub };
     const courses = t.billing?.courses || [];
-    if (t.billing?.status === 'waived' && !courses.length) return { scope: 'all', ids: new Set(), sub };
-    return { scope: 'list', ids: new Set(courses.map((c) => idStr(c.courseId))), sub };
+    const packs = (t.billing?.bundles || []).map((b) => b.bundleId);
+    if (t.billing?.status === 'waived' && !courses.length && !packs.length) return { scope: 'all', ids: new Set(), sub };
+    const ids = new Set(courses.map((c) => idStr(c.courseId)));
+    // Course packs: every course the pack holds now (courses added later included).
+    if (packs.length) for (const id of await require('../bundles.service').courseIdsOfBundles(packs, { schools: true })) ids.add(id);
+    return { scope: 'list', ids, sub };
   }
   if (sub.status === 'trial' && sub.trial.active) return { scope: 'list', ids: new Set(sub.trial.courseIds), sub };
   return none;

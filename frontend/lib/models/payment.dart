@@ -14,12 +14,15 @@ class Payment {
   final String purpose;
   bool get isTeacherGuide => purpose == 'teacher_guide';
   bool get isSchoolTerm => purpose == 'school_term';
+  bool get isBundle => purpose == 'course_bundle';
   /// Paid online through iTechPay (confirmed automatically), not by admin approval.
   final bool isOnline;
   final String? gatewayReference;
   final String? gatewayStatus;
   final String? failureReason;
   final String? schoolName;
+  /// Course pack payments: the pack's name.
+  final String? bundleTitle;
   final int? seats;
   /// Per-course school-term payments: titles of the courses bought.
   final List<String> schoolCourseTitles;
@@ -50,6 +53,7 @@ class Payment {
     this.gatewayStatus,
     this.failureReason,
     this.schoolName,
+    this.bundleTitle,
     this.seats,
     this.schoolCourseTitles = const [],
     this.termLabel,
@@ -98,6 +102,7 @@ class Payment {
       gatewayStatus: json['gateway'] is Map ? json['gateway']['lastStatus']?.toString() : null,
       failureReason: json['gateway'] is Map ? json['gateway']['failureReason']?.toString() : null,
       schoolName: json['schoolId'] is Map ? json['schoolId']['name']?.toString() : null,
+      bundleTitle: json['bundleId'] is Map ? json['bundleId']['title']?.toString() : null,
       seats: (json['seats'] as num?)?.toInt(),
       schoolCourseTitles: ((json['schoolCourses'] as List?) ?? const []).whereType<Map>().map((c) => '${c['title'] ?? 'Course'}').toList(),
       termLabel: json['termId'] is Map ? '${json['termId']['academicYear'] ?? ''} Term ${json['termId']['term'] ?? ''}'.trim() : null,

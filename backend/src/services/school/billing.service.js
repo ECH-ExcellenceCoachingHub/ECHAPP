@@ -83,6 +83,37 @@ async function previousTermCourseIds(school, term) {
   return { ids: [], from: null };
 }
 
+/** Course packs paid on the term (ids). */
+const termBundleIds = (term) => (term?.billing?.bundles || []).map((b) => idStr(b.bundleId));
+
+/**
+ * Course packs a school can buy, with the courses each holds for schools
+ * right now. Price = CourseBundle.schoolPricePerStudent, per student per term.
+ */
+async function bundleOptions(school, term, levels) {
+  const CourseBundle = require('../../models/CourseBundle');
+  const bundles = require('../bundles.service');
+  const paid = new Set(termBundleIds(term));
+  const list = await CourseBundle.find({ $or: [{ isActive: true, forSchools: true }, { _id: { $in: [...paid] } }] }).sort({ title: 1 }).lean();
+  return Promise.all(list.map(async (b) => {
+    const courseIds = await bundles.courseIdsOf(b, { schools: true });
+    const bl = (b.levels || []).map((l) => String(l).toUpperCase());
+    return {
+      id: idStr(b._id),
+      title: b.title,
+      description: b.description || '',
+      levels: bl,
+      courseIds,
+      courseCount: courseIds.length,
+      price: b.schoolPricePerStudent || 0,
+      fitsSchool: !levels.length || !bl.length || bl.some((l) => levels.includes(l)),
+      paid: paid.has(idStr(b._id)),
+      paidPrice: paid.has(idStr(b._id)) ? (term.billing.bundles.find((x) => idStr(x.bundleId) === idStr(b._id))?.price ?? null) : null,
+      available: b.isActive && b.forSchools,
+    };
+  }));
+}
+
 /**
  * Everything the school admin's course picker needs for one term (or for the
  * trial when term is null).
@@ -97,6 +128,10 @@ async function courseOptions(school, term = null) {
   ]);
   const syllabus = new Set(syllabusIds.map(idStr));
   const paid = new Map((term?.billing?.courses || []).map((c) => [idStr(c.courseId), c]));
+  const packs = term ? await bundleOptions(school, term, levels) : [];
+  // Courses covered by a pack paid on the term count as paid.
+  const inPaidPack = new Map();
+  for (const b of packs.filter((x) => x.paid)) for (const id of b.courseIds) if (!inPaidPack.has(id)) inPaidPack.set(id, b.title);
   const offered = new Set(courses.map((c) => idStr(c._id)));
   const trial = trialOf(school);
 
@@ -105,6 +140,7 @@ async function courseOptions(school, term = null) {
     const lv = (c.schoolAccess?.levels || []).map((l) => String(l).toUpperCase());
     const { price, custom } = coursePrice(school, id);
     const p = paid.get(id);
+    const pack = inPaidPack.get(id) || null;
     return {
       id,
       title: c.title,
@@ -116,7 +152,8 @@ async function courseOptions(school, term = null) {
       customPrice: custom,
       fitsSchool: !levels.length || lv.some((l) => levels.includes(l)),
       inSyllabus: syllabus.has(id),
-      paid: !!p,
+      paid: !!p || !!pack,
+      paidInPack: pack,
       paidPrice: p ? p.price : null,
       paidPerStudent: p ? !!p.perStudent : null,
       inTrial: trial.courseIds.includes(id),
@@ -136,10 +173,13 @@ async function courseOptions(school, term = null) {
     currency: school.currency || 'RWF',
     schoolLevels: levels,
     courses: items,
-    paidCourseIds: [...paid.keys()],
+    paidCourseIds: [...new Set([...paid.keys(), ...inPaidPack.keys()])],
+    // Course packs (several courses at one price per student), see bundleOptions.
+    bundles: packs.filter((b) => b.available || b.paid).map(({ available, ...b }) => b),
+    paidBundleIds: packs.filter((b) => b.paid).map((b) => b.id),
     // Paid on the term but no longer offered (kept; shown read-only).
     paidNotOffered: [...paid.values()].filter((c) => !offered.has(idStr(c.courseId))).map((c) => ({ id: idStr(c.courseId), title: c.title, price: c.price })),
-    previous: { courseIds: previous.ids.filter((id) => offered.has(id) && !paid.has(id)), from: previous.from },
+    previous: { courseIds: previous.ids.filter((id) => offered.has(id) && !paid.has(id) && !inPaidPack.has(id)), from: previous.from },
     // Syllabus courses the school still has to choose (ticked in advance by the app).
     suggestedCourseIds: items.filter((i) => i.inSyllabus && !i.paid).map((i) => i.id),
   };
@@ -164,8 +204,13 @@ function isFlatTerm(term) {
  * Places can only go up during a term. Rejects courses already paid and
  * courses without a price. Returns { lines, amount, students }.
  */
-async function quoteCourses(school, term, courseIds, students) {
-  const ids = cleanCourseIds(courseIds || []);
+async function quoteCourses(school, term, courseIds, students, bundleIds = []) {
+  let ids = cleanCourseIds(courseIds || []);
+  const packs = await loadBundles(term, bundleIds);
+  // Courses inside a chosen or already-paid pack are not charged again.
+  const bundles = require('../bundles.service');
+  const covered = await bundles.courseIdsOfBundles([...termBundleIds(term), ...packs.map((b) => b._id)], { schools: true });
+  ids = ids.filter((id) => !covered.has(id));
   const paid = new Set((term.billing?.courses || []).map((c) => idStr(c.courseId)));
   const already = ids.filter((id) => paid.has(id));
   const courses = await loadOfferedCourses(ids);
@@ -182,6 +227,7 @@ async function quoteCourses(school, term, courseIds, students) {
 
   // Older term paid one flat price per course: more courses at the flat price.
   if (isFlatTerm(term)) {
+    if (packs.length) throw new BillingError('Course packs are priced per student: they can be bought from the next term.', 400, { code: 'PACK_NEEDS_STUDENTS' });
     if (!ids.length) throw new BillingError('Choose at least one course.');
     const lines = courses.map((c) => ({ courseId: c._id, title: c.title, price: coursePrice(school, c._id).price }));
     checkPrices(lines);
@@ -199,20 +245,47 @@ async function quoteCourses(school, term, courseIds, students) {
     throw new BillingError(`You already paid for ${places} students this term. You can add students, not remove them.`, 400, { code: 'FEWER_STUDENTS', places });
   }
   const extra = places > 0 ? n - places : 0;
-  if (!ids.length && extra <= 0) throw new BillingError(places > 0 ? 'Choose more courses or more students.' : 'Choose at least one course.');
+  if (!ids.length && !packs.length && extra <= 0) throw new BillingError(places > 0 ? 'Choose more courses or more students.' : 'Choose at least one course.');
 
   const lines = courses.map((c) => {
     const unitPrice = coursePrice(school, c._id).price;
     return { courseId: c._id, title: c.title, unitPrice, students: n, price: unitPrice * n };
   });
   checkPrices(lines);
+  for (const b of packs) {
+    lines.push({ bundleId: b._id, title: `${b.title} (course pack)`, unitPrice: b.schoolPricePerStudent, students: n, price: b.schoolPricePerStudent * n });
+  }
   if (extra > 0) {
+    for (const b of term.billing?.bundles || []) {
+      if (!(b.price > 0)) continue;
+      lines.push({ bundleId: b.bundleId, title: `${b.title} (course pack)`, unitPrice: b.price, students: extra, price: b.price * extra, extraPlaces: true });
+    }
     for (const c of term.billing?.courses || []) {
       if (!c.perStudent || !(c.price > 0)) continue; // waived / flat courses: nothing to add
       lines.push({ courseId: c.courseId, title: c.title, unitPrice: c.price, students: extra, price: c.price * extra, extraPlaces: true });
     }
   }
   return { lines, amount: lines.reduce((sum, l) => sum + l.price, 0), students: n };
+}
+
+/** The chosen packs: on sale to schools, priced, not already paid on the term. */
+async function loadBundles(term, bundleIds) {
+  if (bundleIds == null || bundleIds === '') return [];
+  if (!Array.isArray(bundleIds)) throw new BillingError('Choose the course packs.');
+  const ids = [...new Set(bundleIds.map(idStr).filter(Boolean))];
+  if (!ids.length) return [];
+  if (ids.some((id) => !mongoose.isValidObjectId(id))) throw new BillingError('One of the chosen course packs was not found.', 404);
+  const CourseBundle = require('../../models/CourseBundle');
+  const found = await CourseBundle.find({ _id: { $in: ids } }).lean();
+  if (found.length !== ids.length) throw new BillingError('One of the chosen course packs no longer exists.', 404);
+  const off = found.filter((b) => !b.isActive || !b.forSchools);
+  if (off.length) throw new BillingError(`Not offered to schools: ${off.map((b) => b.title).join(', ')}.`, 400, { code: 'PACK_NOT_OFFERED' });
+  const paid = new Set(termBundleIds(term));
+  const already = found.filter((b) => paid.has(idStr(b._id)));
+  if (already.length) throw new BillingError(`Already paid for this term: ${already.map((b) => b.title).join(', ')}.`, 409, { code: 'ALREADY_PAID', bundleIds: already.map((b) => idStr(b._id)) });
+  const noPrice = found.filter((b) => !(b.schoolPricePerStudent > 0));
+  if (noPrice.length) throw new BillingError('ECH has not set a price for this course pack yet. Please contact ECH.', 400, { code: 'NO_PRICE' });
+  return found;
 }
 
 /** Is this term billed per course? */
@@ -226,6 +299,8 @@ module.exports = {
   schoolLevels,
   courseOptions,
   quoteCourses,
+  bundleOptions,
+  termBundleIds,
   termPlaces,
   isFlatTerm,
   previousTermCourseIds,

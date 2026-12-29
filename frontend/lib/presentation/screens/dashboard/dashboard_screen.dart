@@ -5720,14 +5720,36 @@ TextField(
                       ),
                       const Spacer(),
                       if (enrollment.accessExpirationDate != null) ...[
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: CountdownTimer(
-                            expirationDate: enrollment.accessExpirationDate,
-                            showSeconds: true,
+                        if (enrollment.isExpired)
+                          // Progress is kept: renewing opens the course where they left off.
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(color: Colors.red.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
+                            child: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                Icon(Icons.lock_clock, size: 14, color: Colors.red),
+                                SizedBox(width: 4),
+                                Text('Access ended · Tap to renew', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.red)),
+                              ]),
+                            ),
+                          )
+                        else
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              CountdownTimer(
+                                expirationDate: enrollment.accessExpirationDate,
+                                showSeconds: true,
+                              ),
+                              if (enrollment.isExpiringSoon) ...[
+                                const SizedBox(width: 6),
+                                const Text('Renew', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.deepOrange)),
+                              ],
+                            ]),
                           ),
-                        ),
                         const SizedBox(height: 8),
                       ],
                       Column(

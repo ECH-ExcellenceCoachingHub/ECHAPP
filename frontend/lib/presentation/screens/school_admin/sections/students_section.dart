@@ -147,7 +147,10 @@ class _StudentsSectionState extends State<StudentsSection> {
       MiniStats(items: [
         MiniStat('${widget.c.school['studentCount'] ?? 0}', 'Students', tone: Tone.info),
         MiniStat(limit == null ? 'No limit' : '$limit', 'Paid places', tone: limit is num && students > limit ? Tone.warn : Tone.neutral),
-        MiniStat('${_classes.length}', 'Classes'),
+        if (limit is num && students > limit)
+          MiniStat('${widget.c.school['inPlanCount'] ?? limit}', 'In the plan', tone: Tone.good)
+        else
+          MiniStat('${_classes.length}', 'Classes'),
       ]),
       if (limit is num && students > limit)
         InkWell(

@@ -769,8 +769,8 @@ NotificationController.createCourseExpirationNotification = async (userId, cours
     const data = { courseId, type: 'course_expired' };
     const notification = await Notification.createNotification({
       userId,
-      title: 'Course Access Expired ⏳',
-      message: `Your access to "${courseTitle}" has expired. You have been un-enrolled.`,
+      title: 'Course Access Ended ⏳',
+      message: `Your access to "${courseTitle}" has ended. Your progress is saved: renew to continue where you left off.`,
       type: 'course',
       data
     });
@@ -778,8 +778,8 @@ NotificationController.createCourseExpirationNotification = async (userId, cours
     // Send push notification
     await notificationController.sendPushNotification(
       userId, 
-      'Course Access Expired', 
-      `Your access to "${courseTitle}" has expired.`, 
+      'Course Access Ended', 
+      `Your access to "${courseTitle}" has ended. Renew to continue where you left off.`, 
       data, 
       true
     );
@@ -794,7 +794,9 @@ NotificationController.createCourseExpirationWarning = async (userId, courseTitl
   try {
     const data = { courseId, type: 'course_expiration_warning', daysLeft };
     const title = 'Course Expiring Soon! ⚠️';
-    const message = `Your access to "${courseTitle}" will expire in ${daysLeft} day${daysLeft > 1 ? 's' : ''}. Complete it soon!`;
+    const message = daysLeft <= 1
+      ? `Your access to "${courseTitle}" ends tomorrow. Renew now to keep learning without a break.`
+      : `Your access to "${courseTitle}" ends in ${daysLeft} days. Renew from the course page to keep learning.`;
     
     const notification = await Notification.createNotification({
       userId,

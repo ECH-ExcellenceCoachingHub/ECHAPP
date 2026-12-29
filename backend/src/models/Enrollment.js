@@ -83,9 +83,18 @@ const enrollmentSchema = new mongoose.Schema({
     type: Date,
     default: null // Will be calculated when enrollment is created based on course accessDurationDays
   },
+  // Reminders sent for the current end date (reset when the end date changes):
+  //   warnedDays — "ends in N days" reminders already sent; endedAt — "access ended" sent.
+  expiryReminders: {
+    for: { type: Date, default: null },
+    warnedDays: { type: [Number], default: [] },
+    endedAt: { type: Date, default: null },
+  },
   // How an admin gave the course by hand (empty for normal enrollments).
   //   trial — free for `days` days, no payment recorded; access ends at accessExpirationDate
   //   paid  — the admin recorded a payment received outside the app
+  // Access comes from a course pack (BundlePass); the end date follows the pass.
+  viaBundle: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseBundle', default: null },
   accessGrant: {
     kind: { type: String, enum: ['trial', 'paid'] },
     days: { type: Number, min: 0 },

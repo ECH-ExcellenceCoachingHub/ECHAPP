@@ -65,14 +65,56 @@ async function quizAverages(userIds, range) {
   return new Map([...by].map(([k, a]) => [k, { average: round(a.sum / a.n), count: a.n }]));
 }
 
-const list = wrap(async (req, res) => {
-  const school = await schoolFor(req);
-  const { term, terms, range } = await pickTerm(school, req.query.termId);
-  const { page, limit, skip } = paging(req.query, { defLimit: 100, maxLimit: 500 });
+/**
+ * Who may see the report: school managers see the whole school; a teacher sees
+ * only the classes they are class teacher of. Returns the school and, for a
+ * teacher, the ids of their classes (null = every class).
+ */
+async function reportScope(req) {
+  if (req.user.role !== 'instructor') return { school: await schoolFor(req), classIds: null };
+  const school = await schoolFor(req, { manage: false });
+  const mine = await Classroom.find({ schoolId: school._id, classTeacherId: req.user._id, isActive: true }).distinct('_id');
+  if (!mine.length) throw new HttpError('Only class teachers can see the learning report of their class.', 403);
+  return { school, classIds: mine.map(idStr) };
+}
 
-  const classes = await Classroom.find({ schoolId: school._id, isActive: true }).sort({ level: 1, combination: 1, stream: 1 }).select('name level').lean();
+const csvCell = (v) => {
+  const t = v == null ? '' : String(v);
+  // A leading = + - @ is neutralised so spreadsheets don't run the cell as a formula.
+  const safe = /^[=+\-@]/.test(t) ? `'${t}` : t;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+const minutes = (sec) => Math.round((sec || 0) / 60);
+
+function sendCsv(res, rows, { schoolName, termName }) {
+  const head = ['Student', 'Student code', 'Class', 'Courses started', 'Courses completed', 'Average progress %',
+    'Minutes learning', 'Minutes at school', 'Minutes at home', 'Lessons completed', 'Active days', 'Quiz average %', 'Quizzes', 'Last learning'];
+  const lines = [head, ...rows.map((r) => [r.fullName, r.studentCode, r.className, r.coursesStarted, r.coursesCompleted, r.averageProgress,
+    minutes(r.seconds), minutes(r.schoolSeconds), minutes(r.homeSeconds), r.lessonsCompleted, r.activeDays,
+    r.quizAverage ?? '', r.quizCount, r.lastLearningAt ? new Date(r.lastLearningAt).toISOString().slice(0, 10) : ''])];
+  const name = `${schoolName || 'school'} learning ${termName || ''}`.trim().replace(/[^\w\- ]+/g, '').replace(/\s+/g, '_');
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="${name || 'learning'}.csv"`);
+  // BOM so Excel opens accents correctly.
+  res.send('\uFEFF' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n'));
+}
+
+const list = wrap(async (req, res) => {
+  const { school, classIds } = await reportScope(req);
+  const { term, terms, range } = await pickTerm(school, req.query.termId);
+  const csv = req.query.format === 'csv';
+  const { page, limit, skip } = csv ? { page: 1, limit: 5000, skip: 0 } : paging(req.query, { defLimit: 100, maxLimit: 500 });
+
+  const classFilter = { schoolId: school._id, isActive: true };
+  if (classIds) classFilter._id = { $in: classIds };
+  const classes = await Classroom.find(classFilter).sort({ level: 1, combination: 1, stream: 1 }).select('name level').lean();
   const filter = { schoolId: school._id, role: 'student', isActive: { $ne: false } };
-  if (req.query.classId) filter.classroomId = requireId(req.query.classId, 'class id');
+  if (classIds) filter.classroomId = { $in: classIds };
+  if (req.query.classId) {
+    const cid = requireId(req.query.classId, 'class id');
+    if (classIds && !classIds.includes(String(cid))) throw new HttpError('You can only see your own class.', 403);
+    filter.classroomId = cid;
+  }
   const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
   if (search) {
     const rx = { $regex: escapeRegex(search), $options: 'i' };
@@ -148,6 +190,8 @@ const list = wrap(async (req, res) => {
     };
   });
 
+  if (csv) return sendCsv(res, rows, { schoolName: school.name, termName: term?.label });
+
   const totalSeconds = schoolTime.reduce((a, t) => a + t.seconds, 0);
   ok(res, {
     term,
@@ -170,11 +214,11 @@ const list = wrap(async (req, res) => {
 });
 
 const student = wrap(async (req, res) => {
-  const school = await schoolFor(req);
+  const { school, classIds } = await reportScope(req);
   const userId = requireId(req.params.userId, 'student id');
   const learner = await User.findOne({ _id: userId, schoolId: school._id, role: 'student' })
     .select('fullName studentCode classroomId lastActive lastLogin').lean();
-  if (!learner) throw new HttpError('Student not found in this school', 404);
+  if (!learner || (classIds && !classIds.includes(idStr(learner.classroomId)))) throw new HttpError('Student not found in this school', 404);
   const { term, terms, range } = await pickTerm(school, req.query.termId);
 
   const [days, enrollments, classroom] = await Promise.all([

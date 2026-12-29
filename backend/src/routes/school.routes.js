@@ -75,8 +75,9 @@ router.get('/schools/:schoolId/sign-ins', ...managers, reports.signIns);
 router.get('/schools/:schoolId/report', ...managers, studentReports.schoolReport);
 // ECH course learning per student this term: progress + study time (school / home)
 const learningReport = require('../controllers/school/learningReport.controller');
-router.get('/schools/:schoolId/learning', ...managers, learningReport.list);
-router.get('/schools/:schoolId/students/:userId/learning', ...managers, learningReport.student);
+// Teachers see only the classes they are class teacher of (checked in the controller).
+router.get('/schools/:schoolId/learning', ...staff, learningReport.list);
+router.get('/schools/:schoolId/students/:userId/learning', ...staff, learningReport.student);
 
 // Classes
 router.get('/schools/:schoolId/classes', ...staff, classes.listClasses);

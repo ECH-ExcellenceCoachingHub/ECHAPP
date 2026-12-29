@@ -1,6 +1,7 @@
 /**
  * Schools (super admin) + school profile, terms and billing.
  */
+const mongoose = require('mongoose');
 const School = require('../../models/School');
 const SchoolTerm = require('../../models/SchoolTerm');
 const User = require('../../models/User');
@@ -150,6 +151,12 @@ async function schoolSummary(school) {
     teacherCount,
     classCount,
     subscription: subscriptionView(sub),
+    // Students who get the school's courses: everyone, or the chosen/first N when
+    // there are more students than paid places.
+    inPlanCount: await (async () => {
+      const cov = await planCoverage(s, sub);
+      return cov.everyone ? studentCount : cov.ids.size;
+    })(),
     studentAccess: (() => { const p = access.policyOf(s); delete p.schoolActive; return p; })(),
     deletion: s.deletedAt ? { deletedAt: s.deletedAt, purgeAfter: s.purgeAfter, reason: s.deleteReason || '' } : null,
     // Legacy fields read by older app versions (null = no limit reads as 0 there).
@@ -191,8 +198,10 @@ function termView(t) {
       ...b,
       model,
       courses: (b.courses || []).map((c) => ({ ...c, courseId: String(c.courseId), paymentId: c.paymentId ? String(c.paymentId) : null })),
+      bundles: (b.bundles || []).map((x) => ({ ...x, bundleId: String(x.bundleId), paymentId: x.paymentId ? String(x.paymentId) : null })),
       payments: undefined,
       courseCount: (b.courses || []).length,
+      bundleCount: (b.bundles || []).length,
     },
   };
 }
@@ -471,6 +480,20 @@ async function recordCoursePayment(school, term, bl, actor) {
     }
     term.billing.courses = next;
   }
+  // billing.bundleIds: the full list of course packs on the term (same rules as courseIds).
+  if (bl.bundleIds !== undefined) {
+    if (!Array.isArray(bl.bundleIds)) throw new HttpError('Choose the course packs');
+    const ids = [...new Set(bl.bundleIds.map(String))];
+    if (ids.some((id) => !mongoose.isValidObjectId(id))) throw new HttpError('One of the chosen course packs was not found', 404);
+    const current = new Map((term.billing.bundles || []).map((x) => [String(x.bundleId), x]));
+    const CourseBundle = require('../../models/CourseBundle');
+    const found = await CourseBundle.find({ _id: { $in: ids.filter((id) => !current.has(id)) } }).lean();
+    if (found.length !== ids.filter((id) => !current.has(id)).length) throw new HttpError('One of the chosen course packs was not found', 404);
+    term.billing.bundles = [
+      ...ids.filter((id) => current.has(id)).map((id) => current.get(id)),
+      ...found.map((x) => ({ bundleId: x._id, title: x.title, price: status === 'waived' ? 0 : x.schoolPricePerStudent || 0, source: status === 'waived' ? 'waived' : 'manual', addedAt: new Date() })),
+    ];
+  }
   if (bl.status !== undefined) {
     if (bl.status === 'paid' && term.billing.status !== 'paid') term.billing.paidAt = bl.paidAt ? new Date(bl.paidAt) : new Date();
     term.billing.status = bl.status;
@@ -478,7 +501,8 @@ async function recordCoursePayment(school, term, bl, actor) {
   for (const f of ['method', 'reference', 'notes']) if (bl[f] !== undefined) term.billing[f] = String(bl[f]).trim();
   term.billing.amount = bl.amount !== undefined
     ? money(bl.amount, 'Amount')
-    : (term.billing.courses || []).reduce((n, c) => n + (c.price || 0) * (c.perStudent ? term.billing.studentsPaid || 0 : 1), 0);
+    : (term.billing.courses || []).reduce((n, c) => n + (c.price || 0) * (c.perStudent ? term.billing.studentsPaid || 0 : 1), 0)
+      + (term.billing.bundles || []).reduce((n, x) => n + (x.price || 0) * (term.billing.studentsPaid || 0), 0);
   term.billing.recordedBy = actor._id;
 }
 

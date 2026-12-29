@@ -191,26 +191,33 @@ class _PaymentOptionsEditorState extends State<PaymentOptionsEditor> {
               period,
             ]);
           }),
+          // Wraps on narrow phones instead of overflowing.
           Row(children: [
-            Checkbox(
-              value: r.lifetime,
-              visualDensity: VisualDensity.compact,
-              onChanged: (v) {
-                setState(() => r.lifetime = v == true);
-                _emit();
-              },
+            Expanded(
+              child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Checkbox(
+                    value: r.lifetime,
+                    visualDensity: VisualDensity.compact,
+                    onChanged: (v) {
+                      setState(() => r.lifetime = v == true);
+                      _emit();
+                    },
+                  ),
+                  const Text('Lifetime', style: TextStyle(fontSize: 13)),
+                ]),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Switch(
+                    value: r.active,
+                    onChanged: (v) {
+                      setState(() => r.active = v);
+                      _emit();
+                    },
+                  ),
+                  Text(r.active ? 'Offered' : 'Hidden', style: const TextStyle(fontSize: 13)),
+                ]),
+              ]),
             ),
-            const Text('Lifetime', style: TextStyle(fontSize: 13)),
-            const SizedBox(width: 12),
-            Switch(
-              value: r.active,
-              onChanged: (v) {
-                setState(() => r.active = v);
-                _emit();
-              },
-            ),
-            Text(r.active ? 'Offered' : 'Hidden', style: const TextStyle(fontSize: 13)),
-            const Spacer(),
             IconButton(
               tooltip: 'Remove',
               icon: const Icon(Icons.delete_outline),

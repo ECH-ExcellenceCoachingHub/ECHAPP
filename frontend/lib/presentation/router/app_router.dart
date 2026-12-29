@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart' as legacy_provider;
 import 'package:excellencecoachinghub/presentation/providers/exam_provider.dart';
 import 'package:excellencecoachinghub/widgets/admin_layout_wrapper.dart';
+import 'package:excellencecoachinghub/presentation/screens/admin/course_packs_screen.dart';
 import 'package:excellencecoachinghub/widgets/protected_content.dart';
 import 'package:excellencecoachinghub/widgets/school_admin_layout_wrapper.dart';
 import 'package:excellencecoachinghub/presentation/screens/splash/splash_screen.dart';
@@ -489,6 +490,13 @@ class AppRouter {
             builder: (context, state) => const AdminLayoutWrapper(
               screenName: 'Schools',
               child: AdminSchoolsScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/admin/course-packs',
+            builder: (context, state) => const AdminLayoutWrapper(
+              screenName: 'Course packs',
+              child: CoursePacksScreen(),
             ),
           ),
           GoRoute(

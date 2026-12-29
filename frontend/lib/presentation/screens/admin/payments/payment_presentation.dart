@@ -18,9 +18,9 @@ String compactRwf(num v) {
 
 const onlineStuckAfter = Duration(minutes: 15);
 
-const purposeLabels = {'course': 'Course', 'teacher_guide': "Teacher's guide", 'school_term': 'School term'};
-const purposeIcons = {'course': Icons.school_outlined, 'teacher_guide': Icons.menu_book_outlined, 'school_term': Icons.apartment_outlined};
-const purposeColors = {'course': Color(0xFF0EA5E9), 'teacher_guide': Color(0xFF6366F1), 'school_term': Color(0xFF8B5CF6)};
+const purposeLabels = {'course': 'Course', 'course_bundle': 'Course pack', 'teacher_guide': "Teacher's guide", 'school_term': 'School term'};
+const purposeIcons = {'course': Icons.school_outlined, 'course_bundle': Icons.inventory_2_outlined, 'teacher_guide': Icons.menu_book_outlined, 'school_term': Icons.apartment_outlined};
+const purposeColors = {'course': Color(0xFF0EA5E9), 'course_bundle': Color(0xFF10B981), 'teacher_guide': Color(0xFF6366F1), 'school_term': Color(0xFF8B5CF6)};
 
 const methodLabels = {'mtn_momo': 'MTN MoMo', 'airtel_money': 'Airtel Money', 'card': 'Card', 'free': 'Free'};
 const methodColors = {'mtn_momo': Color(0xFFEAB308), 'airtel_money': Color(0xFFEF4444), 'card': Color(0xFF3B82F6), 'free': Color(0xFF94A3B8)};
@@ -34,6 +34,7 @@ String itemTitle(Payment p) {
   if (p.isSchoolTerm) {
     return [p.schoolName ?? 'School', if (p.termLabel != null && p.termLabel!.isNotEmpty) p.termLabel].join(' · ');
   }
+  if (p.isBundle) return p.bundleTitle?.isNotEmpty == true ? p.bundleTitle! : 'Course pack';
   return p.course?.title.isNotEmpty == true ? p.course!.title : 'Unknown course';
 }
 

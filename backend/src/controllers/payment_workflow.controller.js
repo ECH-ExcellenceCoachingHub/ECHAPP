@@ -480,7 +480,7 @@ async function adminPaymentFilter(q) {
   if (q.status) and.push({ status: { $in: String(q.status).split(',').map((x) => x.trim()).filter(Boolean) } });
   if (q.courseId) and.push({ courseId: String(q.courseId) });
   if (q.userId) and.push({ userId: String(q.userId) });
-  if (['teacher_guide', 'school_term'].includes(q.purpose)) and.push({ purpose: q.purpose });
+  if (['teacher_guide', 'school_term', 'course_bundle'].includes(q.purpose)) and.push({ purpose: q.purpose });
   else if (q.purpose === 'course') and.push({ purpose: { $nin: ['teacher_guide', 'school_term'] } });
   if (q.channel === 'online') and.push({ 'gateway.provider': 'itecpay' });
   else if (q.channel === 'manual') and.push({ 'gateway.provider': { $exists: false } });
@@ -506,6 +506,7 @@ const getAllPayments = async (req, res) => {
       Payment.find(filter)
         .populate('userId', 'fullName email phone')
         .populate('courseId', 'title price')
+        .populate('bundleId', 'title')
         .populate('schoolId', 'name')
         .populate('termId', 'academicYear term')
         .populate('adminApproval.approvedBy', 'fullName')

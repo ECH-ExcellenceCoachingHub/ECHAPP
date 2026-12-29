@@ -1,6 +1,6 @@
 @echo off
 set "CERT_NAME=ExcellenceHubCert"
-set "PASSWORD=Excellence123!"
+set /p "PASSWORD=Certificate password: "
 
 echo Generating private key and self-signed certificate...
 openssl req -x509 -newkey rsa:2048 -keyout "%CERT_NAME%.key" -out "%CERT_NAME%.crt" -days 365 -nodes -subj "/CN=ExcellenceCoachingHub"

@@ -169,3 +169,37 @@ test('admins cannot force a learner who left back into a course', async () => {
   });
   assert.equal(r.status, 400);
 });
+
+test('expired access keeps the enrollment and progress; reminders are sent once per end date', async () => {
+  const Notification = require('../src/models/Notification');
+  const Expiry = require('../src/services/course-expiration.service');
+  const DAY = 864e5;
+  const { userId, course } = await seed({ price: 5000, accessExpirationDate: new Date(Date.now() + 4.5 * DAY) });
+
+  await Expiry.checkExpiredEnrollments();
+  await Expiry.checkExpiredEnrollments(); // twice: still one reminder
+  let n = await Notification.find({ userId }).lean();
+  assert.equal(n.length, 1);
+  assert.match(n[0].message, /ends in 5 days/);
+
+  // A day before the end: the "tomorrow" reminder.
+  await Expiry.checkExpiredEnrollments(new Date(Date.now() + 3.8 * DAY));
+  n = await Notification.find({ userId }).sort({ createdAt: 1 }).lean();
+  assert.equal(n.length, 2);
+  assert.match(n[1].message, /ends tomorrow/);
+
+  // After the end: one "ended" notice, nothing deleted.
+  const later = new Date(Date.now() + 6 * DAY);
+  await Expiry.checkExpiredEnrollments(later);
+  await Expiry.checkExpiredEnrollments(later);
+  n = await Notification.find({ userId }).lean();
+  assert.equal(n.length, 3);
+  const e = await Enrollment.findOne({ userId, courseId: course._id });
+  assert.ok(e, 'enrollment kept');
+  assert.equal(e.progress, 40);
+
+  // Renewed (new end date): reminders start again for it.
+  await Enrollment.updateOne({ _id: e._id }, { accessExpirationDate: new Date(Date.now() + 10 * DAY) });
+  await Expiry.checkExpiredEnrollments(new Date(Date.now() + 9.5 * DAY));
+  assert.equal(await Notification.countDocuments({ userId }), 4);
+});

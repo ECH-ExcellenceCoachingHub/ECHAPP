@@ -10,6 +10,7 @@ import '../../../widgets/school/login_cards_pdf.dart';
 import '../../../widgets/school/school_reports_pdf.dart';
 import '../../../widgets/school/pickers.dart';
 import '../../../widgets/school/school_ui.dart';
+import '../school_admin/sections/learning_section.dart';
 import 'student_detail_screen.dart';
 import 'student_form_screen.dart';
 
@@ -124,6 +125,17 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
               narrow
                   ? IconButton(tooltip: trSchool(context, 'Class report (PDF)'), onPressed: _classReport, icon: const Icon(Icons.picture_as_pdf_outlined))
                   : TextButton.icon(onPressed: _classReport, icon: const Icon(Icons.picture_as_pdf_outlined), label: const T('Class report (PDF)')),
+            if (_access['isClassTeacher'] == true && !_isAdmin)
+              IconButton(
+                tooltip: trSchool(context, 'Course learning'),
+                icon: const Icon(Icons.insights_outlined),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(title: T('${_class['name']} · ${trSchool(context, 'Course learning')}')),
+                    body: LearningSection.forClass(svc: _svc, schoolId: 'me', classId: '${_class['id']}'),
+                  ),
+                )),
+              ),
             if (_isAdmin)
               PopupMenuButton<String>(
                 onSelected: (v) async {

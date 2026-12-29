@@ -25,3 +25,6 @@ frontend/android/unityLibrary/build/
 *.log
 /scratch/
 /bfg.jar
+
+# Signing certificates never go in git
+*.pfx

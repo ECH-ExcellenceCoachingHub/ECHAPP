@@ -59,6 +59,10 @@ Map<String, dynamic> _options() => {
       'perStudent': true,
       'studentsPaid': 0,
       'studentCount': 3,
+      'bundles': [
+        {'id': 'b1', 'title': 'O level (S1–S3)', 'levels': ['S1', 'S2', 'S3'], 'courseIds': ['c3', 'c4'], 'courseCount': 2, 'price': 3000, 'fitsSchool': true, 'paid': false, 'paidPrice': null},
+      ],
+      'paidBundleIds': [],
     };
 
 Map<String, dynamic> _terms({required bool trial}) => {
@@ -285,5 +289,40 @@ void main() {
     await tester.tap(find.text('Kinyarwanda S1'));
     await tester.pumpAndSettle();
     expect(find.text('2 / 2 free courses'), findsOneWidget);
+  });
+
+  testWidgets('a course pack: its courses are included, the pack is priced per student', (tester) async {
+    tester.view.physicalSize = const Size(390, 844) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    CoursePick? result;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async => result = await CoursePickerScreen.open(context, title: 'Pick', data: _options(), initial: {'c3'}),
+                child: const Text('open'),
+              ),
+            ),
+          )),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    // Maths alone: 5000 × 3 students.
+    expect(find.text('RWF 15,000'), findsOneWidget);
+    final pack = find.byKey(const ValueKey('pack-b1'));
+    await tester.ensureVisible(pack);
+    await tester.pumpAndSettle();
+    await tester.tap(pack);
+    await tester.pumpAndSettle();
+    // Maths is in the pack now: only the pack is charged, 3000 × 3.
+    expect(find.text('RWF 9,000'), findsOneWidget);
+    expect(find.textContaining('In pack: O level'), findsWidgets);
+    await tester.tap(find.text('Continue to payment'));
+    await tester.pumpAndSettle();
+    expect(result, isNotNull);
+    expect(result!.bundleIds, ['b1']);
+    expect(result!.courseIds, isEmpty);
+    expect(result!.total, 9000);
   });
 }

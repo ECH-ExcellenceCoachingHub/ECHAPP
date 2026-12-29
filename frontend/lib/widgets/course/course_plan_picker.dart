@@ -29,19 +29,23 @@ double? _perDay(CoursePlan p) {
 /// The learner chooses how to pay for [course] (weekly, monthly, term…).
 /// [renewing]: they already have access with an end date; the period is added to it.
 /// Returns the chosen plan, or null when cancelled.
-Future<CoursePlan?> showCoursePlanPicker(BuildContext context, Course course, {DateTime? currentEnd}) {
-  final plans = [...course.activePlans]..sort((a, b) => a.price.compareTo(b.price));
+Future<CoursePlan?> showCoursePlanPicker(BuildContext context, Course course, {DateTime? currentEnd}) =>
+    showPlanPicker(context, title: course.title, plans: course.activePlans, currentEnd: currentEnd);
+
+/// Same picker for anything sold with payment options (a course, a course pack).
+Future<CoursePlan?> showPlanPicker(BuildContext context, {required String title, required List<CoursePlan> plans, DateTime? currentEnd}) {
+  final sorted = [...plans]..sort((a, b) => a.price.compareTo(b.price));
   return showModalBottomSheet<CoursePlan>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (ctx) => _PlanSheet(course: course, plans: plans, currentEnd: currentEnd),
+    builder: (ctx) => _PlanSheet(title: title, plans: sorted, currentEnd: currentEnd),
   );
 }
 
 class _PlanSheet extends StatefulWidget {
-  const _PlanSheet({required this.course, required this.plans, this.currentEnd});
-  final Course course;
+  const _PlanSheet({required this.title, required this.plans, this.currentEnd});
+  final String title;
   final List<CoursePlan> plans;
   final DateTime? currentEnd;
 
@@ -73,7 +77,7 @@ class _PlanSheetState extends State<_PlanSheet> {
             Text(
               renewing
                   ? 'Your access ends on ${d(widget.currentEnd!)}. The time you choose is added after that date.'
-                  : widget.course.title,
+                  : widget.title,
               style: TextStyle(color: muted),
             ),
             const SizedBox(height: 14),

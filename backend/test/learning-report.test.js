@@ -36,7 +36,10 @@ function call(handler, req) {
     const res = {
       statusCode: 200,
       status(code) { this.statusCode = code; return this; },
+      headers: {},
       json(payload) { resolve({ status: this.statusCode, body: payload }); return this; },
+      set(k, v) { this.headers[k.toLowerCase()] = v; return this; },
+      send(text) { resolve({ status: this.statusCode, text, headers: this.headers }); return this; },
     };
     Promise.resolve(handler({ params: {}, body: {}, query: {}, get: (h) => headers[h.toLowerCase()], ...req }, res)).catch(reject);
   });
@@ -159,4 +162,46 @@ test('a school admin cannot read another school\'s report', async () => {
   const otherHead = await User.create({ fullName: 'Head', email: 'h@x.rw', password: 'secret123', role: 'school_admin', schoolId: oid() });
   const r = await call(report.list, { user: otherHead, params: { schoolId: String(s.schoolId) } });
   assert.equal(r.status, 403);
+});
+
+test('the report downloads as CSV (one row per student, formulas neutralised)', async () => {
+  const s = await seed();
+  await User.updateOne({ _id: s.other._id }, { fullName: '=HYPERLINK("x")' });
+  await call(enrollmentCtl.recordLearningActivity, { user: s.kid, body: { courseId: String(s.courseId), seconds: 120 } });
+  const r = await call(report.list, { user: s.admin, params: { schoolId: String(s.schoolId) }, query: { format: 'csv' } });
+  assert.equal(r.status, 200);
+  assert.match(r.headers['content-type'], /text\/csv/);
+  assert.match(r.headers['content-disposition'], /Green_Hills_learning_Term_3_2026\.csv/);
+  const lines = r.text.replace(/^\uFEFF/, '').split('\r\n');
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /^Student,Student code,Class/);
+  const amina = lines.find((l) => l.startsWith('Amina K'));
+  assert.ok(amina.includes(',S3 A,'), amina);
+  assert.ok(amina.split(',')[6] === '2', amina); // 120 s = 2 minutes
+  assert.ok(lines.some((l) => l.startsWith('"\'=HYPERLINK(""x"")"')), lines.join('\n'));
+});
+
+test('a class teacher sees the report of their own class only', async () => {
+  const s = await seed();
+  const teacher = await User.create({ fullName: 'Teacher T', email: 't@x.rw', password: 'secret123', role: 'instructor', schoolId: s.schoolId });
+  const otherClass = oid();
+  await mongoose.connection.db.collection('classrooms').insertOne({ _id: otherClass, schoolId: s.schoolId, academicYear: '2026', level: 'S1', stream: 'A', name: 'S1 A', isActive: true });
+  const outsider = await User.create({ fullName: 'Chantal U', role: 'student', schoolId: s.schoolId, classroomId: otherClass, studentCode: 'GHS260003' });
+
+  // Not a class teacher yet: refused.
+  let r = await call(report.list, { user: teacher, params: { schoolId: 'me' } });
+  assert.equal(r.status, 403);
+
+  await mongoose.connection.db.collection('classrooms').updateOne({ _id: s.classId }, { $set: { classTeacherId: teacher._id } });
+  r = await call(report.list, { user: teacher, params: { schoolId: 'me' } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.data.students.map((x) => x.fullName).sort(), ['Amina K', 'Bosco M']);
+  assert.deepEqual(r.body.data.classes.map((c) => c.name), ['S3 A']);
+
+  r = await call(report.list, { user: teacher, params: { schoolId: 'me' }, query: { classId: String(otherClass) } });
+  assert.equal(r.status, 403);
+  r = await call(report.student, { user: teacher, params: { schoolId: 'me', userId: String(outsider._id) } });
+  assert.equal(r.status, 404);
+  r = await call(report.student, { user: teacher, params: { schoolId: 'me', userId: String(s.kid._id) } });
+  assert.equal(r.status, 200);
 });

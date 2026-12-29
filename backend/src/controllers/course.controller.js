@@ -315,6 +315,8 @@ const createCourse = async (req, res) => {
     if (populatedCourse.isPublished) {
       await sendCourseNotifications(populatedCourse);
     }
+    // Learners with a running course pack holding this course get it too.
+    if (populatedCourse.isPublished) require('../services/bundles.service').syncCourse(course._id).catch((e) => console.error('[bundles] course sync failed:', e.message));
 
     sendSuccess(res, transformUrls(populatedCourse), 'Course created successfully', 201);
   } catch (error) {
@@ -393,6 +395,9 @@ const updateCourse = async (req, res) => {
       return sendNotFound(res, 'Course not found');
     }
 
+    // Levels or publication may have changed: course pack holders get the course.
+    if (course.isPublished) require('../services/bundles.service').syncCourse(course).catch((e) => console.error('[bundles] course sync failed:', e.message));
+
     // Trigger notifications if course was just published
     if (!wasPublished && isNowPublished) {
       await sendCourseNotifications(course);
@@ -440,12 +445,9 @@ const updateCourse = async (req, res) => {
           }
         }
         
-        // Check if enrollment should be unenrolled (already expired)
-        const now = new Date();
-        if (newExpirationDate && newExpirationDate < now) {
-          console.log(`Unenrolling student ${enrollment.userId} - access expired on ${newExpirationDate}`);
-          await Enrollment.findByIdAndDelete(enrollment._id);
-        } else if (newExpirationDate) {
+        // An end date already past closes the course but keeps the enrollment
+        // (progress stays; the learner can renew).
+        if (newExpirationDate) {
           console.log(`Updating expiration for student ${enrollment.userId} to ${newExpirationDate}`);
           await Enrollment.findByIdAndUpdate(enrollment._id, {
             accessExpirationDate: newExpirationDate

@@ -1,4 +1,5 @@
 import 'package:excellencecoachinghub/widgets/course/course_plan_picker.dart';
+import 'package:excellencecoachinghub/presentation/screens/courses/course_bundles.dart';
 import 'dart:async';
 
 import 'package:excellencecoachinghub/config/app_theme.dart';
@@ -531,6 +532,8 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
                         _buildPriceSection(course, isDark, textColor, accentColor, l10n),
                         const SizedBox(height: 12),
                         _buildEnrollSection(course, isEnrolledAsync, isDark, accentColor, l10n),
+                        // Packs holding this course (only shown when there are some).
+                        if ((course.price ?? 0) > 0) CourseInBundlesCard(courseId: course.id),
                         const SizedBox(height: 20),
                         if (course.category != null && course.category!['name'] != null)
                           _buildCategoryCard(course, isDark, cardColor, textColor, secondaryTextColor, dividerColor),
