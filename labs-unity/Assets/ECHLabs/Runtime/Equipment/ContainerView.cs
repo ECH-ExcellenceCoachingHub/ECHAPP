@@ -39,10 +39,12 @@ namespace ECHLabs.Runtime.Equipment
 
         /// <summary>Beakers, tubes and dishes can be put on a hot plate, in a water bath, on a balance…</summary>
         public override bool GrabPlacesSomewhere => Type != "reagent_bottle" && Type != "pipette" && Type != "dropper_bottle" && Type != "solid_jar";
+        protected override bool ManagesPosition => true;
 
         public override string ActionLabel(IntentType t)
         {
-            if (t == IntentType.Grab && GrabPlacesSomewhere) return "Place in / on…";
+            if (t == IntentType.Grab && GrabPlacesSomewhere) return "Move / place in or on…";
+            if (t == IntentType.Empty) return "Empty into the sink & rinse";
             if (t == IntentType.Rotate) return Type == "test_tube" ? "Shake" : "Stir / swirl";
             if (t == IntentType.Pour && Type == "solid_jar") return "Add a spatula to…";
             if (t == IntentType.Pour && Type == "dropper_bottle") return "Add drops to…";
@@ -87,10 +89,15 @@ namespace ECHLabs.Runtime.Equipment
             var lr = liquid ? liquid.GetComponent<Renderer>() : null;
             var b = lr ? lr.bounds : EquipmentGeometry.BoundsOf(this);
             go.transform.SetParent(liquid ? liquid.transform : transform, true);
-            go.transform.position = new Vector3(b.center.x, b.min.y + 0.004f, b.center.z);
+            // Bubbles rise from the bottom; steam leaves the surface.
+            go.transform.position = new Vector3(b.center.x, name == "Steam" ? b.max.y : b.min.y + 0.004f, b.center.z);
             go.transform.rotation = Quaternion.Euler(-90, 0, 0);
             var ps = go.AddComponent<ParticleSystem>();
-            var main = ps.main; main.startSize = size; main.startSpeed = speed; main.startLifetime = name == "Steam" ? 1.6f : 0.6f;
+            // Bubbles are a fraction of the vessel's width (fine fizzing in a test tube, bigger in a beaker).
+            if (name == "Bubbles") size = Mathf.Clamp(Mathf.Min(b.extents.x, b.extents.z) * 0.14f, 0.0007f, size);
+            // Steam wisps are about the width of the mouth (not 2 cm puffs over a test tube).
+            if (name == "Steam") size = Mathf.Clamp(Mathf.Min(b.extents.x, b.extents.z) * 1.6f, 0.005f, size);
+            var main = ps.main; main.startSize = name == "Bubbles" ? new ParticleSystem.MinMaxCurve(size * 0.45f, size) : new ParticleSystem.MinMaxCurve(size); main.startSpeed = speed; main.startLifetime = name == "Steam" ? 1.6f : 0.6f;
             main.startColor = color; main.maxParticles = 200; main.simulationSpace = ParticleSystemSimulationSpace.World;
             var shape = ps.shape; shape.shapeType = ParticleSystemShapeType.Cone; shape.angle = 2f; shape.radius = Mathf.Max(0.002f, Mathf.Min(b.extents.x, b.extents.z) * 0.5f); // straight up, inside the liquid
             // Bubbles burst at the surface: lifetime ≈ time to rise through the liquid.
@@ -109,12 +116,13 @@ namespace ECHLabs.Runtime.Equipment
             // What is in the container decides its colour (indicators, precipitates, food tests…).
             if (TryStateColor(out var sc)) liquidColor = Color.Lerp(liquidColor, sc, dt * 4f);
             // Placed on a hot plate / in a water bath / on a balance: that becomes its rest position.
-            var on = Str("placedIn");
-            if (on != shownPlacedIn && !Pouring)
+            // Followed every frame, so it moves with its host (a beaker on a tripod that is carried elsewhere).
+            if (!Pouring)
             {
-                shownPlacedIn = on;
-                var host = FindById(on);
-                rootTarget = host ? host.Attach.position + PlacementOffset(on) - (homePos - homeRoot) : homeRoot;
+                var on = Str("placedIn");
+                var host = on != null ? FindById(on) : null;
+                if (on != shownPlacedIn) { shownPlacedIn = on; if (liquid) liquid.Splash(0.4f); }
+                rootTarget = host && host != this ? SeatIn(host) - (homePos - homeRoot) : TryBenchSpot(out var spot) ? spot : homeRoot;
             }
             if (!Pouring && (transform.position - rootTarget).sqrMagnitude > 1e-8)
             {

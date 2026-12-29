@@ -29,7 +29,9 @@ namespace ECHLabs.Runtime.Equipment
 
         public string EquipmentId { get; private set; }
         public string Type { get; private set; }
-        public string Label { get; private set; }
+        /// <summary>Its name; containers taken empty are named by what is in them now.</summary>
+        public string Label => World != null && EquipmentId != null ? World.WithContents(EquipmentId, baseLabel) : baseLabel;
+        string baseLabel;
         public LabWorld World { get; private set; }
         public IReadOnlyList<IntentType> Intents => intents;
         /// <summary>Commands offered by terminals (scenario init "commands"), shown as big buttons.</summary>
@@ -52,12 +54,12 @@ namespace ECHLabs.Runtime.Equipment
         {
             EquipmentId = spec.Id;
             Type = spec.Type;
-            Label = string.IsNullOrEmpty(spec.Label) ? Catalog.Title(spec.Type) : spec.Label;
+            baseLabel = string.IsNullOrEmpty(spec.Label) ? Catalog.Title(spec.Type) : spec.Label;
             World = world;
             name = $"{spec.Type}:{spec.Id}";
             intents.Clear();
             foreach (var n in intentNames)
-                if (Enum.TryParse<IntentType>(n, out var t) && t != IntentType.Select) intents.Add(t);
+                if (Enum.TryParse<IntentType>(n, out var t) && t != IntentType.Select && !intents.Contains(t)) intents.Add(t);
             commands.Clear();
             if (spec.Init != null && spec.Init.TryGetValue("commands", out var cmds) && cmds is Newtonsoft.Json.Linq.JArray arr)
                 foreach (var c in arr) commands.Add(c.ToString());
@@ -69,7 +71,66 @@ namespace ECHLabs.Runtime.Equipment
             // Re-binding (demo → student's own run) starts from a clean visual state.
             foreach (var c in GetComponentsInChildren<CableRenderer>()) c.ConnectTo(null);
             highlightTarget = 0;
+            // Size and inner bottom (things put into a beaker stand on its base, not float at the rim).
+            var b = EquipmentGeometry.BoundsOf(this);
+            Footprint = Mathf.Max(b.size.x, b.size.z);
+            innerBottomLocal = transform.InverseTransformPoint(new Vector3(b.center.x, b.min.y + 0.006f, b.center.z));
             OnBound(spec);
+            // Everything that is not fixed in the room can be moved anywhere: things that are already
+            // "picked up and placed" by Grab get a bench spot that way; the rest get their own Move.
+            if (CanMove && !(GrabPlacesSomewhere && intents.Contains(IntentType.Grab)) && !intents.Contains(IntentType.Move)) intents.Add(IntentType.Move);
+            if (world.Mixtures.ContainsKey(spec.Id) && spec.Type != "burette" && (this is ContainerView || this is FlaskView) && !intents.Contains(IntentType.Empty)) intents.Add(IntentType.Empty);
+        }
+
+        /// <summary>Widest horizontal size (m) when it was set out.</summary>
+        public float Footprint { get; private set; }
+        Vector3 innerBottomLocal;
+
+        static readonly HashSet<string> FixedTypes = new HashSet<string>
+        {
+            "store_cupboard", "burette", "retort_stand", "white_tile", "workstation", "firewall", "server_rack", "network_switch", "wall_display", "sink", "fume_cupboard",
+        };
+
+        /// <summary>Can the student carry it somewhere else (not fixed to the room, the stand or the bed)?</summary>
+        public virtual bool CanMove
+        {
+            get
+            {
+                if (FixedTypes.Contains(Type)) return false;
+                var it = Inventory.Get(Type);
+                return it == null || (it.Arch != "patient" && it.Arch != "store" && it.Arch != "wearable" && it.Place != "bed");
+            }
+        }
+
+        /// <summary>Is the action worth offering right now (no "Empty" on an empty beaker)?</summary>
+        public virtual bool IsAvailable(IntentType t)
+        {
+            if (t == IntentType.Empty) { var m = World?.MixtureOf(EquipmentId); return m != null && (m.LiquidMl > 1e-4 || m.VolumeMl > 1e-4); }
+            return true;
+        }
+
+        /// <summary>Views that place themselves (containers, flasks, generic items) handle bench spots and hosts.</summary>
+        protected virtual bool ManagesPosition => false;
+
+        /// <summary>The spot of the bench the student moved it to (state "at"), if any.</summary>
+        public bool TryBenchSpot(out Vector3 spot)
+        {
+            spot = default;
+            if (!LabWorld.TryParseSpot(Str("at"), out var x, out var y, out var z)) return false;
+            spot = new Vector3((float)x, (float)y, (float)z);
+            return true;
+        }
+
+        /// <summary>
+        /// Where this item rests in / on a host: on the base inside a container it fits in (a tube in a
+        /// beaker, a block in a cylinder), else on the host's attach point (a tripod, a hot plate, a rack).
+        /// </summary>
+        protected Vector3 SeatIn(EquipmentView host, string key = "placedIn")
+        {
+            var offset = PlacementOffset(host.EquipmentId, key);
+            bool inside = (host is ContainerView || host is FlaskView) && Footprint > 0 && host.Footprint > 0 && Footprint < host.Footprint * 0.85f;
+            if (!inside) return host.Attach.position + offset;
+            return host.transform.TransformPoint(host.innerBottomLocal) + offset * Mathf.Clamp01(host.Footprint / 0.12f) * 0.5f;
         }
 
         protected virtual void OnBound(EquipmentSpec spec) { }
@@ -82,6 +143,11 @@ namespace ECHLabs.Runtime.Equipment
                 highlight = Mathf.MoveTowards(highlight, highlightTarget, dt * 6f);
                 ApplyHighlight();
             }
+            if (ManagesPosition || World == null) return;
+            // Instruments, meters, burners…: put in / on something, or moved to a spot of the bench.
+            var host = FindById(Str("placedIn"));
+            if (host && host != this) transform.position = Vector3.Lerp(transform.position, SeatIn(host), Mathf.Min(1f, dt * 7f));
+            else if (TryBenchSpot(out var spot)) transform.position = Vector3.Lerp(transform.position, spot, Mathf.Min(1f, dt * 7f));
         }
 
         public void SetHighlight(bool on) => highlightTarget = on ? 1f : 0f;
@@ -101,7 +167,7 @@ namespace ECHLabs.Runtime.Equipment
         }
 
         /// <summary>Does this action need a second object (pour INTO, connect TO, place ONTO)?</summary>
-        public virtual bool NeedsReceiver(IntentType t) => t == IntentType.Pour || t == IntentType.Connect;
+        public virtual bool NeedsReceiver(IntentType t) => (t == IntentType.Pour && Inventory.KindOf(Type) != "germination") || t == IntentType.Connect;
 
         /// <summary>Grab = put on / pick up immediately, or pick up then choose where to place it.</summary>
         public virtual bool GrabPlacesSomewhere => false;
@@ -140,12 +206,14 @@ namespace ECHLabs.Runtime.Equipment
             {
                 case IntentType.Grab: return GrabPlacesSomewhere ? "Pick up" : "Use";
                 case IntentType.Release: return "Release";
-                case IntentType.Pour: return "Pour";
+                case IntentType.Pour: return Inventory.KindOf(Type) == "germination" ? "Water the seeds" : "Pour into…";
                 case IntentType.Rotate: return "Adjust";
                 case IntentType.Inspect: return "Look closer";
                 case IntentType.Toggle: return "Switch on/off";
                 case IntentType.Connect: return "Connect";
                 case IntentType.Type: return "Run a command";
+                case IntentType.Move: return "Move / put in or on…";
+                case IntentType.Empty: return "Empty & rinse";
             }
             return t.ToString();
         }

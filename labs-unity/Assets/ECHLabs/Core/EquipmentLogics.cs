@@ -105,7 +105,14 @@ namespace ECHLabs.Core
         }
         public override bool Apply(Intent i, LabWorld w)
         {
-            if (i.Type == IntentType.Grab && i.Into != null) { w.Set(Id, "placedIn", i.Into); return true; }
+            if (i.Type == IntentType.Grab)
+            {
+                // Put in / on something, or (no receiver) lifted off it back onto the bench.
+                if (i.Into == null && w.Str(Id, "placedIn") == null) return base.Apply(i, w);
+                w.Set(Id, "placedIn", i.Into);
+                if (i.Into != null) w.Emit("place", Id, $"{w.Label(Id)} placed in/on the {w.Label(i.Into)}.");
+                return true;
+            }
             if (i.Type == IntentType.Rotate) { var mx = w.MixtureOf(Id); if (mx != null) { mx.Shaken = true; mx.Equilibrate(); Materials.Sync(w, Id); } w.Set(Id, "swirled", true); return true; }
             if (i.Type != IntentType.Pour) return base.Apply(i, w);
             var m = w.MixtureOf(Id);
@@ -128,7 +135,8 @@ namespace ECHLabs.Core
         public void Receive(LabWorld w, string solution, double conc, double volumeMl)
         {
             // The liquid itself already arrived through LabWorld.Transfer (mixtures); keep legacy keys.
-            if (w.Str(Id, "solution") == null) { w.Set(Id, "solution", solution); w.Set(Id, "conc", conc); }
+            if (w.Str(Id, "solution") == null) w.Set(Id, "conc", conc);
+            w.NoteContents(Id, solution);
             w.Set(Id, "filled", true);
             Materials.Sync(w, Id);
         }

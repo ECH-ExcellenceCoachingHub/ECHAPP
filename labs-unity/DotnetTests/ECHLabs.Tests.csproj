@@ -16,6 +16,7 @@
     <Compile Include="../Assets/ECHLabs/Core/**/*.cs" LinkBase="Core" />
     <None Include="../../backend/src/services/labs/scenarios/*.json" LinkBase="scenarios" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../backend/src/services/labs/catalog.json" Link="catalog.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="custom-experiment-move-empty.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />

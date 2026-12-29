@@ -424,6 +424,21 @@ const KIT = {
 
 // Everything else in the store cupboards: settings, actions and readings by archetype.
 for (const it of inventory.ITEMS) KIT[it.type] = inventory.kitEntry(it);
+// The original glassware can go everywhere store glassware can (racks, tripods, baths, into a beaker of
+// hot water…) and can be emptied and rinsed.
+for (const type of ['beaker', 'test_tube', 'conical_flask', 'measuring_cylinder', 'evaporating_dish']) {
+  const k = KIT[type];
+  for (const a of k.actions) if (a.intent === 'Grab' && Array.isArray(a.into)) a.into = [...new Set([...a.into, ...inventory.PLACE_VESSEL])].filter((t) => t !== type);
+  if (!k.actions.some((a) => a.intent === 'Empty')) k.actions.push({ ...inventory.EMPTY_ACTION });
+}
+// Pouring and adding from the original bottles, jars, droppers and glassware reaches store glassware too
+// (a 100 mL beaker, a boiling tube, a crucible…), not only the original five containers.
+for (const k of Object.values(KIT)) {
+  for (const a of k.actions || []) {
+    if (a.intent !== 'Pour' || !Array.isArray(a.into) || !a.into.some((t) => ['beaker', 'test_tube', 'conical_flask'].includes(t))) continue;
+    a.into = [...new Set([...a.into, ...inventory.VESSELS])];
+  }
+}
 KIT.store_cupboard = { place: 'store', max: 1, params: [], actions: [{ key: 'open', label: 'Open the cupboard', intent: 'Select', text: 'Open the store cupboard and take out what you need.' }] };
 
 const bench = (...ids) => ids.flatMap((b) => [`${b}.center`, `${b}.left`, `${b}.right`]);

@@ -25,6 +25,14 @@ for (const [type, meta] of Object.entries(inv.EXISTING)) {
   Object.assign(e, { section: meta.section, labs: meta.labs, desc: meta.desc, place: ['goggles', 'labcoat', 'gloves'].includes(type) ? 'ppe' : 'bench' });
 }
 
+// Actions every lab build understands. Move (carry anything anywhere) and Empty (tip a container into
+// the sink and rinse it) arrived with Labs 1.7.8; glassware with simulated contents can be emptied.
+for (const i of ['Move', 'Empty']) if (!catalog.intents.includes(i)) catalog.intents.push(i);
+for (const type of ['beaker', 'test_tube', 'conical_flask', 'measuring_cylinder', 'evaporating_dish']) {
+  const e = catalog.equipment[type];
+  if (e && !e.intents.includes('Empty')) e.intents.push('Empty');
+}
+
 // Remove stale generated entries (anything with an archetype that is no longer stocked).
 for (const [type, e] of Object.entries(catalog.equipment)) if (e.arch && !inv.BY_TYPE.has(type) && type !== 'store_cupboard') delete catalog.equipment[type];
 for (const it of inv.ITEMS) catalog.equipment[it.type] = inv.catalogEntry(it);

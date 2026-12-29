@@ -6,6 +6,9 @@ namespace ECHLabs.Runtime.Equipment
     /// <summary>Goggles / lab coat / gloves: hidden from the rack once worn (shown as a HUD badge instead).</summary>
     public sealed class WearableView : EquipmentView
     {
+        // Set up where it is (stand, ramp, optical bench, worn): not carried elsewhere.
+        public override bool CanMove => false;
+        protected override bool ManagesPosition => true;
         public GameObject visual;
         public override string ActionLabel(IntentType t) => t == IntentType.Grab ? (Bool("worn") ? "Wearing" : "Put on") : t == IntentType.Release ? "Take off" : base.ActionLabel(t);
 

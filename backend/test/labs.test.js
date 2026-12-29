@@ -558,3 +558,26 @@ test('HTTP: a student builds, runs, shares and deletes their own experiment', as
   assert.equal((await api('DELETE', `/projects/${copy.body.data.id}`, { token: t2 })).status, 200);
   assert.equal((await api('GET', '/projects', { token: t2 })).body.data.length, 0);
 });
+
+test('builder: glassware goes into other containers, pours reach store glassware and burettes, and can be emptied', () => {
+  const projects = require('../src/services/labs/project.service');
+  const out = projects.compileProject({
+    title: 'Warming a tube in hot water', environment: 'ChemLab',
+    equipment: [
+      { id: 'b', type: 'beaker', init: { solution: 'water', volume: 150, temperature: 80 } }, { id: 't', type: 'test_tube', init: { solution: 'water', volume: 10 } },
+      { id: 'b2', type: 'beaker_100' }, { id: 'bur', type: 'burette' }, { id: 'jar', type: 'solid_jar' },
+    ],
+    steps: [
+      { kind: 'action', target: 't', action: 'place', into: 'b' },
+      { kind: 'action', target: 'b', action: 'pour', into: 'b2' },
+      { kind: 'action', target: 'b2', action: 'pour', into: 'bur' },
+      { kind: 'action', target: 'jar', action: 'add', into: 'b2' },
+      { kind: 'action', target: 'b2', action: 'empty' },
+    ],
+  });
+  assert.ok(out.ok, JSON.stringify(out.errors));
+  assert.deepEqual(out.scenario.steps[0].expect, { intent: 'Grab', target: 't', into: 'b' });
+  assert.deepEqual(out.scenario.steps[4].expect, { intent: 'Empty', target: 'b2' });
+  assert.equal(out.scenario.steps[4].until, 'b2.volumeMl == 0');
+  assert.ok(catalog.intents.includes('Move') && catalog.intents.includes('Empty'));
+});

@@ -9,6 +9,9 @@ namespace ECHLabs.Runtime.Equipment
     /// </summary>
     public sealed class BuretteView : EquipmentView
     {
+        // Set up where it is (stand, ramp, optical bench, worn): not carried elsewhere.
+        public override bool CanMove => false;
+        protected override bool ManagesPosition => true;
         public LiquidVolume liquid;
         public Transform stopcock;
         public ParticleSystem drips;

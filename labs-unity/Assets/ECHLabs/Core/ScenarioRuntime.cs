@@ -48,12 +48,14 @@ namespace ECHLabs.Core
         public event Action<SafetySlip> SafetySlip;
         public ScoreBreakdown LiveScore => Scoring.Score(Def, Progress);
 
+        int worldEvents;
+
         public ScenarioRuntime(ScenarioDefinition def, LabWorld world, string clientId = null)
         {
             Def = def;
             World = world;
             Progress = new AttemptProgress { ClientId = clientId ?? Guid.NewGuid().ToString(), ScenarioId = def.Id };
-            world.OnEvent += e => Log("event", Current?.Id, new Dictionary<string, object> { { "type", e.Type }, { "source", e.Source } });
+            world.OnEvent += e => { worldEvents++; Log("event", Current?.Id, new Dictionary<string, object> { { "type", e.Type }, { "source", e.Source } }); };
             if (def.IsFree)
             {
                 // Labs made before the cupboard existed get one.
@@ -203,15 +205,18 @@ namespace ECHLabs.Core
 
         // ─── Student actions ─────────────────────────────────────────────────
 
-        static readonly HashSet<IntentType> Consequential = new HashSet<IntentType> { IntentType.Pour, IntentType.Rotate, IntentType.Toggle, IntentType.Connect, IntentType.Release, IntentType.Type };
+        static readonly HashSet<IntentType> Consequential = new HashSet<IntentType> { IntentType.Pour, IntentType.Rotate, IntentType.Toggle, IntentType.Connect, IntentType.Release, IntentType.Type, IntentType.Empty };
 
         public Feedback Handle(Intent intent)
         {
             if (IsComplete) return Emit(FeedbackKind.Ok, null);
+            int eventsBefore = worldEvents;
             bool possible = World.Apply(intent);
             Log("intent", Current?.Id, new Dictionary<string, object> { { "i", intent.ToString() } });
             var step = Current;
-            if (step == null) return Emit(FeedbackKind.Ok, null);
+            // Open lab: no steps, but an action that did nothing is still reported as failed (no pour or
+            // placing animation plays). The world usually said why ("This container is empty.").
+            if (step == null) return possible ? Emit(FeedbackKind.Ok, null) : Emit(FeedbackKind.Impossible, worldEvents != eventsBefore ? null : "That didn't work — nothing happened.");
 
             if (step.Kind == StepKind.Action && step.Expect != null && Matches(step.Expect, intent))
             {
@@ -237,7 +242,10 @@ namespace ECHLabs.Core
 
         static bool Matches(ExpectSpec e, Intent i)
         {
-            if (!string.Equals(e.Intent, i.Type.ToString(), StringComparison.Ordinal)) return false;
+            // "Place the block on the balance" is done the same whether it is picked up and placed (Grab)
+            // or carried there with Move (items whose Grab means something else).
+            bool placing = i.Type == IntentType.Move && e.Intent == nameof(IntentType.Grab) && e.Into != null;
+            if (!placing && !string.Equals(e.Intent, i.Type.ToString(), StringComparison.Ordinal)) return false;
             if (e.Target != i.Target) return false;
             if (e.Into != null && e.Into != i.Into) return false;
             if (e.Value != null && (!i.Value.HasValue || !e.Value.Contains(i.Value.Value))) return false;

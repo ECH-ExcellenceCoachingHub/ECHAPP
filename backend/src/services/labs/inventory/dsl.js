@@ -28,7 +28,7 @@ const opts = (...pairs) => pairs.map((p) => (Array.isArray(p) ? o(p[0], p[1]) : 
 const MIX_STATE = ['volumeMl', 'pH', 'temperatureC', 'colour', 'cloudiness', 'precipitate', 'gas', 'fizzing', 'gasVolumeMl', 'observation', 'crossHidden', 'starch', 'massG', 'placedIn', 'swirled', 'poured', 'filled', 'conductivity', 'absorbance'];
 
 const ARCH = {
-  vessel: { intents: ['Select', 'Grab', 'Pour', 'Rotate', 'Inspect'], state: MIX_STATE, init: ['solution', 'conc', 'volume', 'temperature'] },
+  vessel: { intents: ['Select', 'Grab', 'Pour', 'Rotate', 'Inspect', 'Empty'], state: MIX_STATE, init: ['solution', 'conc', 'volume', 'temperature'] },
   tool: { intents: ['Select', 'Grab', 'Release', 'Inspect'], state: ['placedIn', 'held', 'observation'], init: [] },
   support: { intents: ['Select', 'Grab', 'Release', 'Inspect'], state: ['placedIn', 'held'], init: [] },
   heater: { intents: ['Select', 'Toggle', 'Rotate', 'Inspect'], state: ['on', 'lit', 'powerW', 'energyJ', 'surfaceC', 'display'], init: ['powerW'] },

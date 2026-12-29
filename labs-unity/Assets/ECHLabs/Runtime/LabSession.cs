@@ -182,6 +182,7 @@ namespace ECHLabs.Runtime
             CapturePoses();
             HookRuntimeEvents();
             interaction.Init(i => Runtime.Handle(i), () => Runtime.Current, hud, views);
+            if (!popHooked) { popHooked = true; interaction.Performed += OnPerformedFx; }
             hud.SetLab(def);
             if (Runtime.IsFree) hud.SetOpenLab(def, Runtime.Open, TakeFromStore, PutBack, BenchItems);
             SetupPresentation(def);
@@ -388,7 +389,9 @@ namespace ECHLabs.Runtime
             // Scales (burette, rule) are read at eye level, without parallax; meters from slightly above.
             bool eyeLevel = measuring && !(v is InstrumentView);
             float dist = measuring ? (eyeLevel ? v.inspectDistance : v.inspectDistance * 1.5f) : -1f;
-            if (rig != null && !rig.WorldSpaceUI) director.FocusOn(v.SettledFocusPosition, dist, eyeLevel, -v.transform.forward);
+            // Instruments face the student; small things that get moved around (probes, tubes) are seen from where we stand.
+            Vector3? front = v is Equipment.GenericView || v is Equipment.ContainerView ? (Vector3?)null : -v.transform.forward;
+            if (rig != null && !rig.WorldSpaceUI) director.FocusOn(v.SettledFocusPosition, dist, eyeLevel, front);
             else if (rig is XRRig xr)
             {
                 var toCam = Vector3.ProjectOnPlane(xr.Camera.transform.position - v.FocusPosition, Vector3.up);
@@ -460,6 +463,29 @@ namespace ECHLabs.Runtime
             if (spec == null) graphFeed = null;
             BuildStations(def);
             if (!demo) { demo = gameObject.AddComponent<DemoDirector>(); demo.session = this; }
+        }
+
+        bool popHooked;
+
+        /// <summary>A lit splint meeting hydrogen: a squeaky pop and a small flash at the mouth of the tube.</summary>
+        void OnPerformedFx(Intent intent, EquipmentView src, EquipmentView receiver, Feedback fb)
+        {
+            if (intent.Type != IntentType.Grab || src == null || receiver == null || src.Type != "splint" || src.World == null) return;
+            var result = src.World.Str(src.EquipmentId, "result") ?? "";
+            if (result.Contains("pop")) StartCoroutine(PopFlash(EquipmentGeometry.Mouth(receiver) + Vector3.up * 0.01f));
+        }
+
+        IEnumerator PopFlash(Vector3 at)
+        {
+            yield return new WaitForSeconds(0.9f); // the splint reaches the mouth
+            fx?.Play("pop", at, 1f, 0.05f);
+            var go = new GameObject("PopFlash");
+            go.transform.position = at;
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point; l.color = new Color(1f, 0.75f, 0.45f); l.range = 0.6f; l.intensity = 6f;
+            float t = 0;
+            while (t < 0.25f) { t += Time.deltaTime; l.intensity = Mathf.Lerp(6f, 0f, t / 0.25f); yield return null; }
+            Destroy(go);
         }
 
         bool AnyWorn(string type)

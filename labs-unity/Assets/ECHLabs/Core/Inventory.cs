@@ -132,6 +132,14 @@ namespace ECHLabs.Core
         public static IReadOnlyList<string> Store(string environment) => environment != null && stores.TryGetValue(environment, out var s) ? s : (IReadOnlyList<string>)Array.Empty<string>();
         public static bool HasStore(string environment) => Store(environment).Count > 0;
 
+        /// <summary>
+        /// Archetypes whose Grab is an action in its own right (switch on, rub hands, touch the part), not
+        /// "pick up and place in / on…". They are moved with the separate Move action.
+        /// </summary>
+        public static bool GrabIsUse(string arch)
+            => arch == "device" || arch == "heater" || arch == "bath" || arch == "balance" || arch == "patient" || arch == "store"
+            || arch == "wearable" || arch == "hygiene" || arch == "component";
+
         public static string Title(string type) => Get(type)?.Title ?? type?.Replace('_', ' ');
 
         /// <summary>Slots of a room, as listed in the catalog.</summary>

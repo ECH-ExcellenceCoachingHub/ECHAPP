@@ -113,6 +113,15 @@ namespace ECHLabs.Core
                 double? bath = null;
                 bool fanned = false;
                 string on = w.Str(id, "placedIn");
+                // Standing in the liquid of another container (a test tube in a beaker of hot water, a flask in
+                // ice water): the liquid around it is its bath; the heat reaches it through that liquid only.
+                var around = on != null ? w.MixtureOf(on) : null;
+                if (around != null && around.LiquidMl > 1 && m.LiquidMl > 0)
+                {
+                    bath = around.TemperatureC;
+                    coupling = 0.05;
+                    on = null;
+                }
                 if (on != null)
                 {
                     var heater = w.Spec(on)?.Type;
@@ -254,6 +263,23 @@ namespace ECHLabs.Core
             return cap > 0 ? cap * 1.15 : 0;
         }
 
+        /// <summary>
+        /// Can <paramref name="from"/> be poured / added / drawn into <paramref name="into"/> at all? Used before
+        /// anything moves, so a wrong target is refused with a message instead of spilling on the bench.
+        /// </summary>
+        public static bool CanPourInto(LabWorld w, string from, string into)
+        {
+            if (from == null || into == null || from == into || w.Spec(into) == null) return false;
+            w.Logic.TryGetValue(from, out var src);
+            w.Logic.TryGetValue(into, out var dst);
+            if (src is MedicineLogic) return dst is SyringeLogic;
+            if (src is SolidJarLogic || src is DropperBottleLogic) return w.MixtureOf(into) != null;
+            if (src is DropperLogic) return w.MixtureOf(into) != null || w.Spec(into).Type == "slide" || dst is FlaskLogic;
+            if (src is CultureLogic) return dst is CultureLogic || w.MixtureOf(into) != null;
+            if (src is ContainerLogic || src is FlaskLogic || w.MixtureOf(from) != null) return dst is ILiquidReceiver || w.MixtureOf(into) != null;
+            return true; // anything else decides for itself
+        }
+
         static double NiceStep(double max) => max <= 2 ? 0.05 : max <= 12 ? 0.1 : max <= 60 ? 0.5 : 1;
 
         /// <summary>
@@ -359,6 +385,7 @@ namespace ECHLabs.Core
             string substance = w.Str(Id, "substance") ?? "NaCl_s";
             double g = i.Value ?? DefaultGrams(substance);
             m.AddRecipe(substance, 0, g, solidAmount: true);
+            if (w.Spec(i.Into)?.Type != "conical_flask") w.NoteContents(i.Into, substance);
             w.Set(Id, "usedG", w.Num(Id, "usedG") + g);
             w.Set(Id, "poured", true);
             Materials.Sync(w, i.Into);
@@ -509,6 +536,15 @@ namespace ECHLabs.Core
             return m;
         }
 
+        /// <summary>Mass of everything resting in / on an item on the pan (a block in a beaker, tubes in a rack).</summary>
+        static double Contents(LabWorld w, string id, int depth)
+        {
+            if (depth > 8) return 0;
+            double g = 0;
+            foreach (var e in w.Definition.Equipment) if (e.Id != id && w.Str(e.Id, "placedIn") == id) g += MassOf(w, e.Id) + Contents(w, e.Id, depth + 1);
+            return g;
+        }
+
         public override bool Apply(Intent i, LabWorld w)
         {
             if (i.Type == IntentType.Toggle || i.Type == IntentType.Select) { w.Set(Id, "tare", w.Num(Id, "grossG")); w.Emit("info", Id, "Balance zeroed (tare)."); return true; }
@@ -517,7 +553,7 @@ namespace ECHLabs.Core
         public override void Tick(double dt, LabWorld w)
         {
             double gross = 0;
-            foreach (var e in w.Definition.Equipment) if (w.Str(e.Id, "placedIn") == Id) gross += MassOf(w, e.Id);
+            foreach (var e in w.Definition.Equipment) if (w.Str(e.Id, "placedIn") == Id) gross += MassOf(w, e.Id) + Contents(w, e.Id, 0);
             w.Set(Id, "grossG", gross);
             w.Set(Id, "reading", Math.Round(gross - w.Num(Id, "tare"), decimals));
             w.Set(Id, "display", (gross - w.Num(Id, "tare")).ToString("F" + decimals, CultureInfo.InvariantCulture) + " g");

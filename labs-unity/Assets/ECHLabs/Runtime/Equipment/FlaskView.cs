@@ -29,7 +29,8 @@ namespace ECHLabs.Runtime.Equipment
         public void Swirl() { swirlBoost = 1.7f; if (liquid) liquid.Splash(0.8f); }
 
         public override bool GrabPlacesSomewhere => true;
-        public override string ActionLabel(IntentType t) => t == IntentType.Grab ? "Pick up & place" : t == IntentType.Rotate ? "Swirl" : base.ActionLabel(t);
+        protected override bool ManagesPosition => true;
+        public override string ActionLabel(IntentType t) => t == IntentType.Grab ? "Move / place in or on…" : t == IntentType.Rotate ? "Swirl" : t == IntentType.Empty ? "Empty into the sink & rinse" : base.ActionLabel(t);
 
         protected override void OnBound(EquipmentSpec spec)
         {
@@ -77,7 +78,7 @@ namespace ECHLabs.Runtime.Equipment
             if (under != wasUnder) { wasUnder = under; if (liquid) liquid.Splash(0.6f); }
             if (under && placedOn == null) placedOn = FindTileAnchor();
             var host = !under ? FindById(Str("placedIn")) : null;
-            Vector3 targetPos = under && placedOn ? placedOn.position : host ? host.Attach.position : restPosition;
+            Vector3 targetPos = under && placedOn ? placedOn.position : host && host != this ? SeatIn(host) : TryBenchSpot(out var spot) ? spot : restPosition;
 
             // Gentle swirl while base flows in: a bounded wobble around the upright pose (never accumulates).
             swirlBoost = Mathf.Max(0, swirlBoost - dt);

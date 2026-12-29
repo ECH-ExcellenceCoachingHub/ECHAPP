@@ -1,0 +1,190 @@
+{
+ "id": "my-warming-a-tube-in-hot-water",
+ "version": 1,
+ "title": "Warming a tube in hot water",
+ "summary": "My own experiment in the Chemistry Wet Lab.",
+ "subject": "chemistry",
+ "level": "secondary",
+ "environment": "ChemLab",
+ "mode": "guided",
+ "difficulty": 2,
+ "tags": [
+  "my experiment"
+ ],
+ "durationMin": 14,
+ "objectives": [
+  "Investigate: Warming a tube in hot water"
+ ],
+ "equipment": [
+  {
+   "id": "b",
+   "type": "beaker",
+   "init": {
+    "solution": "water",
+    "conc": 0.1,
+    "volume": 150,
+    "temperature": 80
+   },
+   "slot": "benchA.left"
+  },
+  {
+   "id": "t",
+   "type": "test_tube",
+   "init": {
+    "solution": "water",
+    "conc": 0.1,
+    "volume": 10,
+    "temperature": 20
+   },
+   "slot": "benchA.left"
+  },
+  {
+   "id": "b2",
+   "type": "beaker_100",
+   "init": {
+    "solution": "empty",
+    "conc": 0.1,
+    "volume": 40,
+    "temperature": 20
+   },
+   "slot": "benchA.left"
+  },
+  {
+   "id": "bur",
+   "type": "burette",
+   "init": {
+    "solution": "NaOH",
+    "conc": 0.1,
+    "volume": 50
+   },
+   "slot": "benchA.center"
+  },
+  {
+   "id": "th",
+   "type": "thermometer",
+   "init": {},
+   "slot": "benchA.left"
+  },
+  {
+   "id": "store",
+   "type": "store_cupboard",
+   "init": {},
+   "slot": "store.cupboard"
+  }
+ ],
+ "variables": {},
+ "steps": [
+  {
+   "id": "s1",
+   "instruction": "Place the Test tube in/on the Beaker.",
+   "hints": [],
+   "points": 10,
+   "kind": "action",
+   "title": "Place in / on",
+   "focus": "t",
+   "expect": {
+    "intent": "Grab",
+    "target": "t",
+    "into": "b"
+   },
+   "until": "t.placedIn == 'b'"
+  },
+  {
+   "id": "s2",
+   "instruction": "Put the thermometer into the Test tube.",
+   "hints": [],
+   "points": 10,
+   "kind": "action",
+   "title": "Put into",
+   "focus": "th",
+   "expect": {
+    "intent": "Connect",
+    "target": "th",
+    "into": "t"
+   },
+   "until": "th.in == 't'"
+  },
+  {
+   "id": "s3",
+   "instruction": "Place the Beaker in/on the Beaker.",
+   "hints": [],
+   "points": 10,
+   "kind": "action",
+   "title": "Place in / on",
+   "focus": "b2",
+   "expect": {
+    "intent": "Grab",
+    "target": "b2",
+    "into": "b"
+   },
+   "until": "b2.placedIn == 'b'"
+  },
+  {
+   "id": "s4",
+   "instruction": "Pour some of the Beaker into the Beaker.",
+   "hints": [],
+   "points": 10,
+   "kind": "action",
+   "title": "Pour into",
+   "focus": "b",
+   "expect": {
+    "intent": "Pour",
+    "target": "b",
+    "into": "b2"
+   }
+  },
+  {
+   "id": "s5",
+   "instruction": "Pour some of the Beaker into the Burette.",
+   "hints": [],
+   "points": 10,
+   "kind": "action",
+   "title": "Pour into",
+   "focus": "b2",
+   "expect": {
+    "intent": "Pour",
+    "target": "b2",
+    "into": "bur"
+   }
+  },
+  {
+   "id": "s6",
+   "instruction": "Empty the Beaker into the sink and rinse it.",
+   "hints": [],
+   "points": 10,
+   "kind": "action",
+   "title": "Empty & rinse",
+   "focus": "b",
+   "expect": {
+    "intent": "Empty",
+    "target": "b"
+   },
+   "until": "b.volumeMl == 0"
+  },
+  {
+   "id": "s7",
+   "instruction": "Empty the Beaker into the sink and rinse it.",
+   "hints": [],
+   "points": 10,
+   "kind": "action",
+   "title": "Empty & rinse",
+   "focus": "b2",
+   "expect": {
+    "intent": "Empty",
+    "target": "b2"
+   },
+   "until": "b2.volumeMl == 0"
+  }
+ ],
+ "hazards": [],
+ "results": [],
+ "scoring": {
+  "accuracy": 0,
+  "procedure": 100,
+  "safety": 0
+ },
+ "passScore": 60,
+ "xp": 0,
+ "randomize": [],
+ "i18n": {}
+}

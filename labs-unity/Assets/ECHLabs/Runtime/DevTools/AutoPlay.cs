@@ -9,16 +9,21 @@ namespace ECHLabs.Runtime.DevTools
 {
     /// <summary>
     /// End-to-end smoke test inside a real player build:
-    ///   ECHLabs.exe --scenario=chem-titration-hcl-naoh --autoplay=D:\out [--demo]
+    ///   ECHLabs.exe --scenario=chem-titration-hcl-naoh --autoplay=D:\out [--demo] [--watch]
     /// A bot student performs every step through the real runtime (HUD, views, hands, scoring),
     /// saves a screenshot at each step and at the results screen, writes a summary, then quits.
     /// With --demo it first watches the narrated demo (screenshots every few seconds).
+    /// With --watch it works at a pace people can follow (time to read each step, see each result and
+    /// let readings settle), stays on the results screen and hands the lab back instead of quitting.
     /// </summary>
     public sealed class AutoPlay : MonoBehaviour
     {
         public static bool Active { get; private set; }
         public static bool WantsDemo { get; private set; }
         static bool introOnly;
+        static bool watch;
+        /// <summary>A pause: short for tests, long enough to follow in watch mode.</summary>
+        static WaitForSeconds Pause(float fast, float slow) => new WaitForSeconds(watch ? slow : fast);
 
         public string outDir;
         LabSession session;
@@ -30,6 +35,7 @@ namespace ECHLabs.Runtime.DevTools
             var args = Environment.GetCommandLineArgs();
             foreach (var a in args) if (a == "--demo") WantsDemo = true;
             foreach (var a in args) if (a == "--intro-only") { WantsDemo = true; introOnly = true; }
+            foreach (var a in args) if (a == "--watch") watch = true;
             foreach (var a in args)
                 if (a.StartsWith("--autoplay="))
                 {
@@ -57,18 +63,19 @@ namespace ECHLabs.Runtime.DevTools
             }
             while (session.Runtime == null || session.Runtime.Current == null) yield return null;
             var rt = session.Runtime;
-            yield return new WaitForSeconds(2f);
+            yield return Pause(2f, 4f);
             yield return Shot("start");
 
             int guard = 0;
             while (!rt.IsComplete && guard++ < 200)
             {
                 var step = rt.Current;
-                yield return new WaitForSeconds(0.8f);
+                yield return Pause(0.8f, 2.8f); // read the instruction
                 yield return Shot(step.Id);
                 switch (step.Kind)
                 {
                     case StepKind.Measure:
+                        yield return Pause(0f, 3.5f); // look at the scale; let the reading settle
                         rt.SubmitReading(Expr.Number(step.Record.Truth, rt.World));
                         break;
                     case StepKind.Checkpoint:
@@ -83,13 +90,15 @@ namespace ECHLabs.Runtime.DevTools
                         yield return Act(rt, step);
                         break;
                 }
-                yield return null;
+                yield return watch ? Pause(0, 1.2f) : null;
             }
-            yield return new WaitForSeconds(2.5f); // results screen
+            yield return Pause(2.5f, 3f); // results screen
             yield return Shot("results");
             var s = rt.LiveScore;
             File.WriteAllText(Path.Combine(outDir, "summary.txt"),
-                $"scenario={rt.Def.Id}\ncomplete={rt.IsComplete}\ntotal={s.Total}\naccuracy={s.Accuracy}\nprocedure={s.Procedure}\nsafety={s.Safety}\npassed={s.Passed}\nhazards={rt.Progress.HazardsTriggered.Count}\nmistakes={rt.Progress.Mistakes}\nfps={session.quality.AvgFps:0}\ndemo={WantsDemo}\n");
+                $"scenario={rt.Def.Id}\nwatch={watch}\ncomplete={rt.IsComplete}\ntotal={s.Total}\naccuracy={s.Accuracy}\nprocedure={s.Procedure}\nsafety={s.Safety}\npassed={s.Passed}\nhazards={rt.Progress.HazardsTriggered.Count}\nmistakes={rt.Progress.Mistakes}\nfps={session.quality.AvgFps:0}\ndemo={WantsDemo}\n");
+            // Watch mode: the student takes over from here (try again, explore the bench).
+            if (watch) { Active = false; if (session.interaction) session.interaction.enabled = true; yield break; }
             Application.Quit();
         }
 
@@ -100,7 +109,7 @@ namespace ECHLabs.Runtime.DevTools
             if (first != null)
             {
                 session.interaction.PerformScripted(first.Value, rt.Handle);
-                yield return new WaitForSeconds(0.9f);
+                yield return Pause(0.9f, 3.5f); // the hands do it; the result shows
                 yield return Shot(step.Id + "_hands");
             }
             float t = 0;

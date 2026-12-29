@@ -100,6 +100,10 @@ const DISPOSAL = typesOf((i) => i.arch === 'disposal');
 const PUMPS = typesOf((i) => i.sim && (i.sim.kind === 'pump' || i.sim.kind === 'syringe_driver'));
 const SYRINGES = typesOf((i) => i.arch === 'syringe');
 const BOARDS = ['breadboard'];
+/** Where glassware can go: on a heater, bath, balance or support, or into another container (a tube in a beaker of hot water). */
+const PLACE_VESSEL = [...HEAT, ...VESSELS];
+/** Tip the contents into the sink and rinse (Labs 1.7.8+). */
+const EMPTY_ACTION = { key: 'empty', label: 'Empty & rinse', intent: 'Empty', until: '{id}.volumeMl == 0', text: 'Empty the {label} into the sink and rinse it.' };
 const SUPPORTS = ['retort_stand', ...typesOf((i) => i.arch === 'support' || i.arch === 'bath' || i.arch === 'device')];
 
 const DEC_TOL = (d) => (d == null ? 0.5 : Math.max(Math.pow(10, -d), 0.5 * Math.pow(10, -d + 1) / 5));
@@ -138,7 +142,8 @@ function kitEntry(it) {
   const tol = DEC_TOL(it.sim && it.sim.decimals);
   switch (it.arch) {
     case 'vessel':
-      actions.push({ key: 'pour', label: 'Pour into…', intent: 'Pour', into: VESSELS, text: 'Pour some of the {label} into the {intoLabel}.' }, placeOn(HEAT), { key: 'stir', label: 'Stir / swirl', intent: 'Rotate', text: 'Stir the {label}.' }, look);
+      actions.push({ key: 'pour', label: 'Pour into…', intent: 'Pour', into: [...VESSELS, 'burette'], text: 'Pour some of the {label} into the {intoLabel}.' },
+        placeOn(PLACE_VESSEL), { key: 'stir', label: 'Stir / swirl', intent: 'Rotate', text: 'Stir the {label}.' }, EMPTY_ACTION, look);
       if (it.sim && (it.sim.graduated || it.sim.mark)) readings.push(reading('volume', 'Volume (scale)', 'mL', '{id}.reading', it.sim.resolution || 0.5));
       readings.push(reading('temp', 'Temperature of the contents', '°C', '{id}.temperatureC', 0.5));
       break;
@@ -236,4 +241,4 @@ function storeFor(env) {
   return types.sort((a, b) => sectionRank(a.section) - sectionRank(b.section)).map((t) => t.type);
 }
 
-module.exports = { ITEMS, BY_TYPE, EXISTING: general.EXISTING, STORE_ROOMS, SECTION_ORDER, catalogEntry, kitEntry, storeFor, placeOf, paramsOf };
+module.exports = { ITEMS, BY_TYPE, EXISTING: general.EXISTING, STORE_ROOMS, SECTION_ORDER, catalogEntry, kitEntry, storeFor, placeOf, paramsOf, PLACE_VESSEL, EMPTY_ACTION, VESSELS };

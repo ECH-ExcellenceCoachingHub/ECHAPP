@@ -215,6 +215,8 @@ namespace ECHLabs.Runtime.FX
             // Bunsen roar: deep rumbling noise.
             clips["flame"] = Synth("flame", 2f, Filtered(0.04f, (t, x) => x * (0.85f + 0.15f * Mathf.Sin(2 * Mathf.PI * 11f * t)) * 3.2f));
             clips["cloth"] = Synth("cloth", 0.4f, Filtered(0.35f, (t, x) => x * Mathf.Sin(Mathf.PI * t / 0.4f) * (0.6f + 0.4f * Mathf.Sin(2 * Mathf.PI * 18 * t)) * 0.5f));
+            // Hydrogen burning at the mouth of a tube: a short squeaky chirp with a puff.
+            clips["pop"] = Synth("pop", 0.2f, (t, n) => n * Mathf.Exp(-t * 70) * 0.75f + Mathf.Sin(2 * Mathf.PI * (850 * t + 9000 * t * t)) * Mathf.Exp(-t * 22) * 0.55f);
             clips["whoosh"] = Synth("whoosh", 0.45f, Filtered(0.08f, (t, x) => x * Mathf.Sin(Mathf.PI * t / 0.45f) * 1.4f));
             clips["success"] = Synth("success", 0.75f, (t, n) => Bell(t, 1046.5f, 0) + Bell(t, 1318.5f, 0.11f) + Bell(t, 1568f, 0.22f));
             clips["error"] = Synth("error", 0.32f, (t, n) => Soft(t, 233f, 0, 0.13f) + Soft(t, 185f, 0.15f, 0.16f));

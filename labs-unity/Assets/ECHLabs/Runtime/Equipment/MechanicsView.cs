@@ -12,6 +12,9 @@ namespace ECHLabs.Runtime.Equipment
     /// </summary>
     public sealed class MechanicsView : EquipmentView
     {
+        // Set up where it is (stand, ramp, optical bench, worn): not carried elsewhere.
+        public override bool CanMove => false;
+        protected override bool ManagesPosition => true;
         [Header("Spring")] public Transform coil; public Transform hanger; public float coilRestLength = 0.10f;
         [Header("Ramp")] public Transform rampPivot; public Transform trolley; public float rampLength = 1f;
         [Header("Optics")] public Renderer image; public Transform imageScale;

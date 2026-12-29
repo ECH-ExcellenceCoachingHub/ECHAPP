@@ -14,7 +14,8 @@ namespace ECHLabs.Runtime.Equipment
         Quaternion restRot;
         Transform connectedTo;
 
-        public override bool GrabPlacesSomewhere => placesSomewhere;
+        public override bool GrabPlacesSomewhere => placesSomewhere && !Inventory.GrabIsUse(Inventory.ArchOf(Type));
+        protected override bool ManagesPosition => true;
 
         protected override void OnBound(EquipmentSpec spec)
         {
@@ -24,6 +25,30 @@ namespace ECHLabs.Runtime.Equipment
         }
 
         public void ConnectTo(Transform anchor) => connectedTo = anchor;
+
+        float holdUntil = -1;
+        Vector3 holdPos;
+        Quaternion holdRot;
+        Vector3 settled;
+        bool settledKnown;
+
+        /// <summary>
+        /// Held at a point for a moment (a splint at the mouth of a tube, a loop in a flame), then put back.
+        /// A splint is tilted so its glowing end is at the point.
+        /// </summary>
+        public void HoldAt(Vector3 point, float seconds)
+        {
+            holdUntil = Time.time + seconds;
+            if (Type == "splint")
+            {
+                holdRot = restRot * Quaternion.Euler(0, 0, -35f);
+                holdPos = point - holdRot * new Vector3(0.075f, 0.003f, 0);
+            }
+            else { holdRot = restRot; holdPos = point; }
+        }
+
+        /// <summary>The camera aims where it is going, not where it is mid-move.</summary>
+        public override Vector3 SettledFocusPosition => settledKnown ? FocusPosition - transform.position + settled : FocusPosition;
 
         /// <summary>Where this item goes when the state says it is connected / in place.</summary>
         Transform DefaultReceiver()
@@ -62,7 +87,7 @@ namespace ECHLabs.Runtime.Equipment
                 case "switch": if (t == IntentType.Toggle) return Bool("closed") ? "Open (off)" : "Close (on)"; break;
                 case "pondweed": if (t == IntentType.Inspect) return "Count bubbles"; break;
             }
-            if (t == IntentType.Grab && placesSomewhere) return "Place in / on…";
+            if (t == IntentType.Grab && GrabPlacesSomewhere) return "Move / place in or on…";
             return base.ActionLabel(t);
         }
 
@@ -163,6 +188,13 @@ namespace ECHLabs.Runtime.Equipment
                 float k = (float)(Num("lengthMm", 30) / System.Math.Max(Num("startLengthMm", 30), 1));
                 transform.localScale = new Vector3(baseScale.x * Mathf.Sqrt(k), baseScale.y * k, baseScale.z * Mathf.Sqrt(k));
             }
+            if (Time.time < holdUntil)
+            {
+                settled = holdPos; settledKnown = true;
+                transform.position = Vector3.Lerp(transform.position, holdPos, dt * 9f);
+                transform.rotation = Quaternion.Slerp(transform.rotation, holdRot, dt * 9f);
+                return;
+            }
             // Placed in / dipped into / fitted to another piece of equipment (state decides, so resumes and demos agree).
             string host = Str("placedIn") ?? Str("in") ?? Str("from");
             if (host != null)
@@ -173,7 +205,8 @@ namespace ECHLabs.Runtime.Equipment
                     var key = Str("placedIn") != null ? "placedIn" : Str("in") != null ? "in" : "from";
                     // Probes go down into the liquid; a bung sits in the mouth.
                     var dip = key == "in" ? Vector3.down * (Type == "thermometer" ? 0.08f : 0.07f) : key == "from" ? Vector3.down * 0.01f : Vector3.zero;
-                    var p = hv.Attach.position + PlacementOffset(host, key) + dip;
+                    var p = (key == "placedIn" ? SeatIn(hv) : hv.Attach.position + PlacementOffset(host, key)) + dip;
+                    settled = p; settledKnown = true;
                     transform.position = Vector3.Lerp(transform.position, p, dt * 7f);
                     transform.rotation = Quaternion.Slerp(transform.rotation, restRot, dt * 7f);
                     return;
@@ -181,7 +214,10 @@ namespace ECHLabs.Runtime.Equipment
             }
             bool connected = Bool("connected") || Bool("inPlace") || Bool("onStage");
             if (connected && !connectedTo) connectedTo = DefaultReceiver();
-            Vector3 targetPos = connected && connectedTo ? connectedTo.position + BoardOffset(connectedTo) : restPos;
+            // Moved by the student: that spot of the bench is now where it lives.
+            var home = TryBenchSpot(out var spot) ? spot : restPos;
+            Vector3 targetPos = connected && connectedTo ? connectedTo.position + BoardOffset(connectedTo) : home;
+            settled = targetPos; settledKnown = true;
             Quaternion targetRot = connected && connectedTo ? connectedTo.rotation : restRot;
             transform.position = Vector3.Lerp(transform.position, targetPos, dt * 7f);
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, dt * 7f);

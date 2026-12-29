@@ -9,7 +9,9 @@
     "Inspect",
     "Toggle",
     "Connect",
-    "Type"
+    "Type",
+    "Move",
+    "Empty"
   ],
   "models": {
     "chem.titration": {
@@ -1724,7 +1726,8 @@
         "Grab",
         "Inspect",
         "Pour",
-        "Rotate"
+        "Rotate",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -2047,7 +2050,8 @@
         "Grab",
         "Pour",
         "Inspect",
-        "Rotate"
+        "Rotate",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -3048,7 +3052,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -3369,7 +3374,8 @@
         "Select",
         "Grab",
         "Pour",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -3689,7 +3695,8 @@
         "Select",
         "Grab",
         "Pour",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -6634,7 +6641,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -7014,7 +7022,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -7395,7 +7404,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -7775,7 +7785,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -8155,7 +8166,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -8561,7 +8573,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -8966,7 +8979,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -9365,7 +9379,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -9742,7 +9757,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -10117,7 +10133,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -10517,7 +10534,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -10917,7 +10935,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -11304,7 +11323,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -11701,7 +11721,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -12098,7 +12119,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -12495,7 +12517,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -12877,7 +12900,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -13252,7 +13276,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -13655,7 +13680,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -14036,7 +14062,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -14403,7 +14430,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -14797,7 +14825,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -15164,7 +15193,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -15544,7 +15574,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -15925,7 +15956,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -16324,7 +16356,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -16436,7 +16469,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -16803,7 +16837,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -17191,7 +17226,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -17582,7 +17618,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -17964,7 +18001,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -18351,7 +18389,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -18728,7 +18767,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -18820,7 +18860,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -21982,7 +22023,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -44800,7 +44842,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",
@@ -45171,7 +45214,8 @@
         "Grab",
         "Pour",
         "Rotate",
-        "Inspect"
+        "Inspect",
+        "Empty"
       ],
       "state": [
         "volumeMl",

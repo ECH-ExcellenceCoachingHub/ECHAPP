@@ -7,7 +7,12 @@ using System.Linq;
 
 namespace ECHLabs.Core
 {
-    public enum IntentType { Select, Grab, Release, Pour, Rotate, Inspect, Toggle, Connect, Type }
+    /// <summary>
+    /// Move: put anything anywhere — on a spot of the bench (Text = "x,y,z") or in / on another item (Into).
+    /// Empty: tip a container's contents into the sink and rinse it.
+    /// (Appended at the end: saved attempts and the backend store intents by name.)
+    /// </summary>
+    public enum IntentType { Select, Grab, Release, Pour, Rotate, Inspect, Toggle, Connect, Type, Move, Empty }
 
     /// <summary>
     /// Everything a student can do, independent of input device: a mouse click, a tap,
@@ -177,7 +182,41 @@ namespace ECHLabs.Core
         {
             var s = Spec(id);
             if (s == null) return id ?? "";
-            return !string.IsNullOrEmpty(s.Label) ? s.Label : s.Type.Replace('_', ' ');
+            return WithContents(id, !string.IsNullOrEmpty(s.Label) ? s.Label : s.Type.Replace('_', ' '));
+        }
+
+        const string EmptyTag = " — empty";
+
+        /// <summary>
+        /// A container taken "empty" from the store is named by what is in it now ("Test tube — hydrochloric
+        /// acid", "— mixture" once different things are mixed, "— empty" again after it is emptied).
+        /// </summary>
+        public string WithContents(string id, string label)
+        {
+            if (label == null) return null;
+            int k = label.IndexOf(EmptyTag, StringComparison.Ordinal);
+            if (k < 0) return label;
+            var m = MixtureOf(id);
+            if (m == null || m.MassG < 1e-4) return label;
+            var parts = (Str(id, "contents") ?? Str(id, "solution") ?? "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => { var n = ECHLabs.Sim.Chem.NameOf(p) ?? p; n = System.Text.RegularExpressions.Regex.Replace(n, @"\s*\(.*\)$", ""); return n.Length > 1 && char.IsUpper(n[0]) && !char.IsUpper(n[1]) ? char.ToLowerInvariant(n[0]) + n.Substring(1) : n; })
+                .ToList();
+            string what = parts.Count == 0 ? "contents" : parts.Count > 3 ? "mixture" : string.Join(" + ", parts);
+            return label.Substring(0, k) + " — " + what + label.Substring(k + EmptyTag.Length);
+        }
+
+        static bool WaterLike(string s) => s == null || s == "water" || s == "distilled_water" || s == "tap_water" || s == Materials.Empty;
+
+        /// <summary>Notes what went into a container (for its name): water only counts when it is all there is.</summary>
+        public void NoteContents(string id, string added)
+        {
+            if (added == null || added == Materials.Empty) return;
+            var list = (Str(id, "contents") ?? "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            if (WaterLike(added) && list.Count > 0) return;
+            list.RemoveAll(x => WaterLike(x) && !WaterLike(added));
+            if (!list.Contains(added)) list.Add(added);
+            Set(id, "contents", string.Join("|", list));
+            if (Str(id, "solution") == null || WaterLike(Str(id, "solution"))) Set(id, "solution", added);
         }
         public IEnumerable<EquipmentSpec> OfType(string type)
         {
@@ -217,9 +256,99 @@ namespace ECHLabs.Core
         public bool Apply(Intent intent)
         {
             if (intent.Target == null || !Logic.TryGetValue(intent.Target, out var logic)) return false;
-            bool ok = logic.Apply(intent, this);
+            // Nothing can be put inside itself, or inside something that is resting in / on it.
+            if ((intent.Type == IntentType.Grab || intent.Type == IntentType.Move || intent.Type == IntentType.Pour) && intent.Into != null)
+            {
+                if (intent.Into == intent.Target) return false;
+                if ((intent.Type != IntentType.Pour) && Holds(intent.Target, intent.Into))
+                {
+                    Emit("info", intent.Target, $"The {Label(intent.Into)} is in / on the {Label(intent.Target)} — take it off first.");
+                    return false;
+                }
+            }
+            bool ok = intent.Type == IntentType.Move ? Move(intent, logic)
+                    : intent.Type == IntentType.Empty ? EmptyOut(intent.Target, logic)
+                    : logic.Apply(intent, this);
             VariableModels.UpdateAll(this);
             return ok;
+        }
+
+        /// <summary>Is <paramref name="other"/> resting in / on <paramref name="holder"/> (directly or on something that is)?</summary>
+        public bool Holds(string holder, string other)
+        {
+            for (int hop = 0; other != null && hop < 16; hop++)
+            {
+                other = Str(other, "placedIn");
+                if (other == holder) return true;
+            }
+            return false;
+        }
+
+        /// <summary>A spot on a bench or the floor ("x,y,z" in metres), as stored in the "at" state key.</summary>
+        public static bool TryParseSpot(string text, out double x, out double y, out double z)
+        {
+            x = y = z = 0;
+            var p = text?.Split(',');
+            return p != null && p.Length == 3
+                && double.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x)
+                && double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y)
+                && double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z)
+                && !double.IsNaN(x + y + z) && !double.IsInfinity(x + y + z);
+        }
+
+        /// <summary>
+        /// Moves an item: onto a spot of the bench (it is lifted out of / off whatever held it, probes are
+        /// taken out, parts are unplugged), or into / onto another item. Whatever rests on it goes with it.
+        /// </summary>
+        bool Move(Intent i, IEquipmentLogic logic)
+        {
+            string id = i.Target;
+            if (i.Into != null)
+            {
+                if (!Equipment.ContainsKey(i.Into)) return false;
+                Set(id, "placedIn", i.Into);
+                if (Logic.TryGetValue(i.Into, out var host) && host is DisposalLogic bin) bin.Receive(this, id);
+                Emit("place", id, $"{Label(id)} put in / on the {Label(i.Into)}.");
+                return true;
+            }
+            if (!TryParseSpot(i.Text, out _, out _, out _)) return false;
+            // Take it off / out of what holds it, the way its own logic does (flask off the tile, paper out…).
+            if (Str(id, "placedIn") != null)
+            {
+                if (logic is ContainerLogic || logic is FlaskLogic || logic is PlaceableLogic) logic.Apply(Intent.Of(IntentType.Grab, id), this);
+                Set(id, "placedIn", null);
+            }
+            if (Str(id, "in") != null) logic.Apply(Intent.Of(IntentType.Release, id), this);
+            if (Bool(id, "connected") || Bool(id, "inPlace") || Bool(id, "onStage"))
+            {
+                logic.Apply(Intent.Of(IntentType.Release, id), this);
+                if (Bool(id, "connected") || Bool(id, "inPlace") || Bool(id, "onStage"))
+                {
+                    Emit("info", id, $"Disconnect the {Label(id)} first.");
+                    return false;
+                }
+            }
+            Set(id, "at", i.Text);
+            return true;
+        }
+
+        /// <summary>Tips the contents into the sink and rinses the container with distilled water.</summary>
+        bool EmptyOut(string id, IEquipmentLogic logic)
+        {
+            if (!Mixtures.TryGetValue(id, out var m) || logic is BuretteLogic) return logic.Apply(Intent.Of(IntentType.Empty, id), this);
+            if (m.LiquidMl < 1e-6 && m.VolumeMl < 1e-6) { Emit("info", id, $"The {Label(id)} is already empty."); return true; }
+            Mixtures[id] = new ECHLabs.Sim.Mixture();
+            Set(id, "solution", null);
+            Set(id, "conc", 0.0);
+            Set(id, "filled", false);
+            Set(id, "contents", null);
+            Set(id, "hasIndicator", false);
+            Set(id, "indicator", null);
+            if (logic is FlaskLogic) { Set(id, "volumeMl", 0.0); Set(id, "baseAddedMl", 0.0); Set(id, "baseMol", 0.0); }
+            if (Equipment.TryGetValue(id, out var st)) st.Remove("lastReaction");
+            Materials.Sync(this, id);
+            Emit("info", id, $"The {Label(id)} was emptied into the sink and rinsed with distilled water.");
+            return true;
         }
 
         public void Tick(double dt)

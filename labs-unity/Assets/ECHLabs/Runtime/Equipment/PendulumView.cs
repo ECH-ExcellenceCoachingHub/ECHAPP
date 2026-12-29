@@ -6,6 +6,9 @@ namespace ECHLabs.Runtime.Equipment
     /// <summary>Simple pendulum: string length from state, angle from the physics model (exact period).</summary>
     public sealed class PendulumView : EquipmentView
     {
+        // Set up where it is (stand, ramp, optical bench, worn): not carried elsewhere.
+        public override bool CanMove => false;
+        protected override bool ManagesPosition => true;
         public Transform pivot;
         public Transform stringTransform; // unit-length cylinder scaled along Y
         public Transform bob;
