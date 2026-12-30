@@ -4,6 +4,8 @@ const zlib = require('zlib');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
+const { Readable } = require('stream');
+const { pipeline } = require('stream/promises');
 const cron = require('node-cron');
 const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
 const s3Service = require('./s3.service');
@@ -54,36 +56,69 @@ class BackupService {
   /**
    * Dumps every collection in the connected database to a single gzip-compressed
    * EJSON file, writes it locally, and (optionally) uploads it to S3.
+   *
+   * Streams documents one at a time (cursor -> gzip -> file) instead of loading the
+   * whole database into memory: the Render cron instance only has ~256 MB of heap,
+   * and building the full dump as one string ran it out of memory. The file layout
+   * is unchanged ({"meta":...,"collections":{"name":[docs...]}}), so restore still works.
    */
   static async createBackup({ uploadToS3 = true } = {}) {
     await this.ensureBackupDir();
     const db = this.getDb();
 
     const collectionInfos = await db.listCollections().toArray();
-    const dump = {
-      meta: {
-        createdAt: new Date().toISOString(),
-        dbName: db.databaseName,
-        mongooseVersion: require('mongoose/package.json').version
-      },
-      collections: {}
+    const meta = {
+      createdAt: new Date().toISOString(),
+      dbName: db.databaseName,
+      mongooseVersion: require('mongoose/package.json').version
     };
-
-    let totalDocs = 0;
-    for (const { name, type } of collectionInfos) {
-      if (type !== 'collection') continue;
-      if (EXCLUDED_COLLECTIONS.includes(name)) continue;
-      const docs = await db.collection(name).find({}).toArray();
-      dump.collections[name] = docs;
-      totalDocs += docs.length;
-    }
-
-    const serialized = EJSON.stringify(dump);
-    const gzipped = zlib.gzipSync(Buffer.from(serialized, 'utf8'));
 
     const fileName = this.generateBackupFilename();
     const filePath = path.join(BACKUP_DIR, fileName);
-    await fsp.writeFile(filePath, gzipped);
+
+    let totalDocs = 0;
+    let collectionsCount = 0;
+
+    async function* generateDump() {
+      yield `{"meta":${EJSON.stringify(meta)},"collections":{`;
+      let firstCollection = true;
+      for (const { name, type } of collectionInfos) {
+        if (type !== 'collection') continue;
+        if (EXCLUDED_COLLECTIONS.includes(name)) continue;
+
+        yield `${firstCollection ? '' : ','}${JSON.stringify(name)}:[`;
+        firstCollection = false;
+        collectionsCount++;
+
+        const cursor = db.collection(name).find({}).batchSize(500);
+        let firstDoc = true;
+        let chunk = '';
+        try {
+          for await (const doc of cursor) {
+            chunk += (firstDoc ? '' : ',') + EJSON.stringify(doc);
+            firstDoc = false;
+            totalDocs++;
+            if (chunk.length >= 256 * 1024) {
+              yield chunk;
+              chunk = '';
+            }
+          }
+        } finally {
+          await cursor.close().catch(() => {});
+        }
+        yield `${chunk}]`;
+      }
+      yield '}}';
+    }
+
+    try {
+      await pipeline(Readable.from(generateDump()), zlib.createGzip(), fs.createWriteStream(filePath));
+    } catch (error) {
+      await fsp.unlink(filePath).catch(() => {}); // don't leave a truncated backup behind
+      throw error;
+    }
+
+    const { size: sizeBytes } = await fsp.stat(filePath);
 
     let s3Key = null;
     if (uploadToS3 && process.env.S3_BUCKET_NAME) {
@@ -98,7 +133,8 @@ class BackupService {
           new PutObjectCommand({
             Bucket: process.env.S3_BUCKET_NAME,
             Key: key,
-            Body: gzipped,
+            Body: fs.createReadStream(filePath),
+            ContentLength: sizeBytes,
             ContentType: 'application/gzip',
             Metadata: { 'original-name': fileName }
           })
@@ -113,15 +149,15 @@ class BackupService {
     const summary = {
       fileName,
       filePath,
-      sizeBytes: gzipped.length,
-      collectionsCount: Object.keys(dump.collections).length,
+      sizeBytes,
+      collectionsCount,
       documentsCount: totalDocs,
       s3Key
     };
 
     console.log(
-      `✅ Backup created: ${fileName} (${summary.collectionsCount} collections, ${totalDocs} documents, ` +
-        `${(gzipped.length / 1024 / 1024).toFixed(2)} MB)${s3Key ? ' → uploaded to S3' : ''}`
+      `✅ Backup created: ${fileName} (${collectionsCount} collections, ${totalDocs} documents, ` +
+        `${(sizeBytes / 1024 / 1024).toFixed(2)} MB)${s3Key ? ' → uploaded to S3' : ''}`
     );
 
     return summary;
