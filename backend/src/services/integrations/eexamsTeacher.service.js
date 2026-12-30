@@ -17,7 +17,7 @@ const { isEmailVerified } = require('./eexams.service');
 const DEFAULT_LIMITS = { lessonPlansPerMonth: 4, slidesPerMonth: 3, exercisesPerMonth: 3, schemesPerMonth: 1 };
 
 const config = () => ({
-  apiUrl: (process.env.EEXAMS_API_URL || 'https://eexamsbackend.onrender.com/api').replace(/\/+$/, ''),
+  apiUrl: (process.env.EEXAMS_API_URL || 'https://server.eexams.net/api').replace(/\/+$/, ''),
   secret: process.env.ECH_EEXAMS_SSO_SECRET || '',
 });
 

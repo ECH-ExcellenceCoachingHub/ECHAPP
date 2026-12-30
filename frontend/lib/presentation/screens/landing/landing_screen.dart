@@ -240,7 +240,7 @@ class _LandingScreenState extends State<LandingScreen> {
                                   '2. The APK will download automatically\n'
                                   '3. Open the downloaded file and install\n\n'
                                   'For Mobile:\n'
-                                  '1. Visit https://echappdownload.onrender.com on your mobile browser\n'
+                                  '1. Visit https://app.excellencecoachinghub.com on your mobile browser\n'
                                   '2. Click the "Install Now" button on the web page\n'
                                   '3. Follow your device\'s installation prompts',
                                   style: TextStyle(
@@ -476,7 +476,7 @@ class _LandingScreenState extends State<LandingScreen> {
       
       // For web: try to download directly
       if (kIsWeb) {
-        final downloadUrl = 'https://echappdownload.onrender.com/downloads/app-release.apk';
+        final downloadUrl = 'https://app.excellencecoachinghub.com/downloads/app-release.apk';
         if (await launchUrl(Uri.parse(downloadUrl))) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -495,7 +495,7 @@ class _LandingScreenState extends State<LandingScreen> {
         // For mobile: show instructions
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Please visit the web version at https://echappdownload.onrender.com to download the APK'),
+            content: Text('Please visit the web version at https://app.excellencecoachinghub.com to download the APK'),
             backgroundColor: Colors.blue,
             duration: Duration(seconds: 5),
           ),

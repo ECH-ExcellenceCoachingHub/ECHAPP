@@ -16,7 +16,7 @@ namespace ECHLabs.Runtime.Bridge
     [Serializable]
     public sealed class LaunchParams
     {
-        public const string DefaultApi = "https://echappbackend.onrender.com/api/labs";
+        public const string DefaultApi = "https://server.excellencecoachinghub.com/api/labs";
 
         public string Token;
         public string Scenario;

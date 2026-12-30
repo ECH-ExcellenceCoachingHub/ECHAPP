@@ -98,5 +98,5 @@ After deploying both the backend and the updated web build:
 1. Open the web app (`https://app.excellencecoachinghub.com`).
 2. Navigate to a course with images/thumbnails and a lesson with a video.
 3. Open browser DevTools → **Network** tab.
-4. Confirm image/video requests go to `https://echappbackend.onrender.com/api/media/proxy?url=...` and return status `200` (not blocked by CORS).
+4. Confirm image/video requests go to `https://server.excellencecoachinghub.com/api/media/proxy?url=...` and return status `200` (not blocked by CORS).
 5. Confirm no `Access to image/video ... blocked by CORS policy` errors in the console.
