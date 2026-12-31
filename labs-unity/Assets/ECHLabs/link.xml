@@ -9,4 +9,7 @@
   <assembly fullname="ECHLabs.Sim" preserve="all"/>
   <assembly fullname="ECHLabs.Runtime" preserve="all"/>
   <assembly fullname="Newtonsoft.Json" preserve="all"/>
+  <!-- Colliders and joints are added from code at runtime (no scene uses them), so engine
+       stripping would drop them: "Can't add component because class 'CapsuleCollider' doesn't exist". -->
+  <assembly fullname="UnityEngine.PhysicsModule" preserve="all"/>
 </linker>

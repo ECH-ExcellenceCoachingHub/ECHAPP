@@ -24,6 +24,13 @@ const STAFF = ['admin', 'instructor'];
 const isStaff = (user) => !!user && STAFF.includes(user.role);
 // Where the WebGL build is hosted (e.g. https://ech-labs.web.app). Unset → no web launch link is offered.
 const LAB_WEB_URL = () => (process.env.LAB_WEB_URL || '').replace(/\/+$/, '') || null;
+// The lab page itself. ".../lab#..." (no slash) is not a file, so the host serves the main web
+// app instead, which shows the login screen; naming index.html works with or without a slash.
+const labPageUrl = () => {
+  const base = LAB_WEB_URL();
+  if (!base) return null;
+  return /\.html?$/i.test(base) ? base : `${base}/index.html`;
+};
 
 async function findScenario(idOrSlug) {
   if (mongoose.isValidObjectId(idOrSlug)) {
@@ -215,7 +222,7 @@ const createSession = async (req, res) => {
       lessonId,
       resume: resume ? { clientId: resume.clientId, currentStepId: resume.currentStepId, completedSteps: resume.completedSteps, updatedAt: resume.updatedAt } : null,
       // Web build reads its parameters from the URL fragment (never sent to servers or logs).
-      webUrl: LAB_WEB_URL() ? `${LAB_WEB_URL()}/#${new URLSearchParams(launch).toString()}` : null,
+      webUrl: labPageUrl() ? `${labPageUrl()}#${new URLSearchParams(launch).toString()}` : null,
       launch,
     });
   } catch (err) {

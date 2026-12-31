@@ -276,7 +276,14 @@ test('HTTP: student plays a lab from a lesson; teacher authoring is protected', 
   const session = await api('POST', '/session', { token: sTok, body: { scenarioId: card.id, lessonId: String(lesson._id) } });
   assert.equal(session.status, 200);
   const labTok = session.body.data.labToken;
-  assert.match(session.body.data.webUrl, /^https:\/\/ech-labs\.web\.app\/#token=/);
+  assert.match(session.body.data.webUrl, /^https:\/\/ech-labs\.web\.app\/index\.html#token=/);
+  // ".../lab#..." would open the main web app (login screen): the link always names the page.
+  for (const [base, page] of [['https://app.example.com/lab', 'https://app.example.com/lab/index.html#'], ['https://app.example.com/lab/index.html', 'https://app.example.com/lab/index.html#']]) {
+    process.env.LAB_WEB_URL = base;
+    const s = await api('POST', '/session', { token: sTok, body: { scenarioId: card.id } });
+    assert.ok(s.body.data.webUrl.startsWith(page), `${base} → ${s.body.data.webUrl}`);
+  }
+  process.env.LAB_WEB_URL = 'https://ech-labs.web.app/';
   assert.equal((await api('POST', '/session', { token: labTok, body: { scenarioId: card.id } })).status, 401, 'lab token cannot mint sessions');
 
   // Unity downloads the definition and starts an attempt with the lab token.

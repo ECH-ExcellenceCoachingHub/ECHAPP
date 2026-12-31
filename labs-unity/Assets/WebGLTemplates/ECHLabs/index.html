@@ -53,11 +53,19 @@
       canvas.height = Math.round(window.innerHeight * dpr);
     }
     window.addEventListener('resize', fit); fit();
+    // Phones read ASTC textures, computers DXT: load the build this GPU can use (BuildCli.WebGL
+    // puts the phone build in Build/astc/), so textures needn't be unpacked in memory.
+    var dir = "Build/";
+    try {
+      var probe = document.createElement('canvas').getContext('webgl2');
+      if (probe && probe.getExtension('WEBGL_compressed_texture_astc') && !probe.getExtension('WEBGL_compressed_texture_s3tc')) dir = "Build/astc/";
+      var lose = probe && probe.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+    } catch (e) { }
     var config = {
-      dataUrl: "Build/{{{ DATA_FILENAME }}}",
-      frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+      dataUrl: dir + "{{{ DATA_FILENAME }}}",
+      frameworkUrl: dir + "{{{ FRAMEWORK_FILENAME }}}",
 #if USE_WASM
-      codeUrl: "Build/{{{ CODE_FILENAME }}}",
+      codeUrl: dir + "{{{ CODE_FILENAME }}}",
 #endif
       streamingAssetsUrl: "StreamingAssets",
       companyName: {{{ JSON.stringify(COMPANY_NAME) }}},

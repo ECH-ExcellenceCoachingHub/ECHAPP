@@ -27,7 +27,28 @@ namespace ECHLabs.EditorTools
         public static void WebGL()
         {
             PlayerSettings.WebGL.template = "PROJECT:ECHLabs"; // full-screen, phone-friendly page (Assets/WebGLTemplates/ECHLabs)
-            Build(BuildTarget.WebGL, "Builds/WebGL", BuildOptions.None);
+            // Phones can't read desktop (DXT) textures: the browser would unpack every texture at load,
+            // costing memory a 2 GB phone doesn't have. Build twice (ASTC for phones, DXT for computers);
+            // the page loads the build the GPU can read. The phone build's folder is also named WebGL,
+            // so its files are WebGL.* like the main build's.
+            var old = EditorUserBuildSettings.webGLBuildSubtarget;
+            try
+            {
+                EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.ASTC;
+                Build(BuildTarget.WebGL, "Builds/WebGL_astc/WebGL", BuildOptions.None, (int)WebGLTextureSubtarget.ASTC);
+                EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.DXT;
+                Build(BuildTarget.WebGL, "Builds/WebGL", BuildOptions.None, (int)WebGLTextureSubtarget.DXT);
+            }
+            finally { EditorUserBuildSettings.webGLBuildSubtarget = old; }
+
+            // The phone build's files go in Build/astc/ (data, code and framework from the same build,
+            // so they always match); the page loads them when the GPU reads ASTC but not DXT.
+            string astcOut = Path.Combine(Root, "Builds/WebGL/Build/astc");
+            if (Directory.Exists(astcOut)) Directory.Delete(astcOut, true);
+            Directory.CreateDirectory(astcOut);
+            foreach (var f in new[] { "WebGL.data.unityweb", "WebGL.wasm.unityweb", "WebGL.framework.js.unityweb" })
+                File.Copy(Path.Combine(Root, "Builds/WebGL_astc/WebGL/Build", f), Path.Combine(astcOut, f), true);
+            Debug.Log("[ECHLabs] WebGL: phone textures (ASTC) → Build/astc/");
         }
         [MenuItem("ECH Labs/Build/iOS (Xcode)")] public static void iOS() => Build(BuildTarget.iOS, "Builds/iOS", BuildOptions.None);
 
@@ -134,7 +155,7 @@ namespace ECHLabs.EditorTools
             File.WriteAllText(path, xml);
         }
 
-        static void Build(BuildTarget target, string output, BuildOptions options)
+        static void Build(BuildTarget target, string output, BuildOptions options, int subtarget = -1)
         {
             MaterialLibrary.BuildRuntimeFx(); // hands, guide arrow, pour stream (Resources/FX)
             ProjectSetup.SyncBackendData();   // latest activities (randomized values, etc.)
@@ -146,6 +167,7 @@ namespace ECHLabs.EditorTools
                 targetGroup = BuildPipeline.GetBuildTargetGroup(target),
                 options = options,
             };
+            if (subtarget >= 0) opts.subtarget = subtarget; // e.g. the WebGL texture format
             var report = BuildPipeline.BuildPlayer(opts);
             var s = report.summary;
             Debug.Log($"[ECHLabs] {target}: {s.result} — {s.totalSize / (1024 * 1024)} MB, {s.totalErrors} errors, {s.totalTime.TotalSeconds:0}s → {opts.locationPathName}");

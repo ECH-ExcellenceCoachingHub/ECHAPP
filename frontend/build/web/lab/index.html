@@ -53,10 +53,18 @@
       canvas.height = Math.round(window.innerHeight * dpr);
     }
     window.addEventListener('resize', fit); fit();
+    // Phones read ASTC textures, computers DXT: load the build this GPU can use (BuildCli.WebGL
+    // puts the phone build in Build/astc/), so textures needn't be unpacked in memory.
+    var dir = "Build/";
+    try {
+      var probe = document.createElement('canvas').getContext('webgl2');
+      if (probe && probe.getExtension('WEBGL_compressed_texture_astc') && !probe.getExtension('WEBGL_compressed_texture_s3tc')) dir = "Build/astc/";
+      var lose = probe && probe.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+    } catch (e) { }
     var config = {
-      dataUrl: "Build/WebGL.data.unityweb",
-      frameworkUrl: "Build/WebGL.framework.js.unityweb",
-      codeUrl: "Build/WebGL.wasm.unityweb",
+      dataUrl: dir + "WebGL.data.unityweb",
+      frameworkUrl: dir + "WebGL.framework.js.unityweb",
+      codeUrl: dir + "WebGL.wasm.unityweb",
       streamingAssetsUrl: "StreamingAssets",
       companyName: "Excellence Coaching Hub",
       productName: "ECH Labs",
