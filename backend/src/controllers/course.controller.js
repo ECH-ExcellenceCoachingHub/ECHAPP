@@ -10,7 +10,7 @@ const { transformUrls } = require('../utils/url.utils');
 const emailService = require('../services/email.service');
 const notificationController = require('./notification.controller');
 const { searchFilter, relevance } = require('../utils/courseSearch');
-const { courseListConditions } = require('../services/learningPath.service');
+const { courseListConditions, userPathConditions } = require('../services/learningPath.service');
 
 // Helper function to send notifications when a course is published
 const sendCourseNotifications = async (course) => {
@@ -506,6 +506,8 @@ const getRecommendedCourses = async (req, res) => {
     let userShortTermGoal = null;
     let userMidTermGoal = null;
     let userLongTermGoal = null;
+    // Learners with a path get recommendations from that path only.
+    let pathConditions = [];
 
     if (userId) {
       // 1. Get user's enrolled courses
@@ -527,6 +529,7 @@ const getRecommendedCourses = async (req, res) => {
         userShortTermGoal = user.shortTermGoal;
         userMidTermGoal = user.midTermGoal;
         userLongTermGoal = user.longTermGoal;
+        pathConditions = userPathConditions(user);
       }
     }
 
@@ -553,7 +556,8 @@ const getRecommendedCourses = async (req, res) => {
       { 
         $match: { 
           isPublished: true,
-          _id: { $nin: enrolledCourseIds } // Exclude already enrolled
+          _id: { $nin: enrolledCourseIds }, // Exclude already enrolled
+          ...(pathConditions.length ? { $and: pathConditions } : {})
         } 
       },
       {
@@ -652,6 +656,9 @@ const suggestCourses = async (req, res) => {
     if (!match) return sendSuccess(res, { suggestions: [] }, 'No query');
 
     const filter = { ...match };
+    // ?classLevels=S2 or ?track=skills: suggestions from one learning path only.
+    const pathConditions = courseListConditions(req.query);
+    if (pathConditions.length) filter.$and = [...(filter.$and || []), ...pathConditions];
     const isAdmin = req.user && req.user.role === 'admin';
     if (!(isAdmin && req.query.showUnpublished === 'true')) filter.isPublished = true;
 

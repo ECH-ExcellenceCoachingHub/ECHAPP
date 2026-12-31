@@ -54,6 +54,17 @@ function courseListConditions(query = {}) {
 }
 
 /**
+ * Conditions keeping a learner to their own path (empty when they have none):
+ * their class for School Learning, courses without a class for Skills & Careers.
+ */
+function userPathConditions(user) {
+  if (!user || user.schoolId || user.role !== 'student') return [];
+  if (user.learningTrack === 'school' && user.classLevel) return [{ 'schoolAccess.levels': user.classLevel }];
+  if (user.learningTrack === 'skills') return [NO_LEVELS];
+  return [];
+}
+
+/**
  * The course's free lesson: the first published lesson of the first section
  * that has one (by order). null when the course has no lessons.
  */
@@ -102,4 +113,4 @@ async function courseOutline(courseId) {
   return { sections: out, freeLessonId: free, lessonCount: out.reduce((n, s) => n + s.lessons.length, 0) };
 }
 
-module.exports = { TRACKS, CLASS_LEVELS, learningPathUpdate, courseListConditions, freeLessonId, isFreeLesson, courseOutline };
+module.exports = { TRACKS, CLASS_LEVELS, learningPathUpdate, courseListConditions, userPathConditions, freeLessonId, isFreeLesson, courseOutline };

@@ -982,6 +982,7 @@ class AppRouter {
                       categoryId: extra?['categoryId'] as String?,
                       categoryName: extra?['categoryName'] as String?,
                       searchQuery: extra?['searchQuery'] as String?,
+                      all: extra?['all'] == true,
                     ),
                   );
                 },

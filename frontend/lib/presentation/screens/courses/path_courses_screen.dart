@@ -23,10 +23,12 @@ import 'courses_screen.dart';
 /// /courses: a private learner with a path sees only that path; anyone else,
 /// or a search/category opened from elsewhere, gets the full catalogue.
 class CoursesEntry extends ConsumerWidget {
-  const CoursesEntry({super.key, this.categoryId, this.categoryName, this.searchQuery});
+  const CoursesEntry({super.key, this.categoryId, this.categoryName, this.searchQuery, this.all = false});
   final String? categoryId;
   final String? categoryName;
   final String? searchQuery;
+  /// The full catalogue, asked for on purpose ("See results from other areas").
+  final bool all;
 
   static bool hasPath(User? u) =>
       u != null && u.role == 'student' && !u.isSchoolStudent && (u.isSchoolTrack || u.isSkillsTrack);
@@ -34,8 +36,11 @@ class CoursesEntry extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider.select((s) => s.user));
-    if (categoryId == null && (searchQuery == null || searchQuery!.isEmpty) && hasPath(user)) {
-      return PathCoursesScreen(key: ValueKey('${user!.learningTrack}-${user.classLevel}-${(user.interests ?? const []).join(',')}'));
+    if (!all && categoryId == null && hasPath(user)) {
+      return PathCoursesScreen(
+        key: ValueKey('${user!.learningTrack}-${user.classLevel}-${(user.interests ?? const []).join(',')}-$searchQuery'),
+        initialSearch: searchQuery,
+      );
     }
     return CoursesScreen(categoryId: categoryId, categoryName: categoryName, searchQuery: searchQuery);
   }
@@ -44,7 +49,9 @@ class CoursesEntry extends ConsumerWidget {
 /// The courses of the learner's path only, in three plain sections:
 /// Continue learning · Start free · All subjects. One pack banner, no carousel.
 class PathCoursesScreen extends ConsumerStatefulWidget {
-  const PathCoursesScreen({super.key});
+  const PathCoursesScreen({super.key, this.initialSearch});
+  /// A search typed on the dashboard.
+  final String? initialSearch;
 
   @override
   ConsumerState<PathCoursesScreen> createState() => _PathCoursesScreenState();
@@ -63,6 +70,7 @@ class _PathCoursesScreenState extends ConsumerState<PathCoursesScreen> {
   @override
   void initState() {
     super.initState();
+    _search.text = widget.initialSearch?.trim() ?? '';
     _load();
   }
 
@@ -269,7 +277,7 @@ class _PathCoursesScreenState extends ConsumerState<PathCoursesScreen> {
       return [
         box(q.isNotEmpty
             ? _message(Icons.search_off_rounded, 'Nothing found for “$q”', _school ? 'Try another word, or search every course.' : 'Try another word.',
-                action: ('Search all courses', () => context.push('/courses', extra: {'searchQuery': q})))
+                action: ('Search all courses', () => context.push('/courses', extra: {'searchQuery': q, 'all': true})))
             : _message(Icons.hourglass_empty_rounded, _school ? 'No ${user.classLevel} courses yet' : 'No courses here yet', 'We are adding more soon.',
                 action: ('Change my learning path', () => context.push('/learning-path', extra: {'isEditMode': true})))),
       ];
@@ -301,7 +309,7 @@ class _PathCoursesScreenState extends ConsumerState<PathCoursesScreen> {
     if (q.isNotEmpty) {
       out.add(box(Center(
         child: TextButton.icon(
-          onPressed: () => context.push('/courses', extra: {'searchQuery': q}),
+          onPressed: () => context.push('/courses', extra: {'searchQuery': q, 'all': true}),
           icon: const Icon(Icons.travel_explore_rounded),
           label: Text('See results from other areas for “$q”'),
         ),

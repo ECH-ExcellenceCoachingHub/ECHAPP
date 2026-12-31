@@ -126,3 +126,21 @@ test('first lesson is free: outline marks it, it opens without enrolling, the re
   r = await call(lessons.getLessonById, { user: asReq(other), params: { lessonId: String(l1._id) } });
   assert.equal(r.status, 403);
 });
+
+test('recommendations and search suggestions stay inside the learner\'s path', async () => {
+  await mkCourse('Mathematics S2', ['S2']);
+  await mkCourse('Mathematics P5', ['P5']);
+  await mkCourse('Mathematics for business', []);
+  const titles = (r) => (r.body.data.suggestions || r.body.data).map((c) => c.title).sort();
+
+  const s2 = await mkUser({ learningTrack: 'school', classLevel: 'S2' });
+  const skills = await mkUser({ learningTrack: 'skills' });
+  const none = await mkUser();
+  assert.deepEqual(titles(await call(courses.getRecommendedCourses, { user: asReq(s2) })), ['Mathematics S2']);
+  assert.deepEqual(titles(await call(courses.getRecommendedCourses, { user: asReq(skills) })), ['Mathematics for business']);
+  assert.equal(titles(await call(courses.getRecommendedCourses, { user: asReq(none) })).length, 3);
+
+  assert.deepEqual(titles(await call(courses.suggestCourses, { query: { q: 'math', classLevels: 'S2' } })), ['Mathematics S2']);
+  assert.deepEqual(titles(await call(courses.suggestCourses, { query: { q: 'math', track: 'skills' } })), ['Mathematics for business']);
+  assert.equal(titles(await call(courses.suggestCourses, { query: { q: 'math' } })).length, 3);
+});

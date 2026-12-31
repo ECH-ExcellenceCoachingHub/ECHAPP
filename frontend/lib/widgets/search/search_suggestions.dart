@@ -388,11 +388,14 @@ List<T> rankByQuery<T>(Iterable<T> items, String query, String Function(T) title
 class CourseSuggestionsApi {
   static final _api = ApiClient();
 
-  static Future<List<SearchSuggestion>> load(String query, {bool showUnpublished = false, int limit = 8}) async {
+  /// [classLevel] / [skills]: only courses of that learning path.
+  static Future<List<SearchSuggestion>> load(String query, {bool showUnpublished = false, int limit = 8, String? classLevel, bool skills = false}) async {
     final res = await _api.get('${ApiConfig.courses}/suggest', queryParams: {
       'q': query,
       'limit': limit,
       if (showUnpublished) 'showUnpublished': 'true',
+      if (classLevel != null) 'classLevels': classLevel,
+      if (skills && classLevel == null) 'track': 'skills',
     });
     if (res.statusCode != 200) return const [];
     final body = jsonDecode(res.body);
