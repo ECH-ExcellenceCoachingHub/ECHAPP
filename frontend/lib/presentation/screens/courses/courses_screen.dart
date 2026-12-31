@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'course_bundles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -394,16 +393,6 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                       : CustomScrollView(
                           controller: _scrollController,
                           slivers: [
-                            // Course packs: several courses at one price.
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                ResponsiveBreakpoints.getPadding(context).left,
-                                8,
-                                ResponsiveBreakpoints.getPadding(context).right,
-                                0,
-                              ),
-                              sliver: const SliverToBoxAdapter(child: CourseBundlesStrip()),
-                            ),
                             SliverPadding(
                               padding: EdgeInsets.fromLTRB(
                                 ResponsiveBreakpoints.getPadding(context).left,

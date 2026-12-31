@@ -24,6 +24,8 @@ class Course {
   final double? averageRating;
   /// Payment options for private learners (weekly, monthly, term…). Empty: [price] + access duration.
   final List<CoursePlan> pricingPlans;
+  /// Classes this course is for (P4…S6); empty = a Skills & Careers course.
+  final List<String> classLevels;
 
   /// The options a learner can choose from when paying.
   List<CoursePlan> get activePlans => pricingPlans.where((p) => p.isActive && p.price > 0).toList();
@@ -51,6 +53,7 @@ class Course {
     this.enrollmentCount,
     this.averageRating,
     this.pricingPlans = const [],
+    this.classLevels = const [],
   });
 
   String get formattedDuration {
@@ -119,6 +122,11 @@ class Course {
       pricingPlans: json['pricingPlans'] is List
           ? [for (final p in json['pricingPlans'] as List) if (p is Map) CoursePlan.fromJson(Map<String, dynamic>.from(p))]
           : const [],
+      classLevels: json['schoolAccess'] is Map && (json['schoolAccess'] as Map)['levels'] is List
+          ? [for (final l in (json['schoolAccess'] as Map)['levels'] as List) '$l'.toUpperCase()]
+          : json['classLevels'] is List
+              ? [for (final l in json['classLevels'] as List) '$l'.toUpperCase()]
+              : const [],
     );
   }
 
@@ -146,6 +154,7 @@ class Course {
       'enrollmentCount': enrollmentCount,
       'averageRating': averageRating,
       'pricingPlans': pricingPlans.map((p) => p.toJson()).toList(),
+      'classLevels': classLevels,
     };
   }
 

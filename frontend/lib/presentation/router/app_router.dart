@@ -24,10 +24,10 @@ import 'package:excellencecoachinghub/presentation/screens/auth/enter_reset_code
 import 'package:excellencecoachinghub/presentation/screens/auth/phone_collection_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/auth/name_collection_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/auth/phone_auth_screen.dart';
-import 'package:excellencecoachinghub/presentation/screens/onboarding/interest_selection_screen.dart';
+import 'package:excellencecoachinghub/presentation/screens/onboarding/learning_path_screen.dart';
+import 'package:excellencecoachinghub/presentation/screens/courses/path_courses_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/language/language_selection_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/dashboard/dashboard_screen.dart';
-import 'package:excellencecoachinghub/presentation/screens/courses/courses_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/courses/course_detail_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/profile/profile_screen.dart';
 import 'package:excellencecoachinghub/presentation/screens/school_admin/school_admin_profile_screen.dart';
@@ -289,17 +289,17 @@ class AppRouter {
             builder: (context, state) => const NameCollectionScreen(),
           ),
           // Onboarding Screens - Outside MainLayout for full-screen experience
-          GoRoute(
-            path: '/interest-selection',
-            builder: (context, state) {
-              bool isEditMode = false;
-              if (state.extra is Map) {
-                final extra = state.extra as Map;
-                isEditMode = extra['isEditMode'] == true;
-              }
-              return InterestSelectionScreen(isEditMode: isEditMode);
-            },
-          ),
+          // Learning path: School Learning (class) or Skills & Careers.
+          // /interest-selection is the old address of the same step.
+          for (final path in const ['/learning-path', '/interest-selection'])
+            GoRoute(
+              path: path,
+              builder: (context, state) {
+                final extra = state.extra;
+                final isEditMode = (extra is Map && extra['isEditMode'] == true) || state.uri.queryParameters['edit'] == '1';
+                return LearningPathScreen(isEditMode: isEditMode);
+              },
+            ),
           // Privacy, Terms, Help - Outside MainLayout to prevent layout duplication
           GoRoute(
             path: '/privacy',
@@ -899,6 +899,8 @@ class AppRouter {
                   lessonId: lessonId,
                   isAdminPreview: isAdminPreview,
                   initialTab: initialTab,
+                  // The course's free first lesson, opened from its page before paying.
+                  freePreview: state.uri.queryParameters['free'] == '1',
                 ),
               );
             },
@@ -975,7 +977,7 @@ class AppRouter {
                   );
                   return _SlideUpTransitionPage(
                     name: state.matchedLocation,
-                    child: CoursesScreen(
+                    child: CoursesEntry(
                       key: uniqueKey,
                       categoryId: extra?['categoryId'] as String?,
                       categoryName: extra?['categoryName'] as String?,

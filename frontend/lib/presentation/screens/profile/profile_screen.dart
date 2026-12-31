@@ -1374,7 +1374,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 await storageManager.clearOnboarding();
                 // Navigate to onboarding
                 if (mounted) {
-                  context.go('/interest-selection');
+                  context.go('/learning-path', extra: {'isEditMode': true});
                 }
               } catch (e) {
                 if (mounted) {

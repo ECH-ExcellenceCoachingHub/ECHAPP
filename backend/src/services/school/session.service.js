@@ -76,6 +76,9 @@ function schoolFields(user) {
     schoolId: user.schoolId ? String(user.schoolId) : null,
     classroomId: user.classroomId ? String(user.classroomId) : null,
     studentCode: user.studentCode || null,
+    // Private learner's path (sent with every user reply, like the school fields).
+    learningTrack: user.learningTrack || null,
+    classLevel: user.classLevel || null,
   };
 }
 

@@ -97,8 +97,12 @@ void main() {
     expect(find.textContaining('cost RWF 27,000'), findsOneWidget);
     await tester.tap(find.text('Choose a plan · from RWF 10,000'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose how you pay'), findsOneWidget);
-    expect(find.text('Term'), findsOneWidget);
+    // One chooser: both pack options, the term preselected as the best value.
+    expect(find.text('Choose how you want to learn'), findsOneWidget);
+    expect(find.text('All Upper primary courses (P4–P6)'), findsNWidgets(2));
+    expect(find.textContaining('whole term (3 months)'), findsOneWidget);
+    expect(find.text('Best value'), findsOneWidget);
+    expect(find.text('Continue to payment · RWF 25,000'), findsOneWidget);
   });
 
   testWidgets('learner: a running pass shows its end date and offers to extend', (tester) async {

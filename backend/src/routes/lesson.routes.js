@@ -7,13 +7,16 @@ const {
   updateLesson,
   deleteLesson,
   reorderLessons,
-  getCourseContent
+  getCourseContent,
+  getCourseOutline
 } = require('../controllers/lesson.controller');
-const { protect } = require('../middleware/auth.middleware');
+const { protect, optionalProtect } = require('../middleware/auth.middleware');
 const { authorize } = require('../middleware/role.middleware');
 const { denySelfRegisteredTeacher } = require('../services/teacherAccess.service');
 
 // Protected routes (require authentication)
+// Section and lesson titles only, for the course page before paying.
+router.get('/course/:courseId/outline', optionalProtect, getCourseOutline);
 router.get('/section/:sectionId', protect, getLessonsBySection);
 router.get('/:lessonId', protect, getLessonById);
 router.get('/course/:courseId/content', protect, getCourseContent);

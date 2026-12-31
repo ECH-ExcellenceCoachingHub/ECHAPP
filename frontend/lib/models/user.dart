@@ -33,6 +33,10 @@ class User {
   final String? city;
   /// Student's district/sector for finer location targeting.
   final String? district;
+  /// Private learner's path: 'school' (one class, [classLevel]) or 'skills'.
+  final String? learningTrack;
+  /// P4…S6 when [learningTrack] is 'school'.
+  final String? classLevel;
 
   User({
     required this.id,
@@ -59,7 +63,12 @@ class User {
     this.country,
     this.city,
     this.district,
+    this.learningTrack,
+    this.classLevel,
   });
+
+  bool get isSchoolTrack => learningTrack == 'school' && classLevel != null;
+  bool get isSkillsTrack => learningTrack == 'skills';
 
   /// A student registered by a school (has a class, signs in with code + PIN).
   bool get isSchoolStudent => role == 'student' && schoolId != null && schoolId!.isNotEmpty;
@@ -109,6 +118,8 @@ class User {
       country: _getStringValue(json['country']),
       city: _getStringValue(json['city']),
       district: _getStringValue(json['district']),
+      learningTrack: _getStringValue(json['learningTrack']),
+      classLevel: _getStringValue(json['classLevel']),
     );
   }
 
@@ -139,6 +150,8 @@ class User {
       'country': country,
       'city': city,
       'district': district,
+      'learningTrack': learningTrack,
+      'classLevel': classLevel,
     };
   }
 

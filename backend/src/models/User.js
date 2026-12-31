@@ -153,6 +153,19 @@ const userSchema = new mongoose.Schema({
     type: [String],
     default: []
   },
+  // Private learners choose a path once: 'school' (P4–S6 subjects, with
+  // classLevel) or 'skills' (languages, tech, business… with interests as
+  // topics). The courses page shows only that path.
+  learningTrack: {
+    type: String,
+    enum: ['school', 'skills', null],
+    default: null
+  },
+  classLevel: {
+    type: String,
+    enum: ['P4', 'P5', 'P6', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', null],
+    default: null
+  },
   shortTermGoal: {
     type: String
   },

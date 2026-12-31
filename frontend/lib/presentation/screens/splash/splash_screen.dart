@@ -171,6 +171,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         // Only the onboarding steps the user hasn't already answered.
         await continueAfterAuth(context, ref);
       } else {
+        // Opened at https://app…/lab: straight to the Labs page.
+        final lab = takeWebLabEntry();
+        if (lab != null) {
+          context.go(lab);
+          return;
+        }
         // Check if user has active (non-completed) courses
         try {
           final enrollmentsAsync = await ref.read(userEnrollmentsProvider.future);

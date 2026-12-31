@@ -5,9 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../config/app_theme.dart';
 import '../../../models/course_bundle.dart';
 import '../../../services/api/bundle_service.dart';
-import '../../../services/api/checkout_service.dart';
-import '../../../widgets/course/course_plan_picker.dart';
-import '../../../widgets/payments/checkout_sheet.dart';
+import '../../../widgets/course/learning_plan_chooser.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/enrollment_provider.dart';
 
@@ -43,39 +41,6 @@ String levelsLabel(List<String> levels) {
 
 void openBundle(BuildContext context, String id) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => BundleDetailScreen(bundleId: id)));
-
-/// "Course packs" strip for the courses page: hidden when there are none.
-class CourseBundlesStrip extends ConsumerWidget {
-  const CourseBundlesStrip({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final packs = ref.watch(courseBundlesProvider(null)).valueOrNull ?? const [];
-    if (packs.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Icon(Icons.inventory_2_outlined, color: AppTheme.primaryGreen, size: 20),
-          const SizedBox(width: 6),
-          Text('Course packs', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppTheme.getTextColor(context))),
-          const SizedBox(width: 8),
-          Flexible(child: Text('Many courses, one price', overflow: TextOverflow.ellipsis, style: TextStyle(color: AppTheme.getSecondaryTextColor(context), fontSize: 12.5))),
-        ]),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 128,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: packs.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) => SizedBox(width: 250, child: BundleCard(bundle: packs[i])),
-          ),
-        ),
-      ]),
-    );
-  }
-}
 
 class BundleCard extends StatelessWidget {
   const BundleCard({super.key, required this.bundle, this.compact = false});
@@ -122,29 +87,6 @@ class BundleCard extends StatelessWidget {
   }
 }
 
-/// On a course page: the packs that include this course ("save with a pack").
-class CourseInBundlesCard extends ConsumerWidget {
-  const CourseInBundlesCard({super.key, required this.courseId});
-  final String courseId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final packs = ref.watch(courseBundlesProvider(courseId)).valueOrNull ?? const [];
-    if (packs.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Also in ${packs.length == 1 ? 'a course pack' : 'these course packs'}',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppTheme.getTextColor(context))),
-        const SizedBox(height: 2),
-        Text('Get this course with the others of the pack for one price.', style: TextStyle(color: AppTheme.getSecondaryTextColor(context), fontSize: 12.5)),
-        const SizedBox(height: 8),
-        for (final p in packs) Padding(padding: const EdgeInsets.only(bottom: 8), child: BundleCard(bundle: p, compact: true)),
-      ]),
-    );
-  }
-}
-
 /// One pack: its courses, what it saves, and buying / renewing it.
 class BundleDetailScreen extends ConsumerStatefulWidget {
   const BundleDetailScreen({super.key, required this.bundleId});
@@ -157,22 +99,11 @@ class BundleDetailScreen extends ConsumerStatefulWidget {
 class _BundleDetailScreenState extends ConsumerState<BundleDetailScreen> {
   Future<void> _buy(CourseBundle b) async {
     final pass = b.myPass;
-    final plan = await showPlanPicker(context, title: b.title, plans: b.activePlans, currentEnd: pass?.active == true ? pass?.endsAt : null);
-    if (plan == null || !mounted) return;
-    final user = ref.read(authProvider).user;
-    final result = await showCheckoutSheet(
-      context,
-      item: CheckoutItem.bundle(b.id, planId: plan.id),
-      title: b.title,
-      subtitle: '${plan.label} · ${plan.isLifetime ? 'lifetime access' : 'access for ${plan.period}'} · ${b.courseCount ?? b.courses.length} courses',
-      amount: plan.price,
-      defaultPhone: user?.phone,
-      defaultEmail: user?.email,
-    );
+    final result = await chooseAndPayPlan(context, ref, pack: b, currentEnd: pass?.active == true ? pass?.endsAt : null);
     if (!mounted) return;
     ref.invalidate(_bundleProvider(b.id));
     ref.invalidate(courseBundlesProvider);
-    if (result?.isPaid == true) {
+    if (result?.paid == true) {
       ref.invalidate(enrolledCoursesProvider);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         backgroundColor: Colors.green,

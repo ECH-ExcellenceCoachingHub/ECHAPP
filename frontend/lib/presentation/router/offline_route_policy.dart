@@ -34,6 +34,7 @@ class OfflineRoutePolicy {
     '/phone-collection',
     '/name-collection',
     '/interest-selection',
+    '/learning-path',
     // Static content
     '/privacy',
     '/terms',

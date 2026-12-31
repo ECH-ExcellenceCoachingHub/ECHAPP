@@ -5,6 +5,7 @@ const s3Service = require('../services/s3.service');
 const { sendSuccess, sendError, sendNotFound } = require('../utils/response.utils');
 const { transformUrls } = require('../utils/url.utils');
 const { refuseCourseContent } = require('../services/school/courseGate.service');
+const { isFreeLesson, courseOutline } = require('../services/learningPath.service');
 
 // Get all lessons for a section
 const getLessonsBySection = async (req, res) => {
@@ -74,23 +75,15 @@ const getLessonById = async (req, res) => {
         courseId: lesson.courseId
       });
 
-      if (!enrollment) {
-        return sendError(res, 'Access denied. You must be enrolled in this course to access lessons.', 403);
+      // Every course's first lesson is free to try before paying.
+      const isEnrollmentExpired = (enrollment) => !!enrollment.accessExpirationDate && new Date() > enrollment.accessExpirationDate;
+      const open = enrollment && !isEnrollmentExpired(enrollment);
+      if (!open && !(await isFreeLesson(req.user, lesson))) {
+        return sendError(res, enrollment
+          ? 'Access denied. Your enrollment has expired.'
+          : 'Access denied. You must be enrolled in this course to access lessons.', 403);
       }
-
-      // Check if enrollment has expired
-      const isEnrollmentExpired = (enrollment) => {
-        if (!enrollment.accessExpirationDate) {
-          return false; // No expiration set, access is unlimited
-        }
-        const currentDate = new Date();
-        return currentDate > enrollment.accessExpirationDate;
-      };
-
-      if (isEnrollmentExpired(enrollment)) {
-        return sendError(res, 'Access denied. Your enrollment has expired.', 403);
-      }
-      if (await refuseCourseContent(req, res, lesson.courseId)) return;
+      if (open && await refuseCourseContent(req, res, lesson.courseId)) return;
     }
 
     const lessonObj = formatLessonUrls(lesson, s3Service);
@@ -415,7 +408,24 @@ const getCourseContent = async (req, res) => {
   }
 };
 
+// What a course teaches (section and lesson titles, which lesson is free):
+// shown on the course page before paying. No lesson content.
+const getCourseOutline = async (req, res) => {
+  try {
+    const { courseId } = req.params;
+    const mongoose = require('mongoose');
+    if (!mongoose.Types.ObjectId.isValid(courseId)) return sendNotFound(res, 'Course not found');
+    const course = await Course.findById(courseId).select('isPublished').lean();
+    const staff = req.user && ['admin', 'instructor'].includes(req.user.role);
+    if (!course || (!course.isPublished && !staff)) return sendNotFound(res, 'Course not found');
+    sendSuccess(res, await courseOutline(courseId), 'Course outline retrieved successfully');
+  } catch (error) {
+    sendError(res, 'Failed to retrieve course outline', 500, error.message);
+  }
+};
+
 module.exports = {
+  getCourseOutline,
   getLessonsBySection,
   getLessonById,
   createLesson,

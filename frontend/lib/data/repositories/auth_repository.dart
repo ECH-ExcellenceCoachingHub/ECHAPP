@@ -461,6 +461,8 @@ class AuthRepository {
     String? midTermGoal,
     String? longTermGoal,
     bool? hasCompletedOnboarding,
+    String? learningTrack,
+    String? classLevel,
   }) async {
     try {
       final response = await _client.put(
@@ -480,6 +482,8 @@ class AuthRepository {
           if (midTermGoal != null) 'midTermGoal': midTermGoal,
           if (longTermGoal != null) 'longTermGoal': longTermGoal,
           if (hasCompletedOnboarding != null) 'hasCompletedOnboarding': hasCompletedOnboarding,
+          if (learningTrack != null) 'learningTrack': learningTrack,
+          if (classLevel != null) 'classLevel': classLevel,
         }),
       );
 

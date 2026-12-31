@@ -3271,7 +3271,7 @@ TextField(
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => context.push('/interest-selection', extra: {'isEditMode': true}),
+        onTap: () => context.push('/learning-path', extra: {'isEditMode': true}),
         borderRadius: BorderRadius.circular(22),
         child: Ink(
           padding: EdgeInsets.all(isMobile ? 16 : 20),
@@ -3302,7 +3302,7 @@ TextField(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      l10n?.updateInterests ?? 'Update your interests',
+                      'Change my learning path',
                       style: TextStyle(
                         fontSize: isMobile ? 15 : 17,
                         fontWeight: FontWeight.w800,
@@ -3311,7 +3311,7 @@ TextField(
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      l10n?.updateYourInterests ?? 'Refresh recommendations based on what you want to learn next.',
+                      'School Learning (your class) or Skills & Careers.',
                       style: TextStyle(
                         fontSize: isMobile ? 12 : 13,
                         height: 1.35,

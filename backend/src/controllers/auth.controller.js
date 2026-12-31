@@ -29,6 +29,7 @@ function roleFields(role) {
 
 // Register user
 const { sessionProblem, schoolFields, usesDeviceBinding } = require('../services/school/session.service');
+const { learningPathUpdate } = require('../services/learningPath.service');
 const { clientIp } = require('../utils/clientIp');
 
 const register = async (req, res) => {
@@ -241,8 +242,10 @@ const getProfile = async (req, res) => {
 // Update user profile
 const updateProfile = async (req, res) => {
   try {
-    const { fullName, email, phone, avatar, interests, shortTermGoal, midTermGoal, longTermGoal, hasCompletedOnboarding } = req.body;
-    
+    const { fullName, email, phone, avatar, interests, shortTermGoal, midTermGoal, longTermGoal, hasCompletedOnboarding, learningTrack, classLevel } = req.body;
+    const trackUpdate = learningPathUpdate(learningTrack, classLevel);
+    if (trackUpdate.error) return sendError(res, trackUpdate.error, 400);
+
     const user = await User.findById(req.user.id);
     if (!user) {
       return sendError(res, 'User not found', 404);
@@ -273,7 +276,8 @@ const updateProfile = async (req, res) => {
     if (midTermGoal !== undefined) user.midTermGoal = midTermGoal;
     if (longTermGoal !== undefined) user.longTermGoal = longTermGoal;
     if (hasCompletedOnboarding !== undefined) user.hasCompletedOnboarding = hasCompletedOnboarding;
-    
+    if (trackUpdate.set) Object.assign(user, trackUpdate.set);
+
     await user.save();
     
     sendSuccess(res, {

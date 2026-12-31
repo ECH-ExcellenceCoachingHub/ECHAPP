@@ -139,6 +139,29 @@ class CourseService {
     }
   }
 
+  /// Courses of one learning path: a class ([classLevel]) or Skills & Careers
+  /// ([skills], optionally limited to [categoryIds]). One request, up to 300.
+  Future<List<Course>> getPathCourses({String? classLevel, bool skills = false, List<String> categoryIds = const [], String? search}) async {
+    final queryParams = <String, dynamic>{'page': '1', 'limit': '300'};
+    if (classLevel != null) queryParams['classLevels'] = classLevel;
+    if (skills) queryParams['track'] = 'skills';
+    if (categoryIds.isNotEmpty) queryParams['categories'] = categoryIds.join(',');
+    if (search != null && search.trim().isNotEmpty) queryParams['search'] = search.trim();
+    final response = await _apiClient.get(ApiConfig.courses, queryParams: queryParams);
+    response.validateStatus();
+    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    final rawList = (json['data'] as Map<String, dynamic>?)?['courses'] as List? ?? [];
+    return rawList.map((item) => Course.fromJson(item as Map<String, dynamic>)).toList();
+  }
+
+  /// Section and lesson titles of a course, and which lesson is free (no content).
+  Future<CourseOutline> getCourseOutline(String courseId) async {
+    final response = await _apiClient.get('${ApiConfig.baseUrl}/lessons/course/$courseId/outline');
+    response.validateStatus();
+    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    return CourseOutline.fromJson(Map<String, dynamic>.from(json['data'] as Map? ?? const {}));
+  }
+
   /// Get course by ID
   Future<Course> getCourseById(String id) async {
     try {
@@ -324,4 +347,45 @@ class CourseService {
   void dispose() {
     _apiClient.dispose();
   }
+}
+
+
+/// What a course teaches, for its page before paying.
+class CourseOutline {
+  const CourseOutline({this.sections = const [], this.freeLessonId, this.lessonCount = 0});
+  final List<OutlineSection> sections;
+  final String? freeLessonId;
+  final int lessonCount;
+
+  factory CourseOutline.fromJson(Map<String, dynamic> j) => CourseOutline(
+        sections: [for (final s in (j['sections'] as List? ?? const [])) if (s is Map) OutlineSection.fromJson(Map<String, dynamic>.from(s))],
+        freeLessonId: j['freeLessonId'] as String?,
+        lessonCount: (j['lessonCount'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class OutlineSection {
+  const OutlineSection({required this.title, this.lessons = const []});
+  final String title;
+  final List<OutlineLesson> lessons;
+
+  factory OutlineSection.fromJson(Map<String, dynamic> j) => OutlineSection(
+        title: '${j['title'] ?? ''}',
+        lessons: [for (final l in (j['lessons'] as List? ?? const [])) if (l is Map) OutlineLesson.fromJson(Map<String, dynamic>.from(l))],
+      );
+}
+
+class OutlineLesson {
+  const OutlineLesson({required this.id, required this.title, this.duration = 0, this.free = false});
+  final String id;
+  final String title;
+  final int duration;
+  final bool free;
+
+  factory OutlineLesson.fromJson(Map<String, dynamic> j) => OutlineLesson(
+        id: '${j['id']}',
+        title: '${j['title'] ?? ''}',
+        duration: (j['duration'] as num?)?.toInt() ?? 0,
+        free: j['free'] == true,
+      );
 }

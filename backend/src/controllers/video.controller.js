@@ -4,6 +4,7 @@ const Enrollment = require('../models/Enrollment');
 const { sendSuccess, sendError, sendNotFound, sendForbidden } = require('../utils/response.utils');
 const { transformUrls } = require('../utils/url.utils');
 const { refuseCourseContent } = require('../services/school/courseGate.service');
+const { isFreeLesson } = require('../services/learningPath.service');
 
 // Get signed URL for video playback
 const getVideoStreamUrl = async (req, res) => {
@@ -37,9 +38,11 @@ const getVideoStreamUrl = async (req, res) => {
       });
       
       if (!enrollment) {
-        return sendForbidden(res, 'You must be enrolled in this course to access the video');
-      }
-      if (await refuseCourseContent(req, res, lesson.courseId)) return;
+        // The course's free first lesson plays without enrolling.
+        if (!(await isFreeLesson(req.user, lesson))) {
+          return sendForbidden(res, 'You must be enrolled in this course to access the video');
+        }
+      } else if (await refuseCourseContent(req, res, lesson.courseId)) return;
     }
 
     // Signed streaming URL from S3. 24 h handles long downloads on slow connections;

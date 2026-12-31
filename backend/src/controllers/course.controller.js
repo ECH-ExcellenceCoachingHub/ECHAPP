@@ -10,6 +10,7 @@ const { transformUrls } = require('../utils/url.utils');
 const emailService = require('../services/email.service');
 const notificationController = require('./notification.controller');
 const { searchFilter, relevance } = require('../utils/courseSearch');
+const { courseListConditions } = require('../services/learningPath.service');
 
 // Helper function to send notifications when a course is published
 const sendCourseNotifications = async (course) => {
@@ -92,6 +93,10 @@ const getCourses = async (req, res) => {
       }
     }
     
+    // Learning path: one class (classLevels), Skills & Careers (track=skills), topics (categories).
+    const pathConditions = courseListConditions(req.query);
+    if (pathConditions.length) filter.$and = [...(filter.$and || []), ...pathConditions];
+
     if (minPrice || maxPrice) {
       filter.price = {};
       if (minPrice) filter.price.$gte = Number(minPrice);

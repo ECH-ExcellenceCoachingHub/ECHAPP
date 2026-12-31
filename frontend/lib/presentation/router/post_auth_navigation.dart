@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +6,7 @@ import 'package:excellencecoachinghub/config/storage_manager.dart';
 import 'package:excellencecoachinghub/models/user.dart';
 import 'package:excellencecoachinghub/presentation/providers/auth_provider.dart';
 import 'package:excellencecoachinghub/presentation/providers/enrollment_provider.dart';
+import 'package:excellencecoachinghub/utils/learning_path.dart';
 
 /// First sign-in screen for a signed-out user. Desktop windows (as on the
 /// splash screen: wider than 1024) open the email screen, which also offers
@@ -43,8 +45,10 @@ bool isSchoolAccount(User user) =>
 String? nextOnboardingRoute(User user) {
   if (isSchoolAccount(user)) return null;
   if (userNeedsName(user)) return '/name-collection';
+  // School Learning (class) or Skills & Careers: asked once, also of learners
+  // who finished onboarding before paths existed.
+  if (userNeedsLearningPath(user)) return '/learning-path';
   if (user.hasCompletedOnboarding) return null;
-  if (!userHasInterests(user)) return '/interest-selection';
   if (!userHasPhone(user)) return '/phone-collection';
   return null;
 }
@@ -69,7 +73,7 @@ Future<void> continueAfterAuth(BuildContext context, WidgetRef ref) async {
   }
   // Students registered by a school skip the private-learner onboarding.
   if (user.isSchoolStudent) {
-    context.go('/school/home');
+    context.go(takeWebLabEntry() ?? '/school/home');
     return;
   }
   // New Google / phone accounts choose Student or Teacher first.
@@ -111,6 +115,11 @@ Future<void> markOnboardingComplete(WidgetRef ref) async {
 
 /// Courses page for users with no enrollments yet, dashboard otherwise.
 Future<void> goHome(BuildContext context, WidgetRef ref) async {
+  final lab = takeWebLabEntry();
+  if (lab != null) {
+    context.go(lab);
+    return;
+  }
   try {
     final enrolledCourses = await ref.read(enrolledCoursesProvider.future);
     if (!context.mounted) return;
@@ -119,4 +128,17 @@ Future<void> goHome(BuildContext context, WidgetRef ref) async {
     debugPrint('goHome: error checking enrolled courses: $e');
     if (context.mounted) context.go('/dashboard');
   }
+}
+
+bool _webLabEntryUsed = false;
+
+/// The web app opened at https://app…/lab (no slash: the 3D lab page itself is /lab/):
+/// once signed in, a learner goes straight to the Labs page. Used once per page load,
+/// before the usual home, so it never overrides later navigation.
+String? takeWebLabEntry() {
+  if (!kIsWeb || _webLabEntryUsed) return null;
+  final path = Uri.base.path.replaceAll(RegExp(r'/+$'), '');
+  if (path != '/lab' && path != '/labs') return null;
+  _webLabEntryUsed = true;
+  return '/labs';
 }

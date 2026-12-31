@@ -100,12 +100,17 @@ class ProfessionalLessonScreen extends ConsumerStatefulWidget {
   /// published. Nothing (progress, feedback, quiz attempts) is saved.
   final String? draftItemId;
 
+  /// The course's free first lesson, opened before paying: nothing is saved
+  /// and there is no next lesson; a banner offers to unlock the course.
+  final bool freePreview;
+
   const ProfessionalLessonScreen({
     super.key,
     required this.lessonId,
     this.isAdminPreview = false,
     this.initialTab,
     this.draftItemId,
+    this.freePreview = false,
   });
 
   @override
@@ -214,7 +219,7 @@ class _ProfessionalLessonScreenState
   /// Reports the time this lesson is open (school learning reports).
   late final StudyTimeTracker _studyTime = StudyTimeTracker(() {
     final lesson = _lesson;
-    return lesson == null ? null : (courseId: lesson.courseId, lessonId: lesson.id);
+    return lesson == null || _isFreePreview ? null : (courseId: lesson.courseId, lessonId: lesson.id);
   });
 
   // ── Saving the lesson as done without the "Next" button ──────────────────
@@ -262,7 +267,7 @@ class _ProfessionalLessonScreenState
 
   void _checkAutoComplete({bool videoWatched = false}) {
     final lesson = _lesson;
-    if (!mounted || lesson == null || _isDraftPreview || _isLessonCompleted || _isCompletingLesson) return;
+    if (!mounted || lesson == null || _isDraftPreview || _isFreePreview || _isLessonCompleted || _isCompletingLesson) return;
     if (!_completionChecked) {
       if (!_checkingCompletion) _loadCompletionState(lesson.id, lesson.courseId);
       return;
@@ -356,6 +361,7 @@ class _ProfessionalLessonScreenState
   }
 
   bool get _isDraftPreview => widget.draftItemId != null;
+  bool get _isFreePreview => widget.freePreview && widget.draftItemId == null;
 
   /// Loads an AI draft shaped like a published lesson (see /course-builder/items/:id/preview).
   Future<void> _loadDraftPreview() async {
@@ -408,7 +414,7 @@ class _ProfessionalLessonScreenState
       }
 
       Map<String, dynamic>? exam;
-      if (lesson.hasQuiz && lesson.quizId != null && lesson.quizId != lesson.id) {
+      if (!_isFreePreview && lesson.hasQuiz && lesson.quizId != null && lesson.quizId != lesson.id) {
         try {
           final quizData = await QuizService.getQuiz(lesson.quizId!);
           print('=== QUIZ DATA DEBUG ===');
@@ -422,7 +428,8 @@ class _ProfessionalLessonScreenState
         }
       }
 
-      final allLessons = await lessonRepo.getLessonsBySection(lesson.sectionId);
+      // The free lesson stands alone: the other lessons open after paying.
+      final allLessons = _isFreePreview ? [lesson] : await lessonRepo.getLessonsBySection(lesson.sectionId);
       Lesson? prev, next;
       for (int i = 0; i < allLessons.length; i++) {
         if (allLessons[i].id == lesson.id) {
@@ -451,6 +458,7 @@ class _ProfessionalLessonScreenState
         _isLoading = false;
       });
       
+      if (_isFreePreview) return;
       // Load bookmark status, course feedback, quiz attempts, certificates, and sync download state
       await _loadBookmarkStatus();
       await _loadCourseFeedback();
@@ -1401,9 +1409,53 @@ class _ProfessionalLessonScreenState
     final body = isDesktop ? _buildDesktop() : _buildMobile();
     return Scaffold(
       backgroundColor: _bgColor,
-      body: _isDraftPreview ? Column(children: [_buildDraftBanner(), Expanded(child: body)]) : body,
+      body: _isDraftPreview
+          ? Column(children: [_buildDraftBanner(), Expanded(child: body)])
+          : _isFreePreview
+              ? Column(children: [_buildFreeBanner(), Expanded(child: body)])
+              : body,
     );
   }
+
+  /// Free first lesson: unlock the course to continue.
+  Widget _buildFreeBanner() {
+    return Material(
+      color: const Color(0xFF047857),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(children: [
+            const Icon(Icons.card_giftcard_rounded, color: Colors.white, size: 18),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'Free lesson · unlock the course to continue and save your progress.',
+                style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+            FilledButton(
+              key: const Key('free-lesson-unlock'),
+              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF047857), visualDensity: VisualDensity.compact),
+              onPressed: _leaveFreePreview,
+              child: const Text('Unlock', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _leaveFreePreview() {
+    final courseId = _lesson?.courseId;
+    if (context.canPop()) {
+      context.pop();
+    } else if (courseId != null && courseId.isNotEmpty) {
+      context.go('/course/$courseId');
+    }
+  }
+
+  void _freeOnly() => _showSnack('This is a free lesson. Unlock the course to save your progress.');
 
   Widget _buildDraftBanner() {
     return Material(
@@ -4672,6 +4724,7 @@ class _ProfessionalLessonScreenState
   Future<void> _submitFeedback() async {
     if (_userRating == 0 || _lesson == null) return;
     if (_isDraftPreview) return _previewOnly();
+    if (_isFreePreview) return _freeOnly();
 
     setState(() => _isSubmittingFeedback = true);
     
@@ -4811,6 +4864,10 @@ class _ProfessionalLessonScreenState
     if (_isLessonCompleted || _isCompletingLesson || _lesson == null) return;
     if (_isDraftPreview) {
       if (!auto) _previewOnly();
+      return;
+    }
+    if (_isFreePreview) {
+      if (!auto) _freeOnly();
       return;
     }
     setState(() => _isCompletingLesson = true);
@@ -5532,6 +5589,7 @@ class _ProfessionalLessonScreenState
   // Toggle bookmark status
   Future<void> _toggleBookmark() async {
     if (_lesson == null) return;
+    if (_isFreePreview) return _freeOnly();
     
     try {
       final prefs = await SharedPreferences.getInstance();

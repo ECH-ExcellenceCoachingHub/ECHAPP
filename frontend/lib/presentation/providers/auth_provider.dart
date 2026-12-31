@@ -865,6 +865,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     String? midTermGoal,
     String? longTermGoal,
     bool? hasCompletedOnboarding,
+    String? learningTrack,
+    String? classLevel,
   }) async {
     state = state.copyWith(isLoading: true, isEmailLoading: false, isGoogleLoading: false, error: null);
     try {
@@ -901,6 +903,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
           midTermGoal: midTermGoal,
           longTermGoal: longTermGoal,
           hasCompletedOnboarding: hasCompletedOnboarding,
+          learningTrack: learningTrack,
+          classLevel: classLevel,
         );
         
         debugPrint('AuthProvider: Profile update returned user with hasCompletedOnboarding = ${updatedUser.hasCompletedOnboarding}');
@@ -938,6 +942,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
             midTermGoal: midTermGoal,
             longTermGoal: longTermGoal,
             hasCompletedOnboarding: hasCompletedOnboarding,
+            learningTrack: learningTrack,
+            classLevel: classLevel,
           );
           
           // Save updated phone number to storage
