@@ -86,6 +86,28 @@ test('course list: one class, Skills & Careers, topics, with search', async () =
   assert.deepEqual(courseListConditions({ classLevels: 'x1;drop' }), []);
 });
 
+test('course list for one class: that class\'s own courses come first, newest first inside each group', async () => {
+  // Made oldest → newest; shared courses are the newest, so createdAt alone would put them first.
+  await mkCourse('History S3', ['S3']);
+  await mkCourse('Geography s3', ['S3']);
+  await mkCourse('Physics', ['S3']);
+  await mkCourse('S3 Chemistry', ['S1', 'S2', 'S3']);
+  await mkCourse('English S2', ['S1', 'S2', 'S3']);
+  await mkCourse('Kinyarwanda', ['S1', 'S2', 'S3']);
+  const all = await Course.find().sort({ _id: 1 });
+  for (let i = 0; i < all.length; i++) await Course.collection.updateOne({ _id: all[i]._id }, { $set: { createdAt: new Date(Date.UTC(2026, 0, 1 + i)) } });
+
+  const order = (await call(courses.getCourses, { query: { classLevels: 'S3' } })).body.data.courses.map((c) => c.title);
+  assert.deepEqual(order, [
+    'S3 Chemistry', 'Geography s3', 'History S3', // named for S3 (newest first)
+    'Physics', // S3 only
+    'Kinyarwanda', 'English S2', // shared with S1 and S2
+  ]);
+  // Several classes: the usual newest-first order.
+  const many = (await call(courses.getCourses, { query: { classLevels: 'S2,S3' } })).body.data.courses.map((c) => c.title);
+  assert.equal(many[0], 'Kinyarwanda');
+});
+
 test('first lesson is free: outline marks it, it opens without enrolling, the rest stay locked', async () => {
   const course = await mkCourse('Chemistry S2', ['S2']);
   const s1 = await Section.create({ courseId: course._id, title: 'Atoms', order: 1 });

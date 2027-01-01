@@ -10,7 +10,7 @@ const { transformUrls } = require('../utils/url.utils');
 const emailService = require('../services/email.service');
 const notificationController = require('./notification.controller');
 const { searchFilter, relevance } = require('../utils/courseSearch');
-const { courseListConditions, userPathConditions } = require('../services/learningPath.service');
+const { courseListConditions, levelSortStages, userPathConditions } = require('../services/learningPath.service');
 
 // Helper function to send notifications when a course is published
 const sendCourseNotifications = async (course) => {
@@ -126,7 +126,8 @@ const getCourses = async (req, res) => {
           }
         }
       },
-      { $sort: { createdAt: -1 } },
+      // One class asked for: its own courses first (see levelSortStages).
+      ...(levelSortStages(req.query) || [{ $sort: { createdAt: -1 } }]),
       { $skip: (Number(page) - 1) * finalLimit },
       { $limit: finalLimit }
     ];

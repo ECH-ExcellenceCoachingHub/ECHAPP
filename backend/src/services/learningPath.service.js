@@ -54,6 +54,36 @@ function courseListConditions(query = {}) {
 }
 
 /**
+ * When the list is for one class (?classLevels=S3), that class's own courses
+ * come first: 0 = the title names the class ("History S3", "Geography s3"),
+ * 1 = the course is for that class only, 2 = shared with other classes
+ * ("English S2" for S1–S3). Newest first inside each group.
+ * Returns aggregation stages to put before paging, or null for the usual order.
+ */
+function levelSortStages(query = {}) {
+  const levels = String(query.classLevels || '').split(',').map((l) => l.trim().toUpperCase()).filter((l) => /^[A-Z]\d$/.test(l));
+  if (levels.length !== 1) return null;
+  const level = levels[0];
+  return [
+    {
+      $addFields: {
+        _levelRank: {
+          $switch: {
+            branches: [
+              { case: { $regexMatch: { input: { $ifNull: ['$title', ''] }, regex: `(^|[^A-Za-z0-9])${level}($|[^A-Za-z0-9])`, options: 'i' } }, then: 0 },
+              { case: { $eq: [{ $ifNull: ['$schoolAccess.levels', []] }, [level]] }, then: 1 },
+            ],
+            default: 2,
+          },
+        },
+      },
+    },
+    { $sort: { _levelRank: 1, createdAt: -1, _id: 1 } },
+    { $project: { _levelRank: 0 } },
+  ];
+}
+
+/**
  * Conditions keeping a learner to their own path (empty when they have none):
  * their class for School Learning, courses without a class for Skills & Careers.
  */
@@ -113,4 +143,5 @@ async function courseOutline(courseId) {
   return { sections: out, freeLessonId: free, lessonCount: out.reduce((n, s) => n + s.lessons.length, 0) };
 }
 
-module.exports = { TRACKS, CLASS_LEVELS, learningPathUpdate, courseListConditions, userPathConditions, freeLessonId, isFreeLesson, courseOutline };
+module.exports = { TRACKS, CLASS_LEVELS, learningPathUpdate, courseListConditions,
+  levelSortStages, userPathConditions, freeLessonId, isFreeLesson, courseOutline };
