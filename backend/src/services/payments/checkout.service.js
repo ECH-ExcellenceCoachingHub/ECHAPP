@@ -338,7 +338,34 @@ async function start(userId, body = {}) {
       lastStatus: 'initiated',
     },
   });
-  return { ...view(payment), label: q.label };
+  const savedPhone = await rememberPhone(user, phone);
+  return { ...view(payment), label: q.label, ...(savedPhone ? { savedPhone } : {}) };
+}
+
+/**
+ * The app no longer asks for a phone number during sign-up: the first mobile
+ * money number a user pays with becomes their profile phone, when they have
+ * none yet and no other account uses it. Never fails the payment.
+ * Returns the saved number, or null.
+ */
+async function rememberPhone(user, phone) {
+  if (!phone || String(user.phone || '').trim()) return null;
+  try {
+    const local = itecpay.normalizePhone(phone);
+    if (!local) return null;
+    const variants = [local, `+250${local.slice(1)}`, `250${local.slice(1)}`];
+    const taken = await User.exists({ _id: { $ne: user._id }, phone: { $in: variants } });
+    if (taken) return null;
+    const r = await User.updateOne(
+      { _id: user._id, $or: [{ phone: { $exists: false } }, { phone: null }, { phone: '' }] },
+      { $set: { phone: local } }
+    );
+    return r.modifiedCount ? local : null;
+  } catch (e) {
+    // A race on the unique index, or anything else: the payment still goes on.
+    console.warn('[payments] could not save the payer phone to the profile:', e.message);
+    return null;
+  }
 }
 
 // ── Confirm ──────────────────────────────────────────────────────────────────
@@ -514,4 +541,4 @@ function schedule(everyMinutes = 2) {
   return timer;
 }
 
-module.exports = { start, refresh, sweep, schedule, referenceFrom, view, CheckoutError, TIMEOUT };
+module.exports = { start, rememberPhone, refresh, sweep, schedule, referenceFrom, view, CheckoutError, TIMEOUT };

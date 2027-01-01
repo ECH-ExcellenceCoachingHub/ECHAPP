@@ -73,6 +73,13 @@ void main() {
 
     expect(find.text('Airtel Money number'), findsOneWidget, reason: '073 → Airtel picked automatically');
     await tester.tap(find.text('Pay RWF 8,000'));
+    await tester.pumpAndSettle();
+    // Nothing is sent before the learner confirms what, how much and from where.
+    expect(svc.started, isNull);
+    expect(find.text('Confirm your payment'), findsOneWidget);
+    expect(find.text('Chemistry S4'), findsWidgets);
+    expect(find.text('Airtel Money · 0731234567'), findsOneWidget);
+    await tester.tap(find.text('Confirm & pay'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(svc.started, {'method': 'airtel_money', 'phone': '0731234567', 'email': null, 'purpose': 'course'});
@@ -97,6 +104,8 @@ void main() {
     await tester.pump();
     await tester.enterText(find.byType(TextField), '0788123456');
     await tester.tap(find.text('Pay RWF 8,000'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm & pay'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
@@ -105,5 +114,25 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Pay RWF 8,000'), findsOneWidget);
+  });
+
+  testWidgets('Change on the confirmation sends nothing; a wrong number is caught first', (tester) async {
+    final svc = FakeCheckout();
+    await tester.pumpWidget(host(svc, (_) {}));
+    await tester.tap(find.text('Buy'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pay RWF 8,000'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm your payment'), findsNothing);
+    expect(svc.started, isNull);
+
+    await tester.enterText(find.byType(TextField), '0712');
+    await tester.tap(find.text('Pay RWF 8,000'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm your payment'), findsNothing);
+    expect(find.textContaining('valid MTN or Airtel number'), findsOneWidget);
+    expect(svc.started, isNull);
   });
 }

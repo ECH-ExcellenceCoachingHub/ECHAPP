@@ -99,10 +99,12 @@ void main() {
     await tester.pumpAndSettle();
     // One chooser: both pack options, the term preselected as the best value.
     expect(find.text('Choose how you want to learn'), findsOneWidget);
-    expect(find.text('All Upper primary courses (P4–P6)'), findsNWidgets(2));
-    expect(find.textContaining('whole term (3 months)'), findsOneWidget);
+    expect(find.text('Upper primary'), findsNWidgets(3), reason: 'the page title and both options');
+    expect(find.textContaining('Whole term (3 months)'), findsOneWidget);
     expect(find.text('Best value'), findsOneWidget);
-    expect(find.text('Continue to payment · RWF 25,000'), findsOneWidget);
+    expect(find.text('Virtual Lab'), findsOneWidget, reason: 'the pack contents say the Virtual Lab is included');
+    expect(find.text('Continue · RWF 25,000'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 16)); // the auth check's start-up timer
   });
 
   testWidgets('learner: a running pass shows its end date and offers to extend', (tester) async {

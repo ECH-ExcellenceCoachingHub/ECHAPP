@@ -123,6 +123,9 @@ test('admin creates a pack by class level; it holds the level courses plus hand-
   r = await call(bundleCtl.getOne, { user: asReq(s.learner), params: { id: pack.id } });
   assert.deepEqual(r.body.data.courses.map((c) => c.title).sort(), ['Coding for kids', 'English P5', 'Maths P4']);
   assert.equal(r.body.data.separatePrice, 27000);
+  assert.deepEqual(r.body.data.levelCounts, { P4: 1, P5: 1, P6: 0 }, 'courses of each class, for "All P6 courses"');
+  r = await call(bundleCtl.list, { user: asReq(s.learner), query: {} });
+  assert.deepEqual(r.body.data.bundles.find((b) => b.id === pack.id).levelCounts, { P4: 1, P5: 1, P6: 0 });
 
   r = await call(bundleCtl.list, { user: asReq(s.learner), query: { courseId: String(s.p4._id) } });
   assert.deepEqual(r.body.data.bundles.map((b) => b.title), ['Upper primary']);

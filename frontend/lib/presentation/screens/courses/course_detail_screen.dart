@@ -1,4 +1,5 @@
 import 'package:excellencecoachinghub/presentation/screens/courses/course_bundles.dart' show courseBundlesProvider;
+import 'package:excellencecoachinghub/presentation/screens/courses/path_courses_screen.dart' show showPaidSnack;
 import 'package:excellencecoachinghub/models/course_bundle.dart';
 import 'package:excellencecoachinghub/services/api/course_service.dart';
 import 'package:excellencecoachinghub/utils/learning_path.dart';
@@ -53,6 +54,8 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
 
   /// 0 = About, 1 = Lessons.
   int _tab = 0;
+  /// The way to pay picked on the page (null = the course itself, preselected).
+  PlanOption? _picked;
 
   // Localization
   AppLocalizations? get l10n => AppLocalizations.of(context);
@@ -224,11 +227,14 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
   }
 
   /// One screen with every way to pay: this course, or the pack holding it.
-  void _handlePayment(WidgetRef ref, Course course, {DateTime? currentEnd}) async {
+  /// Pays: [option] straight to checkout (picked on the page), else the chooser sheet.
+  void _handlePayment(WidgetRef ref, Course course, {DateTime? currentEnd, PlanOption? option}) async {
     setState(() => _isPaymentLoading = true);
     PlanPurchase? result;
     try {
-      result = await chooseAndPayPlan(context, ref, course: course, pack: _packFor(course), currentEnd: currentEnd);
+      result = option != null
+          ? await payPlanOption(context, ref, option, currentEnd: currentEnd, level: _packLevel(course))
+          : await chooseAndPayPlan(context, ref, course: course, pack: _packFor(course), currentEnd: currentEnd, level: _packLevel(course));
     } finally {
       if (mounted) setState(() => _isPaymentLoading = false);
     }
@@ -240,6 +246,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
     ref.invalidate(courseAccessProvider(course.id));
     ref.invalidate(courseBundlesProvider);
     if (result.paid) ref.invalidate(enrolledCoursesProvider);
+    if (result.paid && result.pack) showPaidSnack(context, pack: true);
     if (result.paid && currentEnd != null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payment received. Your access was extended.'), backgroundColor: Colors.green));
       return;
@@ -253,7 +260,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
 
   void _handleShare(Course course) async {
     final String shareText = 'Check out this amazing course: ${course.title}\n'
-        'Instructor: ${course.displayInstructor}\n'
+        'By: ${course.displayInstructor}\n'
         'Price: ${(course.price ?? 0) == 0 ? 'Free' : 'RWF ${(course.price ?? 0).toStringAsFixed(0)}'}\n'
         'Level: ${course.level}\n'
         'Duration: ${_formatDuration(course)}\n\n'
@@ -454,6 +461,15 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
         usable.firstWhere((p) => p.levels.any(course.classLevels.contains), orElse: () => usable.first);
   }
 
+  /// The class the pack is told from: the learner's, when the pack holds it, else this course's.
+  String? _packLevel(Course course) {
+    final pack = _packFor(course);
+    final mine = ref.read(authProvider).user?.classLevel;
+    if (pack == null) return mine;
+    if (mine != null && pack.levels.contains(mine)) return mine;
+    return course.classLevels.map((l) => l.toUpperCase()).where(pack.levels.contains).firstOrNull ?? mine;
+  }
+
   Widget _buildCourseContent(Course course, AsyncValue<bool> isEnrolledAsync) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final backgroundColor = isDark ? const Color(0xFF0F172A) : const Color(0xFFF5F7FA);
@@ -517,8 +533,6 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
                               const SizedBox(height: 20),
                               _buildRequirements(course, isDark, cardColor, textColor, secondaryTextColor, dividerColor, l10n),
                             ],
-                            const SizedBox(height: 20),
-                            _buildInstructorInfo(course, isDark, cardColor, textColor, secondaryTextColor, dividerColor, accentColor, l10n),
                           ] else
                             _buildLessons(course, outline, isEnrolledAsync.valueOrNull == true, textColor, secondaryTextColor, dividerColor, accentColor),
                         ],
@@ -534,55 +548,119 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
     );
   }
 
-  /// Class, lessons, teacher; the pack holding the course; the price.
+  /// Who pays nothing here: school students and parents (the school pays), free courses.
+  bool _paysNothing(Course course) {
+    final user = ref.read(authProvider).user;
+    return courseIsFree(course) || user?.isSchoolStudent == true || user?.role == 'parent';
+  }
+
+  /// The ways to pay shown on the page, and the one picked (the course first).
+  (List<PlanOption>, PlanOption?) _payOptions(Course course) {
+    final options = planOptions(course: course, pack: _packFor(course));
+    final picked = _picked != null && options.any((o) => o.plan.id == _picked!.plan.id && o.isPack == _picked!.isPack)
+        ? options.firstWhere((o) => o.plan.id == _picked!.plan.id && o.isPack == _picked!.isPack)
+        : startOption(options);
+    return (options, picked);
+  }
+
+  /// Class, lessons, teacher; then what the learner has, or how to pay.
   Widget _buildSummary(Course course, CourseOutline? outline, bool enrolled, Color textColor, Color muted, Color accent) {
     final pack = _packFor(course);
     final pass = pack?.myPass;
-    final free = courseIsFree(course);
     Widget chip(IconData icon, String label) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(color: muted.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(20)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, size: 15, color: muted),
             const SizedBox(width: 5),
-            Text(label, style: TextStyle(fontSize: 12.5, color: textColor, fontWeight: FontWeight.w600)),
+            Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: textColor, fontWeight: FontWeight.w600))),
           ]),
         );
-    final level = course.classLevels.isEmpty ? null : course.classLevels.first;
+    final pending = ref.watch(hasPendingPaymentProvider(course.id)).valueOrNull == true;
+    final suspended = ref.watch(enrollmentStatusProvider(course.id)).valueOrNull?.isSuspended == true;
+    final showPay = !enrolled && !pending && !suspended && !_paysNothing(course);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(spacing: 8, runSpacing: 8, children: [
-        if (course.classLevels.isNotEmpty)
-          chip(Icons.school_outlined, [if (level != null && LearningPath.bandName(level).isNotEmpty) LearningPath.bandName(level), course.classLevels.join(', ')].join(' · ')),
-        if (outline != null && outline.lessonCount > 0) chip(Icons.play_lesson_outlined, '${outline.lessonCount} lessons'),
-        if (course.duration > 0) chip(Icons.schedule_rounded, _formatDuration(course)),
-        chip(Icons.person_outline_rounded, course.displayInstructor),
+        if (course.classLevels.isNotEmpty) chip(Icons.school_outlined, course.classLevels.join(', ')),
+        if (outline != null && outline.lessonCount > 0) chip(Icons.play_lesson_outlined, tr(context, '${outline.lessonCount} lessons', 'Amasomo ${outline.lessonCount}')),
+        chip(course.displayInstructor == Course.platformName ? Icons.verified_outlined : Icons.person_outline_rounded, course.displayInstructor),
       ]),
       const SizedBox(height: 14),
-      if (!enrolled)
-        Text(
-          free ? 'Free' : 'From ${coursePriceLabel(course)}',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: free ? accent : textColor),
-        ),
-      if (pack != null && !free) ...[
-        const SizedBox(height: 8),
-        Row(children: [
-          Icon(pass?.active == true ? Icons.verified_rounded : Icons.inventory_2_outlined, size: 18, color: accent),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              pass?.active == true ? 'Open with your ${_packName(pack)} pack' : 'Included in the ${_packName(pack)} pack',
-              style: TextStyle(color: accent, fontWeight: FontWeight.w700, fontSize: 13.5),
-            ),
-          ),
-        ]),
-      ],
+      if (!enrolled && courseIsFree(course))
+        Text(tr(context, 'Free course', 'Isomo ry\'ubuntu'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: accent)),
+      if (enrolled && pass?.active == true && pack != null)
+        _infoLine(Icons.verified_rounded, accent,
+            pass!.endsAt == null
+                ? tr(context, 'Open with your pack (${PackWording.headline(context, pack, _packLevel(course))})', 'Rifunguye n\'ipaki yawe')
+                : tr(context, 'Open with your pack until ${shortDate(pass.endsAt!)}', 'Rifunguye n\'ipaki yawe kugeza ${shortDate(pass.endsAt!)}')),
+      if (showPay) _buildPayCard(course, outline, textColor, muted, accent),
     ]);
   }
 
-  String _packName(CourseBundle pack) {
-    final l = pack.levels.isEmpty ? null : pack.levels.first;
-    if (l == null || LearningPath.bandName(l).isEmpty) return pack.title;
-    return '${LearningPath.bandName(l)} (${LearningPath.bandRange(l)})';
+  Widget _infoLine(IconData icon, Color color, String text) => Row(children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 6),
+        Expanded(child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 13.5))),
+      ]);
+
+  /// The one place to choose how to pay: this course, or all the class courses.
+  Widget _buildPayCard(Course course, CourseOutline? outline, Color textColor, Color muted, Color accent) {
+    final (options, picked) = _payOptions(course);
+    if (options.isEmpty) return const SizedBox.shrink();
+    final best = options.length > 1 ? defaultOption(options) : null;
+    final level = _packLevel(course);
+    final courseOpts = options.where((o) => !o.isPack).toList();
+    final packOpts = options.where((o) => o.isPack).toList();
+    final lessons = outline?.lessonCount ?? 0;
+    Widget heading(String t) => Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 8, left: 2),
+          child: Text(t.toUpperCase(), style: TextStyle(fontSize: 11.5, letterSpacing: 0.6, fontWeight: FontWeight.w800, color: muted)),
+        );
+    return Container(
+      key: const Key('course-pay-card'),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.getBorderColor(context)),
+        color: accent.withValues(alpha: 0.03),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(tr(context, 'Choose how to pay', 'Hitamo uko wishyura'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: textColor)),
+        const SizedBox(height: 2),
+        Text(
+          outline?.freeLessonId != null
+              ? tr(context, 'The first lesson is free. Pay to open ${lessons > 0 ? 'all $lessons lessons' : 'every lesson'}.', 'Isomo rya mbere ni ubuntu. Ishyura ufungure ${lessons > 0 ? 'amasomo yose $lessons' : 'amasomo yose'}.')
+              : tr(context, 'Pay to open ${lessons > 0 ? 'all $lessons lessons' : 'every lesson'}.', 'Ishyura ufungure amasomo yose.'),
+          style: TextStyle(fontSize: 13, color: muted),
+        ),
+        const SizedBox(height: 12),
+        if (courseOpts.isNotEmpty && packOpts.isNotEmpty) heading(tr(context, 'This course', 'Iri somo')),
+        for (final o in courseOpts) ...[
+          PlanOptionTile(option: o, selected: identical(o, picked), best: identical(o, best), level: level, onTap: () => setState(() => _picked = o)),
+          const SizedBox(height: 10),
+        ],
+        if (packOpts.isNotEmpty && courseOpts.isNotEmpty)
+          heading(level != null ? tr(context, 'Or all $level courses', 'Cyangwa amasomo yose ya $level') : tr(context, 'Or the pack', 'Cyangwa ipaki')),
+        for (final o in packOpts) ...[
+          PlanOptionTile(option: o, selected: identical(o, picked), best: identical(o, best), level: level, onTap: () => setState(() => _picked = o)),
+          const SizedBox(height: 10),
+        ],
+        if (packOpts.isNotEmpty) const PackIncludesLine(),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(children: [
+            Icon(Icons.lock_outline_rounded, size: 15, color: muted),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                tr(context, 'MTN MoMo, Airtel Money or card. You see everything and confirm before you pay.', 'MTN MoMo, Airtel Money cyangwa ikarita. Urabanza urebe byose wemeze mbere yo kwishyura.'),
+                style: TextStyle(fontSize: 12, color: muted),
+              ),
+            ),
+          ]),
+        ),
+      ]),
+    );
   }
 
   /// Suspended access, a payment waiting for approval, or the access end date.
@@ -677,7 +755,14 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
                               ]),
                             )
                           : Icon(Icons.lock_outline_rounded, size: 18, color: muted),
-                  onTap: l.free && !open ? () => _openFreeLesson(l.id) : null,
+                  onTap: open
+                      ? null
+                      : l.free
+                          ? () => _openFreeLesson(l.id)
+                          : () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                content: Text(tr(context, 'This lesson opens after you pay. Choose how to pay at the top.', 'Iri somo rifunguka umaze kwishyura. Hitamo uko wishyura hejuru.')),
+                                action: SnackBarAction(label: tr(context, 'Pay', 'Ishyura'), onPressed: () => _handlePayment(ref, course, option: _payOptions(course).$2)),
+                              )),
                 );
               }),
             Divider(color: dividerColor, height: 16),
@@ -721,7 +806,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
           OutlinedButton(
             style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
             onPressed: () => _handlePayment(ref, course, currentEnd: end),
-            child: Text(end.isBefore(DateTime.now()) ? 'Renew' : 'Extend'),
+            child: Text(end.isBefore(DateTime.now()) ? tr(context, 'Renew', 'Ongera wishyure') : tr(context, 'Extend', 'Ongera igihe')),
           ),
           const SizedBox(width: 10),
         ],
@@ -762,6 +847,12 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
     }
 
     final freeLesson = outline?.freeLessonId;
+    final (_, picked) = _payOptions(course);
+    final what = picked == null
+        ? ''
+        : picked.isPack
+            ? PackWording.headline(context, picked.pack!, _packLevel(course))
+            : tr(context, 'this course', 'iri somo');
     return bar([
       if (freeLesson != null) ...[
         OutlinedButton.icon(
@@ -774,24 +865,27 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
           ),
           onPressed: () => _openFreeLesson(freeLesson),
           icon: const Icon(Icons.play_circle_outline_rounded),
-          label: const Text('Free lesson', style: TextStyle(fontWeight: FontWeight.w700)),
+          label: Text(tr(context, 'Free lesson', 'Isomo ry\'ubuntu'), style: const TextStyle(fontWeight: FontWeight.w700)),
         ),
         const SizedBox(width: 10),
       ],
       Expanded(
         child: _mainButton(
           key: const Key('course-unlock'),
-          label: 'Unlock · from ${coursePriceLabel(course)}',
+          label: picked == null
+              ? tr(context, 'Pay · from ${coursePriceLabel(course)}', 'Ishyura · guhera ${coursePriceLabel(course)}')
+              : '${tr(context, 'Pay', 'Ishyura')} ${rwf(picked.plan.price)}',
+          subLabel: picked == null ? null : capFirst(what),
           icon: Icons.lock_open_rounded,
           color: const Color(0xFFEA580C),
           loading: _isPaymentLoading,
-          onPressed: () => _handlePayment(ref, course),
+          onPressed: () => _handlePayment(ref, course, option: picked),
         ),
       ),
     ]);
   }
 
-  Widget _mainButton({Key? key, required String label, IconData? icon, required Color color, bool loading = false, VoidCallback? onPressed}) {
+  Widget _mainButton({Key? key, required String label, String? subLabel, IconData? icon, required Color color, bool loading = false, VoidCallback? onPressed}) {
     return FilledButton(
       key: key,
       style: FilledButton.styleFrom(
@@ -806,7 +900,10 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
               fit: BoxFit.scaleDown,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 6)],
-                Text(label, maxLines: 1, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
+                Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(label, maxLines: 1, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                  if (subLabel != null) Text(subLabel, maxLines: 1, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                ]),
               ]),
             ),
     );
@@ -820,7 +917,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
       elevation: 0,
       leading: _buildHeaderButton(Icons.arrow_back_ios_rounded, textColor, dividerColor, cardColor, () => context.pop()),
       actions: [
-        _buildRefreshButton(textColor, dividerColor, cardColor, accentColor),
+        if (ref.watch(hasPendingPaymentProvider(course.id)).valueOrNull == true) _buildRefreshButton(textColor, dividerColor, cardColor, accentColor),
         _buildBookmarkButton(course, isDark, cardColor, textColor, dividerColor, accentColor),
         _buildHeaderButton(Icons.share_outlined, textColor, dividerColor, cardColor, () => _handleShare(course)),
       ],
@@ -1064,37 +1161,22 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
   }
 
 
+  /// A payment is waiting: say so plainly and let the learner check it now.
   Widget _buildPaymentPendingButton(bool isDark) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Colors.orange, Colors.deepOrange]),
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(color: Colors.orange.withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 4)),
-        ],
+    return FilledButton.icon(
+      key: const Key('course-payment-pending'),
+      style: FilledButton.styleFrom(
+        backgroundColor: Colors.orange.shade700,
+        minimumSize: const Size.fromHeight(52),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
-      child: TextButton(
-        onPressed: () {
-          final ref = context as WidgetRef;
-          final courseAsync = ref.read(_courseProvider(widget.courseId));
-          courseAsync.whenData((course) {
-            if (context.mounted) {
-              context.go('/payment/pending', extra: {
-                'course': course,
-                'transactionId': 'pending',
-                'amount': course?.price ?? 0.0,
-              });
-            }
-          });
-        },
-        child: const FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            'Payment Pending',
-            maxLines: 1,
-            style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-        ),
+      onPressed: _isRefreshing ? null : () => _refreshStatus(showFeedback: true),
+      icon: _isRefreshing
+          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+          : const Icon(Icons.hourglass_top_rounded),
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(tr(context, 'Payment being checked · Check now', 'Ubwishyu buri kugenzurwa · Reba ubu'), maxLines: 1, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
       ),
     );
   }
@@ -1173,55 +1255,6 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen>
             ),
           );
         }).toList(),
-      ],
-    );
-  }
-
-
-  Widget _buildInstructorInfo(Course course, bool isDark, Color cardColor, Color textColor, Color secondaryTextColor, Color dividerColor, Color accentColor, AppLocalizations? l10n) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          l10n?.meetYourInstructor ?? 'Instructor',
-          style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xFF1E3A8A), Color(0xFF3B82F6)]),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Center(
-                child: Text(
-                  course.displayInstructor.split(' ').map((n) => n[0]).join('').toUpperCase(),
-                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    course.displayInstructor,
-                    style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Course Creator',
-                    style: TextStyle(color: secondaryTextColor, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ],
     );
   }

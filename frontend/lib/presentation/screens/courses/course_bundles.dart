@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'path_courses_screen.dart' show showPaidSnack;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -105,10 +106,7 @@ class _BundleDetailScreenState extends ConsumerState<BundleDetailScreen> {
     ref.invalidate(courseBundlesProvider);
     if (result?.paid == true) {
       ref.invalidate(enrolledCoursesProvider);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: Colors.green,
-        content: Text(pass?.active == true ? 'Payment received. Your pack was extended.' : 'Payment received. All the courses of the pack are open in My Courses.'),
-      ));
+      showPaidSnack(context, pack: true);
     }
   }
 

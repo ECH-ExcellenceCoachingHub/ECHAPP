@@ -333,6 +333,7 @@ class AdminService {
         completedCourses: data['completedCourses'] as int? ?? 0,
         inProgressCourses: data['inProgressCourses'] as int? ?? 0,
         totalSpent: (data['totalSpent'] as num?)?.toDouble() ?? 0.0,
+        packPasses: [for (final p in (data['packPasses'] as List? ?? const [])) if (p is Map) Map<String, dynamic>.from(p)],
         lastActive: data['lastActive'] != null 
             ? _parseDateTime(data['lastActive'])
             : null,
@@ -547,9 +548,13 @@ class AdminService {
     String? contactInfo,
     String? notes,
     Map<String, String>? plans,
+    /// Course packs: bundleId → planId ('' = the cheapest option / trial).
+    Map<String, String>? bundles,
   }) async {
     final response = await _apiClient.post('${ApiConfig.admin}/students/$studentId/courses', body: <String, dynamic>{
       if (plans != null && plans.isNotEmpty) 'plans': plans,
+      if (bundles != null && bundles.isNotEmpty)
+        'bundles': [for (final e in bundles.entries) {'bundleId': e.key, if (e.value.isNotEmpty) 'planId': e.value}],
       'courseIds': courseIds,
       'mode': mode,
       if (trialDays != null) 'trialDays': trialDays,
@@ -937,6 +942,8 @@ class StudentDetail {
   final int completedCourses;
   final int inProgressCourses;
   final double totalSpent;
+  /// The learner's course packs: {bundleId, title, levels, endsAt, active, plan}.
+  final List<Map<String, dynamic>> packPasses;
   final DateTime? lastActive;
   final Duration? timeSpentInApp;
 
@@ -949,6 +956,7 @@ class StudentDetail {
     required this.completedCourses,
     required this.inProgressCourses,
     required this.totalSpent,
+    this.packPasses = const [],
     this.lastActive,
     this.timeSpentInApp,
   });

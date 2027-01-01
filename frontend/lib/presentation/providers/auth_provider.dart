@@ -183,9 +183,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
         final isFirebaseInternalError = errMsg.contains('unknown-error') ||
             errMsg.contains('internal-error') ||
             errMsg.contains('an internal error has occurred') ||
-            errMsg.contains('wrong-password');
-        if (isFirebaseInternalError && !Platform.isAndroid && !Platform.isIOS) {
-          // Firebase failed on desktop — fall back to direct backend login
+            errMsg.contains('wrong-password') ||
+            errMsg.contains('invalid-credential') ||
+            errMsg.contains('user-not-found');
+        // dart:io's Platform throws on web, so check kIsWeb first.
+        final isMobileApp = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+        if (isFirebaseInternalError && !isMobileApp) {
+          // Firebase failed on web or desktop — fall back to direct backend
+          // login (the backend checks the password itself).
           debugPrint('AuthProvider: Firebase failed on desktop, falling back to backend login: $firebaseError');
           await _loginWithEmailAndPasswordBackend(emailOrPhone, password, deviceId: deviceId);
           return;
@@ -1364,6 +1369,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+
+  /// After a payment: the server saves the number the user paid with as their
+  /// phone when they had none. Reload the profile so the app knows it too.
+  Future<void> refreshPhoneAfterPayment() async {
+    final current = state.user;
+    if (current == null || (current.phone?.trim().isNotEmpty ?? false)) return;
+    try {
+      final token = await _getOrRefreshAccessToken();
+      final fresh = await _fetchUserProfileFromBackend(token);
+      final phone = fresh?.phone?.trim() ?? '';
+      if (fresh == null || phone.isEmpty || state.user?.id != current.id) return;
+      state = state.copyWith(user: fresh);
+      await _storageManager.saveUserPhone(phone);
+    } catch (e) {
+      debugPrint('AuthProvider: could not refresh the phone after payment: $e');
+    }
+  }
 
   /// Fetch fresh user profile from backend using stored token
   Future<User?> _fetchUserProfileFromBackend(String token) async {

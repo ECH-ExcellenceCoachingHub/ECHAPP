@@ -2653,8 +2653,10 @@ class StudentDetailModal extends StatelessWidget {
       studentId: userId,
       studentName: studentDetail.user.fullName,
       studentPhone: studentDetail.user.phone,
+      studentLevel: studentDetail.user.classLevel,
       courses: paidCourses,
       enrolledCourseIds: studentDetail.enrollments.map((e) => e.courseId).toSet(),
+      packPasses: studentDetail.packPasses,
     );
     if (done == true) {
       ref.invalidate(enrolledCoursesProvider);

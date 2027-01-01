@@ -9,11 +9,11 @@ import 'package:excellencecoachinghub/widgets/course/learning_plan_chooser.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-User _user({String role = 'student', String? track, String? level, String? schoolId, bool done = true}) => User.fromJson({
+User _user({String role = 'student', String? track, String? level, String? schoolId, bool done = true, String? phone = '0788000000'}) => User.fromJson({
       'id': 'u1',
       'fullName': 'Ama Learner',
       'email': 'a@t.rw',
-      'phone': '0788000000',
+      'phone': phone,
       'role': role,
       'hasCompletedOnboarding': done,
       'learningTrack': track,
@@ -44,6 +44,7 @@ CourseBundle _pack({List<String> levels = const ['S1', 'S2', 'S3']}) => CourseBu
       'isActive': true,
       'price': 2500,
       'courseCount': 14,
+      'levelCounts': {'S1': 5, 'S2': 4, 'S3': 5},
       'pricingPlans': [
         {'id': 'm', 'label': 'Monthly', 'price': 2500, 'durationValue': 1, 'durationUnit': 'months'},
         {'id': 't', 'label': 'Term', 'price': 5000, 'durationValue': 3, 'durationUnit': 'months'},
@@ -60,6 +61,10 @@ void main() {
     test('a chosen path is never asked again', () {
       expect(nextOnboardingRoute(_user(track: 'school', level: 'S2')), isNull);
       expect(nextOnboardingRoute(_user(track: 'skills')), isNull);
+    });
+
+    test('no phone step: a new learner without a phone goes straight in', () {
+      expect(nextOnboardingRoute(_user(track: 'school', level: 'P6', done: false, phone: null)), isNull);
     });
 
     test('school students, parents and teachers are never asked', () {
@@ -110,6 +115,29 @@ void main() {
       expect(defaultOption(options)!.plan.price, 5000);
       expect(options.last.perMonth!.round(), 1667);
       expect(defaultOption(planOptions(course: _course()))!.plan.price, 1050);
+      // What the learner tapped is what opens selected.
+      expect(startOption(options)!.plan.price, 1050);
+      expect(startOption(planOptions(pack: _pack()))!.plan.price, 5000);
+    });
+
+    testWidgets('the pack is told from the learner\'s class', (tester) async {
+      late String head, count, other;
+      await tester.pumpWidget(MaterialApp(home: Builder(builder: (c) {
+        head = PackWording.headline(c, _pack(), 'S2');
+        count = PackWording.countLine(c, _pack(), 'S2');
+        other = PackWording.headline(c, _pack(), 'P6');
+        return const SizedBox();
+      })));
+      expect(head, 'All S2 courses');
+      expect(count, '4 S2 courses + S1 & S3 for revision');
+      expect(other, 'O level', reason: 'a class outside the pack: the pack title');
+    });
+
+    test('end dates count from today, or after access still running', () {
+      const m = CoursePlan(label: 'Monthly', price: 2500, durationValue: 1, durationUnit: 'months');
+      expect(planEnds(m, from: DateTime(2030, 1, 15)), DateTime(2030, 2, 15));
+      final now = DateTime.now();
+      expect(planEnds(m)!.month, DateTime(now.year, now.month + 1, now.day).month);
     });
 
     testWidgets('three stacked options; choosing one changes the amount', (tester) async {
@@ -126,7 +154,7 @@ void main() {
                   chosen = await showModalBottomSheet<PlanOption>(
                     context: context,
                     isScrollControlled: true,
-                    builder: (_) => PlanChooserSheet(options: planOptions(course: _course(), pack: _pack()), course: _course(), pack: _pack()),
+                    builder: (_) => PlanChooserSheet(options: planOptions(course: _course(), pack: _pack()), course: _course(), pack: _pack(), level: 'S2'),
                   );
                 },
                 child: const Text('open'),
@@ -138,15 +166,31 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.text('This course only'), findsOneWidget);
-      expect(find.text('All O-Level courses (S1–S3)'), findsNWidgets(2));
+      expect(find.text('Only this course'), findsOneWidget);
+      expect(find.textContaining('1 month · until'), findsNWidgets(2), reason: 'each option says how long and until when');
+      // The course they tapped is selected first.
+      expect(find.text('Continue · RWF 1,050'), findsOneWidget);
+
+      final term = find.textContaining('Whole term (3 months) · until');
+      await tester.scrollUntilVisible(term, 150, scrollable: find.byType(Scrollable).last);
+      await tester.ensureVisible(term);
+      await tester.pumpAndSettle();
+      expect(term, findsOneWidget);
+      expect(find.text('All S2 courses'), findsNWidgets(2));
+      expect(find.text('4 S2 courses + S1 & S3 for revision'), findsNWidgets(2));
+      expect(find.text('Virtual Lab'), findsOneWidget, reason: 'the pack contents are listed once');
       expect(find.text('Best value'), findsOneWidget);
       expect(find.text('= RWF 1,667 / month'), findsOneWidget);
-      expect(find.text('Continue to payment · RWF 5,000'), findsOneWidget);
 
-      await tester.tap(find.text('This course only'));
+      await tester.tap(term);
       await tester.pumpAndSettle();
-      expect(find.text('Continue to payment · RWF 1,050'), findsOneWidget);
+      expect(find.text('Continue · RWF 5,000'), findsOneWidget);
+      final only = find.text('Only this course');
+      await tester.scrollUntilVisible(only, -150, scrollable: find.byType(Scrollable).last);
+      await tester.ensureVisible(only);
+      await tester.pumpAndSettle();
+      await tester.tap(only);
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plan-continue')));
       await tester.pumpAndSettle();
       expect(chosen!.isPack, isFalse);

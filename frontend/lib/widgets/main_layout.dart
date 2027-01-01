@@ -423,12 +423,17 @@ class MainLayout extends ConsumerWidget {
   Widget _buildBottomNavBar(BuildContext context, String currentRoute) {
     // `/my-courses` is checked before `/courses` — the looser match would
     // otherwise claim it and light up the wrong tab.
-    int currentIndex = 0;
+    // A page with no tab of its own (profile, payments…) lights up none.
+    // A course page (/course/:id) and the Virtual Lab are reached from the
+    // Courses tab, so they keep it lit.
+    int currentIndex = -1;
     if (currentRoute.contains('/dashboard')) {
       currentIndex = 0;
     } else if (currentRoute.contains('/my-courses')) {
       currentIndex = 4;
-    } else if (currentRoute.contains('/courses')) {
+    } else if (currentRoute.contains('/courses') ||
+        currentRoute.startsWith('/course/') ||
+        currentRoute.startsWith('/labs')) {
       currentIndex = 1;
     } else if (currentRoute.contains('/community')) {
       currentIndex = 2;

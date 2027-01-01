@@ -28,13 +28,25 @@ const wrap = (fn) => async (req, res) => {
 const ok = (res, data, message) => res.json({ success: true, data, ...(message ? { message } : {}) });
 const COURSE_FIELDS = 'title thumbnail price schoolAccess level';
 
+/** How many of [courses] each of the pack's class levels holds: { P4: 4, P5: 4, P6: 4 }. */
+function levelCounts(b, courses) {
+  const out = {};
+  for (const l of (b.levels || []).map((x) => String(x).toUpperCase())) {
+    out[l] = courses.filter((c) => (c.schoolAccess?.levels || []).some((x) => String(x).toUpperCase() === l)).length;
+  }
+  return out;
+}
+
 async function counted(list, user) {
   const passes = user ? await BundlePass.find({ userId: user._id, bundleId: { $in: list.map((b) => b._id) } }).lean() : [];
   const passBy = new Map(passes.map((p) => [idStr(p.bundleId), p]));
-  return Promise.all(list.map(async (b) => bundles.view(b, {
-    courseCount: await Course.countDocuments(bundles.courseFilter(b)),
-    pass: passBy.get(idStr(b._id)) || null,
-  })));
+  return Promise.all(list.map(async (b) => {
+    const courses = await Course.find(bundles.courseFilter(b)).select('schoolAccess.levels').lean();
+    return {
+      ...bundles.view(b, { courseCount: courses.length, pass: passBy.get(idStr(b._id)) || null }),
+      levelCounts: levelCounts(b, courses),
+    };
+  }));
 }
 
 const list = wrap(async (req, res) => {
@@ -58,6 +70,7 @@ const getOne = wrap(async (req, res) => {
   const pass = req.user ? await BundlePass.findOne({ userId: req.user._id, bundleId: b._id }).lean() : null;
   ok(res, {
     ...bundles.view(b, { courseCount: courses.length, pass }),
+    levelCounts: levelCounts(b, courses),
     courses: courses.map((c) => ({ id: idStr(c._id), title: c.title, thumbnail: c.thumbnail || null, price: c.price || 0, levels: c.schoolAccess?.levels || [] })),
     // What the courses cost one by one (cheapest option of each), to show the saving.
     separatePrice: courses.reduce((n, c) => n + (c.price || 0), 0),
@@ -66,11 +79,15 @@ const getOne = wrap(async (req, res) => {
 
 const adminList = wrap(async (req, res) => {
   const all = await CourseBundle.find({}).sort({ isActive: -1, title: 1 }).lean();
-  const out = await Promise.all(all.map(async (b) => ({
-    ...bundles.view(b, { courseCount: await Course.countDocuments(bundles.courseFilter(b)) }),
-    schoolCourseCount: await Course.countDocuments(bundles.courseFilter(b, { schools: true })),
-    passes: await BundlePass.countDocuments({ bundleId: b._id, ...bundles.running() }),
-  })));
+  const out = await Promise.all(all.map(async (b) => {
+    const courses = await Course.find(bundles.courseFilter(b)).select('schoolAccess.levels').lean();
+    return {
+      ...bundles.view(b, { courseCount: courses.length }),
+      levelCounts: levelCounts(b, courses),
+      schoolCourseCount: await Course.countDocuments(bundles.courseFilter(b, { schools: true })),
+      passes: await BundlePass.countDocuments({ bundleId: b._id, ...bundles.running() }),
+    };
+  }));
   ok(res, { bundles: out });
 });
 

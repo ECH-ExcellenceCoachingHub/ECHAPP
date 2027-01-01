@@ -409,3 +409,28 @@ test('payment options: lifetime access cannot be paid again; course price is the
   const again = await call(ctl.start, { user: asReq(s), body: { courseId: c._id, paymentMethod: 'mtn_momo' } });
   assert.equal(again.status, 400);
 });
+
+test('the number a learner pays with becomes their profile phone, unless they have one or it is taken', async () => {
+  const c = await course();
+  // No phone yet → saved in local form.
+  const a = await User.create({ fullName: 'A', email: 'a@x.rw' });
+  let r = await call(ctl.start, { user: asReq(a), body: { courseId: c._id, paymentMethod: 'mtn_momo', phone: '+250 788 222 333' } });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.data.savedPhone, '0788222333');
+  assert.equal((await User.findById(a._id)).phone, '0788222333');
+
+  // Already has a phone → kept (a parent's MoMo number does not replace it).
+  const b = await User.create({ fullName: 'B', email: 'b@x.rw', phone: '0788000999' });
+  r = await call(ctl.start, { user: asReq(b), body: { courseId: c._id, paymentMethod: 'mtn_momo', phone: '0788444555' } });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.data.savedPhone, undefined);
+  assert.equal((await User.findById(b._id)).phone, '0788000999');
+
+  // Another account uses that number (any form) → not saved, payment still starts.
+  await User.create({ fullName: 'Parent', email: 'p@x.rw', phone: '+250788666777' });
+  const d = await User.create({ fullName: 'D', email: 'd@x.rw' });
+  r = await call(ctl.start, { user: asReq(d), body: { courseId: c._id, paymentMethod: 'mtn_momo', phone: '0788666777' } });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.data.savedPhone, undefined);
+  assert.ok(!(await User.findById(d._id)).phone);
+});

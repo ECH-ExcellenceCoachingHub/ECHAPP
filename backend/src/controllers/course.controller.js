@@ -135,7 +135,7 @@ const getCourses = async (req, res) => {
     
     // Since aggregation returns plain objects, we need to populate them manually
     courses = await Course.populate(courses, [
-      { path: 'createdBy', select: 'fullName' },
+      { path: 'createdBy', select: 'fullName role' },
       { path: 'category', select: 'name' }
     ]);
     
@@ -198,7 +198,7 @@ const getCourseById = async (req, res) => {
     
     // Manually populate course createdBy and category
     course = await Course.populate(course, [
-      { path: 'createdBy', select: 'fullName' },
+      { path: 'createdBy', select: 'fullName role' },
       { path: 'category', select: 'name' }
     ]);
     
@@ -632,7 +632,7 @@ const getRecommendedCourses = async (req, res) => {
     
     // Populate
     recommendedCourses = await Course.populate(recommendedCourses, [
-      { path: 'createdBy', select: 'fullName' },
+      { path: 'createdBy', select: 'fullName role' },
       { path: 'category', select: 'name' }
     ]);
 

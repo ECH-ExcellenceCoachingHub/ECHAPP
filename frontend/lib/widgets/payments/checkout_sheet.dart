@@ -16,6 +16,7 @@ Future<CheckoutState?> showCheckoutSheet(
   required String title,
   required num amount,
   String? subtitle,
+  String? accessText,
   String? defaultPhone,
   String? defaultEmail,
   CheckoutService? service,
@@ -31,6 +32,7 @@ Future<CheckoutState?> showCheckoutSheet(
         item: item,
         title: title,
         subtitle: subtitle,
+        accessText: accessText,
         amount: amount,
         defaultPhone: defaultPhone,
         defaultEmail: defaultEmail,
@@ -64,6 +66,8 @@ class CheckoutSheet extends StatefulWidget {
   final CheckoutItem item;
   final String title;
   final String? subtitle;
+  /// How long it opens, shown on the confirmation: "1 month · until 1/2/2027".
+  final String? accessText;
   final num amount;
   final String? defaultPhone;
   final String? defaultEmail;
@@ -76,6 +80,7 @@ class CheckoutSheet extends StatefulWidget {
     required this.amount,
     required this.service,
     this.subtitle,
+    this.accessText,
     this.defaultPhone,
     this.defaultEmail,
   });
@@ -125,8 +130,71 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   }
 
   bool get _isCard => _method == 'card';
+  bool get _rw => Localizations.maybeLocaleOf(context)?.languageCode == 'rw';
+  String _t(String en, String rw) => _rw ? rw : en;
+
+  /// Checks the number, then asks "Are you sure?" with what, how long, how much
+  /// and from where, before any prompt is sent.
+  Future<void> _confirmAndPay() async {
+    if (_busy) return;
+    final where = _isCard ? _email.text.trim() : _phone.text.trim();
+    if (!_isCard && methodForPhone(where) == null) {
+      setState(() => _error = _t('Enter a valid MTN or Airtel number, like 0788123456.', 'Andika nimero nzima ya MTN cyangwa Airtel, nka 0788123456.'));
+      return;
+    }
+    if (_isCard && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(where)) {
+      setState(() => _error = _t('Enter a valid email for the receipt.', 'Andika email nzima yo kohererezaho inyemezabwishyu.'));
+      return;
+    }
+    setState(() => _error = null);
+    final method = _methods.where((m) => m.id == _method).map((m) => m.label).firstOrNull ?? _method;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final t = Theme.of(ctx).textTheme;
+        final cs = Theme.of(ctx).colorScheme;
+        Widget row(String k, String v, {bool strong = false}) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(width: 96, child: Text(k, style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant))),
+                Expanded(child: Text(v, style: (strong ? t.titleMedium : t.bodyMedium)?.copyWith(fontWeight: strong ? FontWeight.w800 : FontWeight.w600))),
+              ]),
+            );
+        return AlertDialog(
+          key: const Key('checkout-confirm'),
+          title: Text(_t('Confirm your payment', 'Emeza ubwishyu bwawe')),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            row(_t('You pay', 'Wishyura'), formatRwf(widget.amount), strong: true),
+            row(_t('For', 'Ibyo ugura'), [widget.title, if (widget.subtitle != null) widget.subtitle!].join('\n')),
+            if (widget.accessText != null) row(_t('Access', 'Igihe'), widget.accessText!),
+            row(_t('Pay with', 'Wishyura na'), '$method · $where'),
+            const SizedBox(height: 10),
+            Text(
+              _isCard
+                  ? _t('A secure card page will open.', 'Hazafunguka urupapuro rwizewe rw\'ikarita.')
+                  : _t('A prompt will come on $where. Enter your PIN to approve.', 'Urabona ubutumwa kuri $where. Shyiramo PIN yawe wemeze.'),
+              style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ]),
+          actionsAlignment: MainAxisAlignment.spaceBetween,
+          actions: [
+            TextButton(key: const Key('checkout-change'), onPressed: () => Navigator.pop(ctx, false), child: Text(_t('Change', 'Hindura'))),
+            FilledButton.icon(
+              key: const Key('checkout-confirm-pay'),
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: const Icon(Icons.lock_outline, size: 18),
+              label: Text(_t('Confirm & pay', 'Emeza wishyure')),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+            ),
+          ],
+        );
+      },
+    );
+    if (ok == true && mounted) await _pay();
+  }
 
   Future<void> _pay() async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -218,6 +286,10 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
           const SizedBox(height: 4),
           Text(widget.subtitle!, style: t.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ],
+        if (widget.accessText != null) ...[
+          const SizedBox(height: 2),
+          Text(widget.accessText!, style: t.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        ],
         const SizedBox(height: 12),
         Text(formatRwf(widget.amount), style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
         const SizedBox(height: 16),
@@ -231,7 +303,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _header(context),
-        Text('Pay with', style: Theme.of(context).textTheme.labelLarge),
+        Text(_t('Pay with', 'Wishyura na'), style: Theme.of(context).textTheme.labelLarge),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -280,8 +352,8 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
         const SizedBox(height: 8),
         Text(
           _isCard
-              ? 'You will finish the payment on a secure card page (Pesapal).'
-              : 'You will get a prompt on this phone. Enter your mobile money PIN to approve.',
+              ? _t('You will finish the payment on a secure card page (Pesapal).', 'Uzarangiriza kwishyura ku rupapuro rwizewe rw\'ikarita (Pesapal).')
+              : _t('You will get a prompt on this phone. Enter your mobile money PIN to approve.', 'Urabona ubutumwa kuri iyi telefoni. Shyiramo PIN ya mobile money wemeze.'),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
         ),
         if (_error != null) ...[
@@ -290,11 +362,12 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
         ],
         const SizedBox(height: 20),
         FilledButton.icon(
-          onPressed: _busy ? null : _pay,
+          key: const Key('checkout-pay'),
+          onPressed: _busy ? null : _confirmAndPay,
           icon: _busy
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
               : const Icon(Icons.lock_outline),
-          label: Text(_busy ? 'Starting…' : 'Pay ${formatRwf(widget.amount)}'),
+          label: Text(_busy ? _t('Starting…', 'Biratangira…') : '${_t('Pay', 'Ishyura')} ${formatRwf(widget.amount)}'),
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
         ),
       ],
@@ -313,7 +386,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
         const Center(child: SizedBox(width: 48, height: 48, child: CircularProgressIndicator())),
         const SizedBox(height: 20),
         Text(
-          card ? 'Finish the payment on the card page' : 'Check your phone',
+          card ? _t('Finish the payment on the card page', 'Rangiza kwishyura ku rupapuro rw\'ikarita') : _t('Check your phone', 'Reba kuri telefoni yawe'),
           textAlign: TextAlign.center,
           style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
@@ -321,7 +394,8 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
         Text(
           card
               ? 'When the card page says the payment is done, come back here. This updates by itself.'
-              : 'A prompt was sent to ${s.phone ?? 'your phone'}. Enter your PIN to approve ${formatRwf(s.amount)}. This updates by itself.',
+              : _t('A prompt was sent to ${s.phone ?? 'your phone'}. Enter your PIN to approve ${formatRwf(s.amount)}. This updates by itself.',
+                  'Ubutumwa bwoherejwe kuri ${s.phone ?? 'telefoni yawe'}. Shyiramo PIN yawe wemeze ${formatRwf(s.amount)}. Iyi paji irihindura yonyine.'),
           textAlign: TextAlign.center,
           style: t.bodyMedium,
         ),
@@ -361,14 +435,14 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
         Icon(ok ? Icons.check_circle_rounded : Icons.cancel_rounded, size: 72, color: ok ? Colors.green : cs.error),
         const SizedBox(height: 12),
         Text(
-          s.isPaid ? 'Payment received' : s.isInReview ? 'Payment received' : 'Payment did not go through',
+          s.isPaid || s.isInReview ? _t('Payment received', 'Ubwishyu bwakiriwe') : _t('Payment did not go through', 'Ubwishyu ntibwakunze'),
           textAlign: TextAlign.center,
           style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
         Text(
           s.isPaid
-              ? 'Thank you! ${widget.title} is unlocked.'
+              ? _t('Thank you! ${widget.title} is unlocked.', 'Murakoze! ${widget.title} byafunguwe.')
               : (s.message ?? (s.isInReview ? 'ECH is finishing your order and will unlock it shortly.' : 'You were not charged.')),
           textAlign: TextAlign.center,
           style: t.bodyMedium,
@@ -378,7 +452,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
           FilledButton(
             onPressed: () => Navigator.of(context).pop(s),
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            child: const Text('Continue'),
+            child: Text(_t('Continue', 'Komeza')),
           )
         else ...[
           FilledButton(
@@ -387,7 +461,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
               _error = null;
             }),
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            child: const Text('Try again'),
+            child: Text(_t('Try again', 'Ongera ugerageze')),
           ),
           TextButton(onPressed: () => Navigator.of(context).pop(s), child: const Text('Close')),
         ],

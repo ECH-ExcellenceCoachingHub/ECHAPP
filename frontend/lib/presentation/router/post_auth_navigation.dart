@@ -48,8 +48,8 @@ String? nextOnboardingRoute(User user) {
   // School Learning (class) or Skills & Careers: asked once, also of learners
   // who finished onboarding before paths existed.
   if (userNeedsLearningPath(user)) return '/learning-path';
-  if (user.hasCompletedOnboarding) return null;
-  if (!userHasPhone(user)) return '/phone-collection';
+  // No phone step: the number a learner pays with is saved to their profile
+  // at checkout (see the payments controller), so nobody is asked twice.
   return null;
 }
 

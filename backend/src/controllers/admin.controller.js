@@ -711,11 +711,19 @@ const getStudentDetail = async (req, res) => {
       }
     }
     
+    // The learner's course packs (for the admin's "Give courses").
+    const packPasses = mongoUserId
+      ? (await require('../models/BundlePass').find({ userId: mongoUserId }).populate('bundleId', 'title levels').lean())
+        .filter((p) => p.bundleId)
+        .map((p) => ({ bundleId: String(p.bundleId._id), title: p.bundleId.title, levels: p.bundleId.levels || [], endsAt: p.endsAt || null, active: !p.endsAt || p.endsAt > new Date(), plan: p.plan?.label || null }))
+      : [];
+
     sendSuccess(res, {
       user: {
         ...user,
         profilePicture: user.avatar || user.profilePicture || null,
       },
+      packPasses,
       enrollments,
       examResults,
       payments,

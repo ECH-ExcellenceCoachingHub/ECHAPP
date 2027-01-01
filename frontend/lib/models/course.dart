@@ -65,11 +65,16 @@ class Course {
     return '$duration $unit';
   }
 
+  /// Who teaches it: the teacher's name when the course has a real teacher
+  /// (a name set on the course, or made by a teacher account); otherwise the
+  /// platform, because ECH made the course.
+  static const platformName = 'Excellence Coaching Hub';
   String get displayInstructor {
-    if (instructorName != null && instructorName!.isNotEmpty) {
-      return instructorName!;
-    }
-    return createdBy.fullName;
+    final named = instructorName?.trim() ?? '';
+    if (named.isNotEmpty) return named;
+    final by = createdBy.fullName.trim();
+    if (createdBy.role == 'instructor' && by.isNotEmpty && by != 'Unknown') return by;
+    return platformName;
   }
 
   static String? _getStringValue(dynamic value) {

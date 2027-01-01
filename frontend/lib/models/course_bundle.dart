@@ -18,6 +18,7 @@ class CourseBundle {
     this.pricingPlans = const [],
     this.schoolPricePerStudent = 0,
     this.courseCount,
+    this.levelCounts = const {},
     this.schoolCourseCount,
     this.passes,
     this.myPass,
@@ -39,6 +40,8 @@ class CourseBundle {
   final List<CoursePlan> pricingPlans;
   final double schoolPricePerStudent;
   final int? courseCount;
+  /// Courses of each class level in the pack: {P4: 4, P5: 4, P6: 4}.
+  final Map<String, int> levelCounts;
   final int? schoolCourseCount;
   /// Admin list: learners with a running pass.
   final int? passes;
@@ -64,6 +67,9 @@ class CourseBundle {
         pricingPlans: ((j['pricingPlans'] as List?) ?? const []).whereType<Map>().map((e) => CoursePlan.fromJson(Map<String, dynamic>.from(e))).toList(),
         schoolPricePerStudent: (j['schoolPricePerStudent'] as num?)?.toDouble() ?? 0,
         courseCount: (j['courseCount'] as num?)?.toInt(),
+        levelCounts: j['levelCounts'] is Map
+            ? {for (final e in (j['levelCounts'] as Map).entries) '${e.key}'.toUpperCase(): (e.value as num?)?.toInt() ?? 0}
+            : const {},
         schoolCourseCount: (j['schoolCourseCount'] as num?)?.toInt(),
         passes: (j['passes'] as num?)?.toInt(),
         myPass: j['myPass'] is Map ? BundlePass.fromJson(Map<String, dynamic>.from(j['myPass'] as Map)) : null,

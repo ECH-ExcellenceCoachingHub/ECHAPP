@@ -133,7 +133,11 @@ class _PathCoursesScreenState extends ConsumerState<PathCoursesScreen> {
                             const SizedBox(height: 12),
                             _searchField(user),
                             const SizedBox(height: 12),
-                            if (_school && _search.text.trim().isEmpty) _PackBanner(level: user.classLevel!),
+                            if (_school && _search.text.trim().isEmpty) ...[
+                              _PackBanner(level: user.classLevel!),
+                              const SizedBox(height: 10),
+                              _LabCard(level: user.classLevel!),
+                            ],
                             if (!_school) _topicChips(user),
                           ]),
                         ),
@@ -359,7 +363,8 @@ class _PathCoursesScreenState extends ConsumerState<PathCoursesScreen> {
       );
 }
 
-/// The one pack banner: "Unlock all … from RWF 2,500 / month", or the pack the learner has.
+/// The one pack banner, told from the learner's class: "Unlock all P6 courses
+/// + Virtual Lab · from RWF 2,500 / month", or the pack the learner has.
 class _PackBanner extends ConsumerWidget {
   const _PackBanner({required this.level});
   final String level;
@@ -371,7 +376,8 @@ class _PackBanner extends ConsumerWidget {
     if (pack == null) return const SizedBox.shrink();
     final pass = pack.myPass;
     final text = AppTheme.getTextColor(context);
-    final range = LearningPath.bandRange(level);
+    final muted = AppTheme.getSecondaryTextColor(context);
+    final headline = PackWording.headline(context, pack, level);
 
     if (pass != null && pass.active) {
       return Container(
@@ -382,20 +388,28 @@ class _PackBanner extends ConsumerWidget {
           const Icon(Icons.verified_rounded, color: AppTheme.primaryGreen),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              pass.endsAt == null
-                  ? '${LearningPath.bandName(level)} pack active: all $range courses are open'
-                  : '${LearningPath.bandName(level)} pack active until ${pass.endsAt!.day}/${pass.endsAt!.month}/${pass.endsAt!.year}',
-              style: TextStyle(fontWeight: FontWeight.w700, color: text),
-            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                pass.endsAt == null
+                    ? tr(context, 'Your pack is active: $headline', 'Ipaki yawe irakora: amasomo yose ya ${PackWording.focus(pack, level)}')
+                    : tr(context, 'Your pack is active until ${shortDate(pass.endsAt!)}', 'Ipaki yawe irakora kugeza ${shortDate(pass.endsAt!)}'),
+                style: TextStyle(fontWeight: FontWeight.w700, color: text),
+              ),
+              const SizedBox(height: 2),
+              Text('${PackWording.countLine(context, pack, level)} + Virtual Lab', style: TextStyle(fontSize: 12.5, color: muted)),
+            ]),
           ),
-          TextButton(onPressed: () => _open(context, ref, pack), child: const Text('Extend')),
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+            onPressed: () => _open(context, ref, pack),
+            child: Text(tr(context, 'Extend', 'Ongera igihe')),
+          ),
         ]),
       );
     }
 
     final cheapest = (pack.activePlans..sort((a, b) => a.price.compareTo(b.price))).first;
-    final per = cheapest.durationValue == 1 && cheapest.durationUnit == 'months' ? ' / month' : ' · ${planPeriod(cheapest)}';
+    final per = cheapest.durationValue == 1 && cheapest.durationUnit == 'months' ? ' ${tr(context, '/ month', 'ku kwezi')}' : ' · ${planPeriodText(context, cheapest)}';
     return Material(
       key: const Key('pack-banner'),
       color: Colors.transparent,
@@ -409,23 +423,29 @@ class _PackBanner extends ConsumerWidget {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: AppTheme.primaryGreen.withValues(alpha: 0.4)),
           ),
-          child: Row(children: [
-            const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 28),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Unlock all ${pack.courseCount ?? ''} $range courses'.replaceAll('  ', ' '),
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: text)),
-                const SizedBox(height: 2),
-                Text('From ${rwf(cheapest.price)}$per', style: TextStyle(color: AppTheme.getSecondaryTextColor(context), fontSize: 13)),
-              ]),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppTheme.primaryGreen, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-              onPressed: () => _open(context, ref, pack),
-              child: const Text('See plans'),
-            ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 28),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(PackWording.focus(pack, level) == null ? tr(context, 'Unlock $headline', 'Fungura $headline') : tr(context, 'Unlock all ${PackWording.focus(pack, level)} courses', 'Fungura amasomo yose ya ${PackWording.focus(pack, level)}'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: text)),
+                  const SizedBox(height: 2),
+                  Text(PackWording.countLine(context, pack, level), style: TextStyle(color: muted, fontSize: 12.5)),
+                  const SizedBox(height: 2),
+                  Text('${tr(context, 'From', 'Guhera kuri')} ${rwf(cheapest.price)}$per', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                key: const Key('pack-see-plans'),
+                style: FilledButton.styleFrom(backgroundColor: AppTheme.primaryGreen, minimumSize: const Size(48, 44), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                onPressed: () => _open(context, ref, pack),
+                child: Text(tr(context, 'See plans', 'Reba ibiciro')),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            const PackIncludes(dense: true),
           ]),
         ),
       ),
@@ -433,15 +453,80 @@ class _PackBanner extends ConsumerWidget {
   }
 
   Future<void> _open(BuildContext context, WidgetRef ref, CourseBundle pack) async {
-    final pass = pack.myPass;
-    final r = await chooseAndPayPlan(context, ref, pack: pack, currentEnd: pass?.active == true ? pass?.endsAt : null);
+    final r = await chooseAndPayPlan(context, ref, pack: pack, level: level);
     ref.invalidate(courseBundlesProvider);
     if (r?.paid == true) {
       ref.invalidate(enrolledCoursesProvider);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(backgroundColor: Colors.green, content: Text('Payment received. All the pack courses are open.')));
-      }
+      if (context.mounted) showPaidSnack(context, pack: r!.pack);
     }
+  }
+}
+
+/// After a payment: what opened, with a shortcut to the Virtual Lab when a pack was bought.
+void showPaidSnack(BuildContext context, {required bool pack}) {
+  final router = GoRouter.of(context);
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    backgroundColor: Colors.green,
+    duration: const Duration(seconds: 6),
+    content: Text(pack
+        ? tr(context, 'Payment received. All the pack courses and the Virtual Lab are open.', 'Ubwishyu bwakiriwe. Amasomo yose y\'ipaki na Virtual Lab birafunguye.')
+        : tr(context, 'Payment received. Your course is open.', 'Ubwishyu bwakiriwe. Isomo ryawe rirafunguye.')),
+    action: pack ? SnackBarAction(label: 'Virtual Lab', textColor: Colors.white, onPressed: () => router.push('/labs')) : null,
+  ));
+}
+
+/// The way into the Virtual Lab from the courses page, so learners who paid find it.
+class _LabCard extends ConsumerWidget {
+  const _LabCard({required this.level});
+  final String level;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final packs = ref.watch(courseBundlesProvider(null)).valueOrNull ?? const <CourseBundle>[];
+    final pass = LearningPath.packFor(packs, level)?.myPass;
+    final paid = (pass != null && pass.active) || (ref.watch(enrolledCoursesProvider).valueOrNull ?? const <Course>[]).any((c) => !courseIsFree(c));
+    const purple = Color(0xFF7C3AED);
+    final text = AppTheme.getTextColor(context);
+    return Material(
+      key: const Key('lab-card'),
+      color: purple.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => context.push('/labs'),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: purple.withValues(alpha: 0.35))),
+          child: Row(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: purple.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
+              child: const Icon(Icons.science_rounded, color: purple),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Virtual Lab', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: text)),
+                const SizedBox(height: 2),
+                Text(
+                  paid
+                      ? tr(context, 'Included in your plan: do science experiments in 3D', 'Iri mu byo wishyuye: kora igerageza rya siyansi muri 3D')
+                      : tr(context, 'Science experiments in 3D · included in the pack', 'Igerageza rya siyansi muri 3D · riri mu ipaki'),
+                  style: TextStyle(fontSize: 12.5, color: AppTheme.getSecondaryTextColor(context)),
+                ),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: purple, minimumSize: const Size(48, 44), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+              onPressed: () => context.push('/labs'),
+              child: Text(tr(context, 'Open', 'Fungura')),
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 }
 

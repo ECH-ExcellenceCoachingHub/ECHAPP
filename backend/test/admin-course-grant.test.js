@@ -109,3 +109,74 @@ test('request: pending payments, no enrollment yet; validation', async () => {
   const missing = await call(assignCourses, { user: s.admin, params: { id: String(oid()) }, body: { mode: 'trial', trialDays: 5, courseIds: [String(s.maths._id)] } });
   assert.equal(missing.status, 404);
 });
+
+// ── Course packs (2027-01-01) ───────────────────────────────────────────────
+const CourseBundle = require('../src/models/CourseBundle');
+const BundlePass = require('../src/models/BundlePass');
+
+async function seedPack(s) {
+  // Maths and Physics are P6; Chemistry stays outside the pack.
+  await Course.updateMany({ _id: { $in: [s.maths._id, s.physics._id] } }, { $set: { 'schoolAccess.levels': ['P6'] } });
+  return CourseBundle.create({
+    title: 'Upper primary (P4–P6)', levels: ['P4', 'P5', 'P6'], forPrivate: true, isActive: true,
+    pricingPlans: [
+      { label: 'Term', price: 5000, durationValue: 3, durationUnit: 'months', isActive: true },
+      { label: 'Monthly', price: 2500, durationValue: 1, durationUnit: 'months', isActive: true },
+    ],
+  });
+}
+
+test('pack, paid: one pack payment for the chosen option; its courses open; a course in the pack is not charged again', async () => {
+  const s = await seed();
+  const pack = await seedPack(s);
+  const monthly = pack.pricingPlans.find((p) => p.label === 'Monthly');
+  const r = await call(assignCourses, { user: s.admin, params: { id: String(s.learner._id) }, body: {
+    mode: 'paid', paymentMethod: 'mtn_momo', reference: 'MOMO9',
+    bundles: [{ bundleId: String(pack._id), planId: String(monthly._id) }],
+    courseIds: [String(s.maths._id), String(s.chem._id)],
+  } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const res = r.body.data.results;
+  assert.equal(res[0].bundleId, String(pack._id));
+  assert.match(res[0].message, /Monthly · RWF 2,500/);
+  assert.ok(res.find((x) => x.title === 'Maths').message === 'Included in the pack');
+  assert.ok(res.every((x) => x.ok));
+
+  const pays = await Payment.find({ userId: s.learner._id }).sort({ amount: 1 });
+  assert.deepEqual(pays.map((p) => [p.purpose, p.amount]), [['course_bundle', 2500], ['course', 6000]], 'Maths is not charged: it is in the pack');
+  const pass = await BundlePass.findOne({ userId: s.learner._id });
+  const left = pass.endsAt - Date.now();
+  assert.ok(left > 27 * DAY && left < 32 * DAY, 'one month');
+  const viaPack = await Enrollment.find({ userId: s.learner._id, viaBundle: pack._id });
+  assert.equal(viaPack.length, 2, 'Maths and Physics');
+
+  // Paid again: the month is added after the current end.
+  const again = await call(assignCourses, { user: s.admin, params: { id: String(s.learner._id) }, body: { mode: 'paid', paymentMethod: 'mtn_momo', bundles: [{ bundleId: String(pack._id), planId: String(monthly._id) }] } });
+  assert.equal(again.body.data.results[0].ok, true);
+  const later = await BundlePass.findOne({ userId: s.learner._id });
+  assert.ok(later.endsAt - pass.endsAt > 27 * DAY);
+});
+
+test('pack, trial and request', async () => {
+  const s = await seed();
+  const pack = await seedPack(s);
+  const t = await call(assignCourses, { user: s.admin, params: { id: String(s.learner._id) }, body: { mode: 'trial', trialDays: 3, bundles: [{ bundleId: String(pack._id) }] } });
+  assert.equal(t.status, 200, JSON.stringify(t.body));
+  assert.match(t.body.data.results[0].message, /Free trial of 2 courses/);
+  assert.equal(await Payment.countDocuments({}), 0);
+  assert.equal(await Enrollment.countDocuments({ userId: s.learner._id, 'accessGrant.kind': 'trial' }), 2);
+
+  const q = await call(assignCourses, { user: s.admin, params: { id: String(s.learner._id) }, body: { mode: 'request', paymentMethod: 'airtel_money', bundles: [{ bundleId: String(pack._id) }] } });
+  assert.equal(q.body.data.results[0].ok, true);
+  const pending = await Payment.findOne({ status: 'pending' });
+  assert.equal(pending.purpose, 'course_bundle');
+  assert.equal(pending.amount, 2500, 'no option chosen: the cheapest');
+  const twice = await call(assignCourses, { user: s.admin, params: { id: String(s.learner._id) }, body: { mode: 'request', paymentMethod: 'airtel_money', bundles: [{ bundleId: String(pack._id) }] } });
+  assert.match(twice.body.data.results[0].message, /already open/);
+
+  // Approving the request opens the pack.
+  pending.status = 'approved';
+  await pending.save();
+  await fulfillPayment(pending, { actorId: s.admin._id });
+  assert.ok(await BundlePass.exists({ userId: s.learner._id, bundleId: pack._id }));
+});

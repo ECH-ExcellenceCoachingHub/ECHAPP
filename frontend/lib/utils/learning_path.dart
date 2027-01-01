@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 import '../models/course.dart';
 import '../models/course_bundle.dart';
 import '../models/user.dart';
@@ -106,4 +108,96 @@ String coursePriceLabel(Course c) {
   return '${rwf(p.price)} · ${planPeriod(p)}';
 }
 
+/// The cheapest paid plan among [courses]: what one subject costs at a class
+/// ("RWF 1,050 / month"). Null when none of them is paid.
+CoursePlan? cheapestCoursePlan(List<Course> courses) {
+  CoursePlan? best;
+  for (final c in courses) {
+    for (final p in c.activePlans) {
+      if (best == null || p.price < best.price) best = p;
+    }
+  }
+  return best;
+}
+
 bool courseIsFree(Course c) => (c.price ?? 0) <= 0 && c.activePlans.isEmpty;
+
+/// True when the app is in Kinyarwanda.
+bool isRw(BuildContext context) => Localizations.maybeLocaleOf(context)?.languageCode == 'rw';
+
+/// English or Kinyarwanda, by the app language.
+String tr(BuildContext context, String en, String rw) => isRw(context) ? rw : en;
+
+/// "1/2/2027".
+String shortDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
+
+/// When access bought with [p] ends, counting from [from] (or today).
+/// Null for lifetime.
+DateTime? planEnds(CoursePlan p, {DateTime? from}) {
+  final v = p.durationValue;
+  if (v == null) return null;
+  final now = DateTime.now();
+  final s = from != null && from.isAfter(now) ? from : now;
+  return switch (p.durationUnit) {
+    'months' => DateTime(s.year, s.month + v, s.day),
+    'years' => DateTime(s.year + v, s.month, s.day),
+    'weeks' => s.add(Duration(days: 7 * v)),
+    _ => s.add(Duration(days: v)),
+  };
+}
+
+/// Level packs told from the learner's own class (2027-01-01, tester feedback:
+/// "if I pick P6 I want to see P6"). The pack stays P4–P6; the other classes
+/// are shown as a revision bonus.
+class PackWording {
+  PackWording._();
+
+  /// The class the pack is shown for: [level] when the pack holds it, else
+  /// null (the pack is then shown by its own title).
+  static String? focus(CourseBundle pack, String? level) {
+    final l = level?.toUpperCase();
+    return l != null && pack.levels.contains(l) ? l : null;
+  }
+
+  /// "All P6 courses".
+  static String headline(BuildContext c, CourseBundle pack, String? level) {
+    final l = focus(pack, level);
+    if (l == null) return pack.title;
+    return tr(c, 'All $l courses', 'Amasomo yose ya $l');
+  }
+
+  /// "4 P6 courses + P4 & P5 for revision".
+  static String countLine(BuildContext c, CourseBundle pack, String? level) {
+    final l = focus(pack, level);
+    final others = pack.levels.where((x) => x != l).toList();
+    final n = l == null ? null : pack.levelCounts[l];
+    final and = tr(c, ' & ', ' na ');
+    final extra = others.isEmpty ? '' : tr(c, ' + ${others.join(and)} for revision', ' + ${others.join(and)} yo gusubiramo');
+    if (l == null) return tr(c, '${pack.courseCount ?? 0} courses', 'Amasomo ${pack.courseCount ?? 0}');
+    if (pack.levels.isEmpty) return '';
+    if (n == null) {
+      // Older server without per-class counts.
+      return tr(c, 'All ${pack.courseCount ?? ''} ${pack.levels.first}–${pack.levels.last} courses', 'Amasomo yose ${pack.courseCount ?? ''} ya ${pack.levels.first}–${pack.levels.last}')
+          .replaceAll('  ', ' ');
+    }
+    return tr(c, '$n $l ${n == 1 ? 'course' : 'courses'}$extra', 'Amasomo $n ya $l$extra');
+  }
+}
+
+/// "1 month", "whole term (3 months)" in the app language.
+String planPeriodText(BuildContext c, CoursePlan p) {
+  if (!isRw(c)) return planPeriod(p);
+  if (p.isLifetime) return 'nta gihe kirangira';
+  final v = p.durationValue!;
+  final unit = switch (p.durationUnit) {
+    'months' => v == 1 ? 'Ukwezi 1' : 'Amezi $v',
+    'years' => v == 1 ? 'Umwaka 1' : 'Imyaka $v',
+    'weeks' => v == 1 ? 'Icyumweru 1' : 'Ibyumweru $v',
+    _ => v == 1 ? 'Umunsi 1' : 'Iminsi $v',
+  };
+  if (p.label.toLowerCase().contains('term')) return 'Igihembwe cyose (${unit.toLowerCase()})';
+  return unit;
+}
+
+/// "whole term" → "Whole term".
+String capFirst(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
