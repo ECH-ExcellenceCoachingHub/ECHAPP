@@ -10,30 +10,36 @@ class FirebaseAuthService {
 
   static bool get _isInitialized => _auth != null;
 
-  static firebase_auth.FirebaseAuth _requireAuth() {
+  /// Waits for Firebase (startup may still be running on a slow connection)
+  /// and tries again if the first attempt failed or timed out.
+  static Future<firebase_auth.FirebaseAuth> _readyAuth() async {
+    await ensureInitialized();
     final auth = _auth;
     if (auth == null) {
-      throw Exception('Firebase not initialized');
+      throw Exception('Could not reach the sign-in service. Please check your internet connection and try again.');
     }
     return auth;
   }
 
   static Future<void>? _initFuture;
-  static bool _initComplete = false;
 
   static Future<void> ensureInitialized() async {
-    if (_initComplete) return;
+    if (_auth != null) return;
     _initFuture ??= _initFirebase();
     await _initFuture;
-    _initComplete = true;
+    // Failed (offline, slow network, timeout): let the next call try again.
+    if (_auth == null) _initFuture = null;
   }
 
   static Future<void> _initFirebase() async {
     try {
       debugPrint('FirebaseAuthService: Initializing Firebase...');
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      ).timeout(const Duration(seconds: 15));
+      // A timed-out earlier attempt may have finished in the background.
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        ).timeout(const Duration(seconds: 30));
+      }
       _auth = firebase_auth.FirebaseAuth.instance;
       debugPrint('FirebaseAuthService: Firebase initialization complete');
     } catch (e) {
@@ -88,7 +94,7 @@ class FirebaseAuthService {
         throw Exception('Please enter a valid email address.');
       }
       
-      final userCredential = await _requireAuth().createUserWithEmailAndPassword(
+      final userCredential = await (await _readyAuth()).createUserWithEmailAndPassword(
         email: email,
         password: password,
       );
@@ -132,7 +138,7 @@ class FirebaseAuthService {
         throw Exception('Please enter a valid email address.');
       }
       
-      return await _requireAuth().signInWithEmailAndPassword(
+      return await (await _readyAuth()).signInWithEmailAndPassword(
         email: email,
         password: password,
       );
@@ -156,7 +162,7 @@ class FirebaseAuthService {
         throw Exception('Please enter a valid email address');
       }
       
-      await _requireAuth().sendPasswordResetEmail(email: email);
+      await (await _readyAuth()).sendPasswordResetEmail(email: email);
       debugPrint('Password reset email sent successfully to: $email');
       
       // Additional debugging - check if email was actually sent
@@ -196,7 +202,7 @@ class FirebaseAuthService {
     required String newPassword,
   }) async {
     try {
-      final user = _requireAuth().currentUser;
+      final user = (await _readyAuth()).currentUser;
       if (user == null || user.email == null) {
         throw Exception('No user signed in.');
       }
@@ -223,7 +229,7 @@ class FirebaseAuthService {
   // Sign Out
   static Future<void> signOut() async {
     try {
-      await _requireAuth().signOut();
+      await (await _readyAuth()).signOut();
       if (_googleSignIn != null) {
         await _googleSignIn!.signOut();
       } else {
@@ -302,7 +308,7 @@ class FirebaseAuthService {
     required String currentPassword,
   }) async {
     try {
-      final user = _requireAuth().currentUser;
+      final user = (await _readyAuth()).currentUser;
       if (user == null || user.email == null) {
         throw Exception('No user signed in.');
       }
@@ -363,7 +369,7 @@ class FirebaseAuthService {
 
       debugPrint('Signing in with Firebase credential...');
       // Sign in with credential - this will create account if it doesn't exist
-      final userCredential = await _requireAuth().signInWithCredential(credential);
+      final userCredential = await (await _readyAuth()).signInWithCredential(credential);
       
       debugPrint('Firebase sign-in successful');
       
@@ -434,7 +440,7 @@ class FirebaseAuthService {
     try {
       debugPrint('FirebaseAuthService: Sending OTP to $phoneNumber');
       
-      await _requireAuth().verifyPhoneNumber(
+      await (await _readyAuth()).verifyPhoneNumber(
         phoneNumber: phoneNumber,
         verificationCompleted: (firebase_auth.PhoneAuthCredential credential) {
           debugPrint('FirebaseAuthService: Auto-verification completed');
@@ -472,7 +478,7 @@ class FirebaseAuthService {
   ) async {
     try {
       debugPrint('FirebaseAuthService: Verifying OTP and signing in');
-      final userCredential = await _requireAuth().signInWithCredential(credential);
+      final userCredential = await (await _readyAuth()).signInWithCredential(credential);
       debugPrint('FirebaseAuthService: Phone sign-in successful');
       return userCredential;
     } on firebase_auth.FirebaseAuthException catch (e) {
@@ -491,7 +497,7 @@ class FirebaseAuthService {
   ) async {
     try {
       debugPrint('FirebaseAuthService: Linking phone credential to existing account');
-      final user = _requireAuth().currentUser;
+      final user = (await _readyAuth()).currentUser;
       if (user == null) {
         throw Exception('No user signed in. Please sign in first.');
       }

@@ -185,7 +185,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
             errMsg.contains('an internal error has occurred') ||
             errMsg.contains('wrong-password') ||
             errMsg.contains('invalid-credential') ||
-            errMsg.contains('user-not-found');
+            errMsg.contains('user-not-found') ||
+            // Firebase could not load (slow or blocked network): the backend can still check the password.
+            errMsg.contains('could not reach the sign-in service');
         // dart:io's Platform throws on web, so check kIsWeb first.
         final isMobileApp = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
         if (isFirebaseInternalError && !isMobileApp) {
