@@ -135,6 +135,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/platform-settings', platformSettingsRoutes);
 app.use('/api/app', require('./src/routes/appVersion.routes')); // App version check + update announcements
 app.use('/api/feedback', feedbackRoutes);
+app.use('/api/client-logs', require('./src/routes/clientLog.routes')); // Errors the apps show users, written to the server log
 app.use('/api/ai', aiChatRoutes); // AI Chat routes
 app.use('/api/voice', voiceChatRoutes); // Voice Chat routes
 app.use('/api/books', bookRoutes); // Book routes

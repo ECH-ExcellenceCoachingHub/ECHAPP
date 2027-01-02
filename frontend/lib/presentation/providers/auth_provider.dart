@@ -8,6 +8,7 @@ import 'package:excellencecoachinghub/models/user.dart';
 import 'package:excellencecoachinghub/config/storage_manager.dart';
 import 'package:excellencecoachinghub/services/firebase_auth_service.dart';
 import 'package:excellencecoachinghub/services/fcm_token_service.dart';
+import 'package:excellencecoachinghub/services/client_error_reporter.dart';
 import 'package:excellencecoachinghub/data/repositories/auth_repository.dart';
 import 'package:excellencecoachinghub/utils/device_id_utils.dart';
 import 'package:excellencecoachinghub/utils/phone_validator.dart';
@@ -136,6 +137,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       FCMTokenService.initializeAndSyncToken();
     } catch (e) {
       if (e is PinLoginException) lastPinErrorCode = e.code;
+      ClientErrorReporter.report(source: 'pin_login', error: e, shownToUser: e.toString().replaceFirst('Exception: ', ''), user: identifier);
       state = state.copyWith(isLoading: false, isEmailLoading: false, error: e.toString().replaceFirst('Exception: ', ''));
     }
   }
@@ -291,6 +293,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         errorMessage = errorMessage.replaceFirst('Exception: ', '').replaceAll('Firebase', 'Authentication').replaceAll('firebase', 'authentication');
       }
       
+      ClientErrorReporter.report(source: 'email_login', error: e, shownToUser: errorMessage, user: emailOrPhone);
       state = state.copyWith(isLoading: false, isEmailLoading: false, error: errorMessage);
     }
   }
@@ -385,6 +388,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       } else if (msgLower.contains('another device') || msgLower.contains('device binding')) {
         errorMessage = 'This account is already registered on another device. For security, you can only use it on one device at a time. Please contact support if you need to reset your device.';
       }
+      ClientErrorReporter.report(source: 'email_login_backend', error: e, shownToUser: errorMessage, user: email);
       state = state.copyWith(isLoading: false, isEmailLoading: false, error: errorMessage);
     }
   }
@@ -431,6 +435,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       } else if (msgLower.contains('network') || msgLower.contains('connection') || msgLower.contains('socket')) {
         errorMessage = 'Network connection error. Please check your internet connection and try again.';
       }
+      ClientErrorReporter.report(source: 'phone_login', error: e, shownToUser: errorMessage, user: phone);
       state = state.copyWith(isLoading: false, isEmailLoading: false, error: errorMessage);
     }
   }
@@ -482,6 +487,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
     } catch (e) {
       debugPrint('AuthProvider: Send OTP Error: $e');
+      ClientErrorReporter.report(source: 'send_otp', error: e, shownToUser: null, user: null);
       state = state.copyWith(
         isLoading: false,
         isPhoneLoading: false,
@@ -594,6 +600,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         errorMessage = errorMessage.replaceFirst('Exception: ', '').replaceAll('Firebase', 'Authentication');
       }
       
+      ClientErrorReporter.report(source: 'verify_otp', error: e, shownToUser: errorMessage, user: null);
       state = state.copyWith(
         isLoading: false,
         isPhoneLoading: false,
@@ -741,6 +748,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         errorMessage = errorMessage.replaceFirst('Exception: ', '').replaceAll('Firebase', 'Authentication').replaceAll('firebase', 'authentication');
       }
       
+      ClientErrorReporter.report(source: 'register', error: e, shownToUser: errorMessage, user: email);
       state = state.copyWith(isLoading: false, isEmailLoading: false, error: errorMessage);
     }
   }
@@ -787,6 +795,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       } else if (msgLower.contains('network') || msgLower.contains('connection') || msgLower.contains('socket')) {
         errorMessage = 'Network connection error. Please check your internet connection and try again.';
       }
+      ClientErrorReporter.report(source: 'register_phone', error: e, shownToUser: errorMessage, user: phone);
       state = state.copyWith(isLoading: false, isEmailLoading: false, error: errorMessage);
     }
   }
@@ -1149,6 +1158,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
           errorMessage = 'Server authentication failed. Please try again.';
         }
         
+        ClientErrorReporter.report(source: 'google_login_backend', error: tokenError, shownToUser: errorMessage, user: null);
         state = state.copyWith(isLoading: false, isGoogleLoading: false, isEmailLoading: false, error: errorMessage);
       }
     } catch (e) {
@@ -1174,6 +1184,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         }
       }
       
+      ClientErrorReporter.report(source: 'google_login', error: e, shownToUser: errorMessage, user: null);
       state = state.copyWith(isLoading: false, isGoogleLoading: false, isEmailLoading: false, error: errorMessage);
     }
   }
@@ -1212,6 +1223,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
       
       // Check if the state is still valid before updating
+      ClientErrorReporter.report(source: 'password_reset', error: e, shownToUser: errorMessage, user: email);
       state = state.copyWith(isLoading: false, isEmailLoading: false, isGoogleLoading: false, error: errorMessage);
     }
   }
